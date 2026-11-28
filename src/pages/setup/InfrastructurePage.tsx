@@ -1,7 +1,7 @@
 import { useState, useEffect, useCallback, useRef } from 'react'
 import { useAtom, useSetAtom, useAtomValue } from 'jotai'
 import { Package, Link as LinkIcon, Info, Globe, Loader2, Wifi, Check, X, Download, Play } from 'lucide-react'
-import { setupConfigAtom, infraValidAtom, trayNavigationAtom, isValidListenHost } from '@/atoms/setup'
+import { setupConfigAtom, infraValidAtom, trayNavigationAtom, isValidListenHost, formatHostPort } from '@/atoms/setup'
 import { isTauri } from '@/services/env'
 import { useT } from '@/i18n'
 import { Button, Switch, surface } from '@/components/ui'
@@ -26,6 +26,16 @@ export function InfrastructurePage() {
   const [config, setConfig] = useAtom(setupConfigAtom)
   const setInfraValid = useSetAtom(infraValidAtom)
   const isTrayNavigation = useAtomValue(trayNavigationAtom)
+
+  // Where a browser can really open the web interface. The desktop app serves it
+  // over HTTP only when the listener is ON, and then at the address chosen below
+  // (a wildcard bind is reachable locally as localhost). OFF: nowhere.
+  const wildcard = config.httpBindAddr === '0.0.0.0' || config.httpBindAddr === '::'
+  const reachUrl = !isTauri
+    ? `http://localhost:${config.serverPort}`
+    : config.httpEnabled && isValidListenHost(config.httpBindAddr)
+      ? `http://${wildcard ? `localhost:${config.serverPort}` : formatHostPort(config.httpBindAddr, config.serverPort)}`
+      : null
 
   // ── Docker state (docker mode only) ────────────────────────────────
   const [dockerStatus, setDockerStatus] = useState<DockerStatus>('unknown')
@@ -365,14 +375,18 @@ export function InfrastructurePage() {
           label={
             <span className="block min-w-0 text-sm">
               <span className="block font-medium text-gray-200">{t('siteSetup.infra.serveFrontend')}</span>
-              <span className="mt-0.5 block break-words text-xs leading-4 text-gray-500">{t('siteSetup.infra.serveFrontendHint', { port: config.serverPort })}</span>
+              <span className="mt-0.5 block break-words text-xs leading-4 text-gray-500">{!isTauri
+                  ? t('siteSetup.infra.serveFrontendHint', { port: config.serverPort })
+                  : reachUrl
+                    ? t('siteSetup.infra.serveFrontendHintAt', { url: reachUrl })
+                    : t('siteSetup.infra.serveFrontendHintOff')}</span>
             </span>
           }
         />
       </div>
 
       {/* Public URL (optional) — only when serving frontend */}
-      {config.serveFrontend && (
+      {config.serveFrontend && reachUrl && (
         <div>
           <Field
             label={t('siteSetup.infra.publicUrl')}
@@ -385,7 +399,7 @@ export function InfrastructurePage() {
             <p className="mt-3 flex min-w-0 flex-wrap items-center gap-x-2 gap-y-1 text-xs leading-4 text-gray-400">
               <Globe className="h-4 w-4 shrink-0 text-gray-500" aria-hidden="true" />
               <span>
-                {t('siteSetup.infra.localLine')} <code className="break-all text-gray-300">http://localhost:{config.serverPort}</code>
+                {t('siteSetup.infra.localLine')} <code className="break-all text-gray-300">{reachUrl}</code>
               </span>
               <span>
                 {t('siteSetup.infra.publicLine')} <code className="break-all text-gray-300">{config.publicUrl.trim().replace(/\/+$/, '')}</code>

@@ -308,6 +308,12 @@ export function isValidListenHost(host: string): boolean {
   }
 }
 
+/** `host:port`, with an IPv6 literal bracketed (`[::1]:6600`) — the form a URL and a person both read. */
+export function formatHostPort(host: string, port: number | string): string {
+  const h = host.trim().replace(/^\[(.*)\]$/, '$1')
+  return `${h.includes(':') ? `[${h}]` : h}:${port}`
+}
+
 export const infraValidAtom = atom<boolean>(false)
 
 /**

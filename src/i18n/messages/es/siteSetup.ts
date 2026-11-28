@@ -215,6 +215,8 @@ export default {
     httpExpose: 'Abrir el servidor HTTP a otros dispositivos',
     serveFrontend: 'Abrir la interfaz web en este puerto',
     serveFrontendHint: 'Acceda a la aplicación desde cualquier navegador en http://localhost:{port}, incluidos otros dispositivos de la misma red.',
+    serveFrontendHintAt: 'Abra la interfaz web en un navegador en {url}.',
+    serveFrontendHintOff: 'Desactivado por ahora: con el servidor HTTP cerrado, ningún navegador puede abrir la interfaz web. Active arriba el servidor HTTP para usarla.',
     publicUrl: 'URL pública (opcional)',
     publicUrlHint: 'Detrás de un proxy inverso (Cloudflare Tunnel, ngrok, ffs.dev…), la dirección que usan las personas. Necesaria para los callbacks de inicio de sesión y CORS.',
     localLine: "Dirección local:",

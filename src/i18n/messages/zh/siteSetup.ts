@@ -215,6 +215,8 @@ export default {
     httpExpose: '向其他设备开放 HTTP 服务器',
     serveFrontend: '在此端口上打开网页界面',
     serveFrontendHint: '在任意浏览器中通过 http://localhost:{port} 访问应用，包括同一网络中的其他设备。',
+    serveFrontendHintAt: '在浏览器中打开 Web 界面：{url}。',
+    serveFrontendHintOff: '暂不可用：HTTP 服务器关闭时，没有浏览器能打开 Web 界面。请先在上方开启 HTTP 服务器。',
     publicUrl: '公共 URL（可选）',
     publicUrlHint: '位于反向代理（Cloudflare Tunnel、ngrok、ffs.dev…）之后时，即用户实际使用的地址。登录回调和 CORS 需要此项。',
     localLine: '本地：',

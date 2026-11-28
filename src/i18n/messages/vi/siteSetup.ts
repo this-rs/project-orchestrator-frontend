@@ -215,6 +215,8 @@ export default {
     httpExpose: 'Mở máy chủ HTTP cho thiết bị khác',
     serveFrontend: 'Mở giao diện web trên cổng này',
     serveFrontendHint: 'Truy cập ứng dụng từ bất kỳ trình duyệt nào tại http://localhost:{port}, kể cả từ các thiết bị khác trong cùng mạng.',
+    serveFrontendHintAt: 'Mở giao diện web trong trình duyệt tại {url}.',
+    serveFrontendHintOff: 'Tạm tắt: khi máy chủ HTTP đóng, không trình duyệt nào mở được giao diện web. Hãy bật máy chủ HTTP ở trên để dùng.',
     publicUrl: 'URL công khai (tùy chọn)',
     publicUrlHint: 'Khi đặt sau reverse proxy (Cloudflare Tunnel, ngrok, ffs.dev…), đây là địa chỉ mà mọi người sử dụng. Cần cho callback đăng nhập và CORS.',
     localLine: 'Cục bộ:',

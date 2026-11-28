@@ -215,6 +215,8 @@ export default {
     httpExpose: '다른 기기에 HTTP 서버 열기',
     serveFrontend: '이 포트에서 웹 인터페이스 열기',
     serveFrontendHint: '같은 네트워크의 다른 기기를 포함해 어떤 브라우저에서든 http://localhost:{port}로 앱에 접근할 수 있습니다.',
+    serveFrontendHintAt: '브라우저에서 {url} 로 웹 인터페이스를 여세요.',
+    serveFrontendHintOff: '현재 사용 불가: HTTP 서버가 닫혀 있으면 어떤 브라우저도 웹 인터페이스를 열 수 없습니다. 위에서 HTTP 서버를 켜세요.',
     publicUrl: '공개 URL (선택 사항)',
     publicUrlHint: '리버스 프록시(Cloudflare Tunnel, ngrok, ffs.dev 등) 뒤에 있을 때 사람들이 사용하는 주소입니다. 로그인 콜백과 CORS에 필요합니다.',
     localLine: '로컬:',

@@ -1,7 +1,7 @@
 import { useState } from 'react'
 import { useAtom, useSetAtom } from 'jotai'
 import { Loader2, Rocket, RefreshCw } from 'lucide-react'
-import { setupConfigAtom, configExistsAtom, withSetupModelFallback } from '@/atoms/setup'
+import { setupConfigAtom, configExistsAtom, withSetupModelFallback, formatHostPort } from '@/atoms/setup'
 import { pendingSetupProviderAtom } from '@/atoms/setupProvider'
 import { toToolPolicyMode } from '@/types/provider'
 import { SETUP_MODE_SUMMARIES } from '@/constants/toolPolicy'
@@ -108,7 +108,7 @@ export function LaunchPage() {
             {isTauri && (
               <SummaryRow
                 label={t('siteSetup.launch.rowHttp')}
-                value={config.httpEnabled ? `${config.httpBindAddr}:${config.serverPort}` : t('siteSetup.launch.valueDisabled')}
+                value={config.httpEnabled ? formatHostPort(config.httpBindAddr, config.serverPort) : t('siteSetup.launch.valueDisabled')}
               />
             )}
             {config.publicUrl.trim() && (

@@ -215,6 +215,8 @@ export default {
     httpExpose: 'فتح خادم HTTP للأجهزة الأخرى',
     serveFrontend: 'افتح واجهة الويب على هذا المنفذ',
     serveFrontendHint: 'صِل إلى التطبيق من أي متصفح على http://localhost:{port}، بما في ذلك الأجهزة الأخرى على الشبكة نفسها.',
+    serveFrontendHintAt: 'افتح واجهة الويب في المتصفح على {url}.',
+    serveFrontendHintOff: 'غير متاح حالياً: ما دام خادم HTTP مغلقاً لا يستطيع أي متصفح فتح واجهة الويب. فعّل خادم HTTP أعلاه لاستخدامها.',
     publicUrl: 'عنوان URL عام (اختياري)',
     publicUrlHint: 'خلف وكيل عكسي (Cloudflare Tunnel، ngrok، ffs.dev…)، وهو العنوان الذي يستخدمه الناس. مطلوب لعمليات الاسترجاع عند تسجيل الدخول وCORS.',
     localLine: 'محلي:',

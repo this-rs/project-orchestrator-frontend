@@ -9,7 +9,7 @@ import { useState } from 'react'
 import { Switch } from '@/components/ui/Switch'
 import { Button } from '@/components/ui'
 import { Field } from '@/pages/setup/Field'
-import { isValidListenHost } from '@/atoms/setup'
+import { formatHostPort, isValidListenHost } from '@/atoms/setup'
 import { useT } from '@/i18n'
 import { getTransportInfo, ipcErrorText, setHttpExposure, type HttpExposure } from '@/services/nativeTransport'
 
@@ -25,7 +25,12 @@ export function HttpExposureSection() {
   if (!current) return null
 
   const invalid = enabled && !isValidListenHost(bindAddr)
-  const dirty = enabled !== current.enabled || (enabled && bindAddr.trim() !== current.bindAddr)
+  // Asking again is allowed while ON but not listening (a bind that failed, or one still pending):
+  // the port may have been freed since, and nothing else would let the person retry.
+  const dirty =
+    enabled !== current.enabled ||
+    (enabled && bindAddr.trim() !== current.bindAddr) ||
+    (enabled && !current.listening)
 
   const save = async () => {
     if (saving || invalid) return
@@ -46,7 +51,7 @@ export function HttpExposureSection() {
   const status = current.error
     ? { tone: 'text-red-400', text: t('settingsPage.settings.httpStatusError', { error: current.error }) }
     : current.listening
-      ? { tone: 'text-emerald-400', text: t('settingsPage.settings.httpStatusListening', { addr: `${current.bindAddr}:${current.port}` }) }
+      ? { tone: 'text-emerald-400', text: t('settingsPage.settings.httpStatusListening', { addr: formatHostPort(current.bindAddr, current.port) }) }
       : current.enabled
         ? { tone: 'text-amber-400', text: t('settingsPage.settings.httpStatusPending') }
         : { tone: 'text-gray-400', text: t('settingsPage.settings.httpStatusOff') }

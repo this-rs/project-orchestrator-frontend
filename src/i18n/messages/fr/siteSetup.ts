@@ -215,6 +215,8 @@ export default {
     httpBindAddrInvalid: 'Saisissez une adresse IPv4 ou IPv6 valide.',
     serveFrontend: 'Ouvrir l’interface web sur ce port',
     serveFrontendHint: 'Accédez à l’application depuis n’importe quel navigateur à http://localhost:{port}, y compris depuis d’autres appareils du même réseau.',
+    serveFrontendHintAt: 'Ouvrez l’interface web dans un navigateur à l’adresse {url}.',
+    serveFrontendHintOff: 'Désactivé pour l’instant : le serveur HTTP étant fermé, aucun navigateur ne peut ouvrir l’interface web. Activez le serveur HTTP ci-dessus pour l’utiliser.',
     publicUrl: 'URL publique (facultatif)',
     publicUrlHint: 'Derrière un reverse proxy (Cloudflare Tunnel, ngrok, ffs.dev…), l’adresse qu’utilisent les personnes. Nécessaire pour les rappels de connexion et CORS.',
     localLine: 'Local :',

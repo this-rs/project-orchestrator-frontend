@@ -215,6 +215,8 @@ export default {
     httpExpose: 'अन्य डिवाइस के लिए HTTP सर्वर खोलें',
     serveFrontend: 'इसी पोर्ट पर वेब इंटरफ़ेस खोलें',
     serveFrontendHint: 'किसी भी ब्राउज़र से http://localhost:{port} पर ऐप तक पहुँचें, उसी नेटवर्क के अन्य डिवाइस सहित।',
+    serveFrontendHintAt: 'ब्राउज़र में {url} पर वेब इंटरफ़ेस खोलें।',
+    serveFrontendHintOff: 'अभी बंद: HTTP सर्वर बंद होने पर कोई ब्राउज़र वेब इंटरफ़ेस नहीं खोल सकता। इसे इस्तेमाल करने के लिए ऊपर HTTP सर्वर चालू करें।',
     publicUrl: 'सार्वजनिक URL (वैकल्पिक)',
     publicUrlHint: 'किसी रिवर्स प्रॉक्सी (Cloudflare Tunnel, ngrok, ffs.dev…) के पीछे, वह पता जिसका लोग उपयोग करते हैं। साइन इन कॉलबैक और CORS के लिए आवश्यक।',
     localLine: 'स्थानीय:',

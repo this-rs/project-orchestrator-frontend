@@ -215,6 +215,8 @@ export default {
     httpExpose: '他のデバイス向けに HTTP サーバーを開く',
     serveFrontend: 'このポートで Web インターフェースを開く',
     serveFrontendHint: '同じネットワーク内の他の端末を含め、どのブラウザーからでも http://localhost:{port} でアプリにアクセスできます。',
+    serveFrontendHintAt: 'ブラウザーで {url} を開くと Web インターフェースを使えます。',
+    serveFrontendHintOff: '現在は利用不可：HTTP サーバーが閉じている間は、どのブラウザーからも Web インターフェースを開けません。上で HTTP サーバーをオンにしてください。',
     publicUrl: '公開 URL（任意）',
     publicUrlHint: 'リバースプロキシ（Cloudflare Tunnel、ngrok、ffs.dev など）の背後にある場合に、利用者がアクセスするアドレスです。サインインのコールバックと CORS に必要です。',
     localLine: 'ローカル:',

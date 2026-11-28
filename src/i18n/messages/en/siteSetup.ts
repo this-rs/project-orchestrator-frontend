@@ -213,6 +213,8 @@ export default {
     httpBindAddrInvalid: 'Enter a valid IPv4 or IPv6 address.',
     serveFrontend: 'Open the web interface on this port',
     serveFrontendHint: 'Reach the app from any browser at http://localhost:{port}, including other devices on the same network.',
+    serveFrontendHintAt: 'Open the web interface in a browser at {url}.',
+    serveFrontendHintOff: 'Off for now: with the HTTP server closed, no browser can open the web interface. Turn the HTTP server on above to use it.',
     publicUrl: 'Public URL (optional)',
     publicUrlHint: 'Behind a reverse proxy (Cloudflare Tunnel, ngrok, ffs.dev…), the address people use. Needed for sign-in callbacks and CORS.',
     localLine: 'Local:',

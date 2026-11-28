@@ -215,6 +215,8 @@ export default {
     httpExpose: 'HTTP-Server für andere Geräte öffnen',
     serveFrontend: 'Web-Oberfläche auf diesem Port öffnen',
     serveFrontendHint: 'Erreichen Sie die App von jedem Browser unter http://localhost:{port}, auch von anderen Geräten im selben Netzwerk.',
+    serveFrontendHintAt: 'Öffnen Sie die Weboberfläche im Browser unter {url}.',
+    serveFrontendHintOff: 'Vorerst aus: Bei geschlossenem HTTP-Server kann kein Browser die Weboberfläche öffnen. Aktivieren Sie oben den HTTP-Server, um sie zu nutzen.',
     publicUrl: 'Öffentliche URL (optional)',
     publicUrlHint: 'Hinter einem Reverse-Proxy (Cloudflare Tunnel, ngrok, ffs.dev…) die Adresse, unter der die Menschen die App aufrufen. Nötig für Anmelde-Callbacks und CORS.',
     localLine: 'Lokal:',

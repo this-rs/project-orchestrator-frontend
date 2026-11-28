@@ -84,4 +84,23 @@ describe('HttpExposureSection (Settings, IPC host)', () => {
     expect(ipc.invoke.mock.calls.filter(([c]) => c === 'set_http_exposure')).toHaveLength(1)
     release({ ...base, enabled: true, listening: true })
   })
+
+  it('lets the person retry after a bind failure, once the port is free', async () => {
+    boot({ enabled: true, bindAddr: '127.0.0.1', port: 6600, listening: false, error: 'address in use' } as typeof base)
+    const ok = { enabled: true, bindAddr: '127.0.0.1', port: 6600, listening: true }
+    ipc.invoke.mockImplementation(async (cmd: string) => (cmd === 'set_http_exposure' ? ok : host(ok)))
+    render(<HttpExposureSection />)
+    const save = screen.getByRole('button', { name: /save/i })
+    expect(save.hasAttribute('disabled')).toBe(false) // enabled=true, nothing edited, yet retry is possible
+    fireEvent.click(save)
+    await waitFor(() => expect(ipc.invoke).toHaveBeenCalledWith('set_http_exposure', { enabled: true, bindAddr: '127.0.0.1' }))
+    expect((await screen.findByRole('status')).textContent).toMatch(/127\.0\.0\.1:6600/)
+    await waitFor(() => expect(screen.getByRole('button', { name: /save/i }).hasAttribute('disabled')).toBe(true))
+  })
+
+  it('brackets an IPv6 address in the status line', () => {
+    boot({ enabled: true, bindAddr: '::1', port: 6600, listening: true })
+    render(<HttpExposureSection />)
+    expect(screen.getByRole('status').textContent).toContain('[::1]:6600')
+  })
 })
