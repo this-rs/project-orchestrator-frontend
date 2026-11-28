@@ -94,11 +94,20 @@ async function core() {
   return import('@tauri-apps/api/core')
 }
 
-/** Tauri's answer to an invoke of a command the host does not have. */
-function isMissingCommand(err: unknown): boolean {
-  return /not found|unknown command|not allowed/i.test(
-    typeof err === 'string' ? err : err instanceof Error ? err.message : JSON.stringify(err ?? ''),
-  ) && /command/i.test(typeof err === 'string' ? err : err instanceof Error ? err.message : JSON.stringify(err ?? ''))
+function errorText(err: unknown): string {
+  if (typeof err === 'string') return err
+  if (err instanceof Error) return err.message
+  return JSON.stringify(err ?? '')
+}
+
+/**
+ * True ONLY when the host has no such command at all (an older binary).
+ * Tauri answers `command X not found` for that. `command X not allowed` is
+ * the opposite case: the command exists, but the capability refuses this
+ * window — a native host that must keep IPC and show the refusal.
+ */
+export function isMissingCommand(err: unknown): boolean {
+  return /\bcommand\b[^]*\bnot found\b|unknown command/i.test(errorText(err))
 }
 
 /**
@@ -309,8 +318,11 @@ export async function transportFetch(url: string, init: RequestInit = {}): Promi
 export class IpcWebSocket {
   private _readyState = 0
   private id: number | null = null
+  /** Channel events that arrived before the host gave us the id (the channel can run ahead of invoke). */
+  private early: WsEvent[] = []
+  private opened = false
+  private closeRequested: { code?: number; reason?: string } | null = null
   private pendingSends: Promise<void> = Promise.resolve()
-  private closed = false
 
   onopen: ((ev: Event) => void) | null = null
   onmessage: ((ev: MessageEvent) => void) | null = null
@@ -322,22 +334,39 @@ export class IpcWebSocket {
   }
 
   async init(path: string): Promise<void> {
+    const { invoke, Channel } = await core()
+    const channel = new Channel<WsEvent>()
+    channel.onmessage = (ev) => {
+      if (this.id === null) this.early.push(ev)
+      else this.handle(ev)
+    }
+    let id: number
     try {
-      const { invoke, Channel } = await core()
-      const channel = new Channel<WsEvent>()
-      channel.onmessage = (ev) => this.handle(ev)
-      this.id = await invoke<number>(COMMANDS.wsOpen, { path: toRoute(path), onEvent: channel })
-      // A close() issued while the socket was still opening.
-      if (this.closed) void this.disconnect()
+      id = await invoke<number>(COMMANDS.wsOpen, { path: toRoute(path), onEvent: channel })
     } catch (err) {
       console.error('[IpcWS] open failed:', err)
+      this.early = []
       this.fail(1006, 'Connection failed')
+      return
     }
+    this.id = id
+    // Deliver what arrived before the id, in order: `open` then `send` works inside onopen.
+    const early = this.early.splice(0)
+    if (this.closeRequested) {
+      // close() was called while opening: a browser never announces open then.
+      this.opened = true
+      await this.disconnect(this.closeRequested.code, this.closeRequested.reason)
+      return
+    }
+    for (const ev of early) this.handle(ev)
   }
 
   private handle(ev: WsEvent): void {
+    if (this._readyState === 3) return
     switch (ev.event) {
       case 'open':
+        if (this.opened) return // exactly once
+        this.opened = true
         this._readyState = 1
         this.onopen?.(new Event('open'))
         break
@@ -351,9 +380,13 @@ export class IpcWebSocket {
         this.onerror?.(new Event('error'))
         break
       case 'close':
-        if (this._readyState === 3) return
+        // The host closed it: 1006 is an abnormal end, not a clean close.
         this._readyState = 3
-        this.onclose?.(new CloseEvent('close', { code: ev.code ?? 1000, reason: ev.reason ?? '', wasClean: true }))
+        this.onclose?.(new CloseEvent('close', {
+          code: ev.code ?? 1006,
+          reason: ev.reason ?? '',
+          wasClean: (ev.code ?? 1006) !== 1006,
+        }))
         break
     }
   }
@@ -382,19 +415,24 @@ export class IpcWebSocket {
   }
 
   close(code?: number, reason?: string): void {
-    if (this.closed || this._readyState === 3) return
-    this.closed = true
+    if (this._readyState === 3 || this._readyState === 2) return
     this._readyState = 2
-    if (this.id === null) return // init() will disconnect once it has an id
+    if (this.id === null) {
+      this.closeRequested = { code, reason } // init() finishes the close once the id is known
+      return
+    }
     void this.disconnect(code, reason)
   }
 
   private async disconnect(code?: number, reason?: string): Promise<void> {
     const id = this.id
+    const hostClosed = this._readyState === 3
     try {
       await this.pendingSends
-      const { invoke } = await core()
-      if (id !== null) await invoke(COMMANDS.wsClose, { id, code, reason })
+      if (id !== null && !hostClosed) {
+        const { invoke } = await core()
+        await invoke(COMMANDS.wsClose, { id, code, reason })
+      }
     } catch {
       /* the host already dropped it */
     }

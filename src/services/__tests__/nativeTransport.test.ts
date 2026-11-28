@@ -26,6 +26,7 @@ async function load(tauri: boolean, info: unknown) {
     if (cmd === 'po_transport') {
       if (info === 'absent') throw `Command po_transport not found`
       if (info === 'broken') throw { kind: 'origin_refused' }
+      if (info === 'refused') throw 'command po_transport not allowed by ACL'
       return info
     }
     throw new Error(`unexpected ${cmd}`)
@@ -228,4 +229,126 @@ describe('web and desktop-on-HTTP keep their transports', () => {
       expect(fetch).toHaveBeenCalledWith('http://localhost:6600/api/x', {})
     },
   )
+})
+
+describe('absent command vs refused command', () => {
+  it.each([
+    ['command po_transport not found', true],
+    ['Unknown command: po_transport', true],
+    ['command po_transport not allowed by ACL', false],
+    ['origin_refused', false],
+  ])('%s → missing=%s', async (msg, missing) => {
+    const { isMissingCommand } = await import('../nativeTransport')
+    expect(isMissingCommand(msg)).toBe(missing)
+  })
+
+  it('a refused po_transport keeps IPC and surfaces the refusal, never HTTP', async () => {
+    const { nt } = await load(true, 'refused')
+    expect(nt.isNativeLocal()).toBe(true)
+    expect(nt.getTransportInfo()?.engineError).toMatch(/not allowed/)
+  })
+})
+
+describe('IPC stream: channel and invoke race', () => {
+  beforeEach(() => { ipc.invoke.mockReset(); ipc.channels.length = 0 })
+  afterEach(() => { vi.unstubAllGlobals(); delete (window as unknown as Record<string, unknown>).__TAURI_INTERNALS__ })
+
+  async function open(opener: (ch: { onmessage: (e: unknown) => void }) => void) {
+    await load(true, IPC_OFF)
+    const { createWebSocket } = await import('../wsAdapter')
+    const calls: string[] = []
+    ipc.invoke.mockImplementation(async (cmd: string) => {
+      calls.push(cmd)
+      if (cmd === 'po_ws_open') {
+        opener(ipc.channels[0])
+        return 7
+      }
+      return undefined
+    })
+    return { calls, createWebSocket }
+  }
+
+  it('channel open BEFORE the id: onopen fires once and send works inside it', async () => {
+    const { calls, createWebSocket } = await open((ch) => ch.onmessage({ event: 'open' }))
+    const seen: number[] = []
+    // The socket object is not handed out until the factory returns, so inside onopen
+    // the observable contract is: readyState is OPEN (the id is already known).
+    const ws = await createWebSocket('/ws/events', { onopen: () => { seen.push(1) } })
+    expect(seen).toEqual([1])
+    expect((ws as unknown as { readyState: number }).readyState).toBe(1)
+    ws.send('hello')
+    await vi.waitFor(() => expect(calls).toContain('po_ws_send'))
+    expect(ipc.invoke).toHaveBeenCalledWith('po_ws_send', { id: 7, data: 'hello' })
+  })
+
+  it('channel open before the id: send() from inside onopen reaches the host with that id', async () => {
+    await load(true, IPC_OFF)
+    const { IpcWebSocket } = await import('../nativeTransport')
+    ipc.invoke.mockImplementation(async (cmd: string) => {
+      if (cmd === 'po_ws_open') { ipc.channels[0].onmessage({ event: 'open' }); return 7 }
+      return undefined
+    })
+    const ws = new IpcWebSocket()
+    ws.onopen = () => ws.send('hello')
+    await ws.init('/ws/events')
+    await vi.waitFor(() => expect(ipc.invoke).toHaveBeenCalledWith('po_ws_send', { id: 7, data: 'hello' }))
+  })
+
+  it('channel open AFTER the id: onopen fires once', async () => {
+    await load(true, IPC_OFF)
+    const { createWebSocket } = await import('../wsAdapter')
+    ipc.invoke.mockResolvedValue(7)
+    const onopen = vi.fn()
+    await createWebSocket('/ws/events', { onopen })
+    ipc.channels[0].onmessage({ event: 'open' })
+    ipc.channels[0].onmessage({ event: 'open' })
+    expect(onopen).toHaveBeenCalledTimes(1)
+  })
+
+  it('a host close that arrived before the id: onclose once, no onopen', async () => {
+    const { createWebSocket } = await open((ch) => ch.onmessage({ event: 'close', code: 1000, reason: 'bye' }))
+    const onopen = vi.fn(); const onclose = vi.fn()
+    await createWebSocket('/ws/events', { onopen, onclose })
+    expect(onopen).not.toHaveBeenCalled()
+    expect(onclose).toHaveBeenCalledTimes(1)
+    expect(onclose.mock.calls[0][0].wasClean).toBe(true)
+  })
+
+  it('close() while opening: no onopen, the host is told to close, onclose once', async () => {
+    await load(true, IPC_OFF)
+    const { IpcWebSocket } = await import('../nativeTransport')
+    let release!: (id: number) => void
+    ipc.invoke.mockImplementation((cmd: string) => (cmd === 'po_ws_open' ? new Promise<number>((r) => { release = r }) : Promise.resolve(undefined)))
+    const ws = new IpcWebSocket()
+    const onopen = vi.fn(); const onclose = vi.fn()
+    ws.onopen = onopen; ws.onclose = onclose
+    const opening = ws.init('/ws/events')
+    await vi.waitFor(() => expect(ipc.channels.length).toBe(1))
+    ws.close(1000, 'bye')
+    release(9)
+    ipc.channels[0].onmessage({ event: 'open' })
+    await opening
+    expect(onopen).not.toHaveBeenCalled()
+    expect(onclose).toHaveBeenCalledTimes(1)
+    expect(ipc.invoke).toHaveBeenCalledWith('po_ws_close', { id: 9, code: 1000, reason: 'bye' })
+  })
+
+  it('a host close with 1006 is reported as not clean', async () => {
+    await load(true, IPC_OFF)
+    const { createWebSocket } = await import('../wsAdapter')
+    ipc.invoke.mockResolvedValue(3)
+    const onclose = vi.fn()
+    await createWebSocket('/ws/events', { onclose })
+    ipc.channels[0].onmessage({ event: 'close', code: 1006, reason: '' })
+    expect(onclose.mock.calls[0][0]).toMatchObject({ code: 1006, wasClean: false })
+  })
+
+  it('a failed open is 1006, not clean', async () => {
+    await load(true, IPC_OFF)
+    const { createWebSocket } = await import('../wsAdapter')
+    ipc.invoke.mockRejectedValue('engine_not_ready')
+    const onclose = vi.fn()
+    await createWebSocket('/ws/events', { onclose })
+    expect(onclose.mock.calls[0][0]).toMatchObject({ code: 1006, wasClean: false })
+  })
 })
