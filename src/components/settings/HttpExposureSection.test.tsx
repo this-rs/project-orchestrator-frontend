@@ -27,7 +27,7 @@ describe('HttpExposureSection (Settings, IPC host)', () => {
     fireEvent.change(addr, { target: { value: '0.0.0.0' } })
     fireEvent.click(screen.getByRole('button', { name: /save/i }))
     await waitFor(() => expect(ipc.invoke).toHaveBeenCalledWith('set_http_exposure', { enabled: true, bindAddr: '0.0.0.0' }))
-    expect((await screen.findByRole('status')).textContent).toMatch(new RegExp('0.0.0.0:6600'.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')))
+    await waitFor(() => expect(screen.getByRole('status').textContent).toMatch(new RegExp('0.0.0.0:6600'.replace(/[.*+?^${}()|[\]\\]/g, '\\$&'))))
     expect(ipc.invoke).toHaveBeenCalledWith('po_transport') // cache re-read after the answer
   })
 
@@ -38,7 +38,7 @@ describe('HttpExposureSection (Settings, IPC host)', () => {
     fireEvent.click(screen.getByRole('switch'))
     fireEvent.click(screen.getByRole('button', { name: /save/i }))
     await waitFor(() => expect(ipc.invoke).toHaveBeenCalledWith('set_http_exposure', { enabled: false, bindAddr: '127.0.0.1' }))
-    expect((await screen.findByRole('status')).textContent).toMatch(/no port|off|not/i)
+    await waitFor(() => expect(screen.getByRole('status').textContent).toMatch(/no port|off|not/i))
   })
 
   it('shows a bind error: enabled=true, listening=false, error', async () => {
@@ -48,7 +48,7 @@ describe('HttpExposureSection (Settings, IPC host)', () => {
     render(<HttpExposureSection />)
     fireEvent.click(screen.getByRole('switch'))
     fireEvent.click(screen.getByRole('button', { name: /save/i }))
-    expect((await screen.findByRole('status')).textContent).toMatch(new RegExp('address in use'.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')))
+    await waitFor(() => expect(screen.getByRole('status').textContent).toMatch(new RegExp('address in use'.replace(/[.*+?^${}()|[\]\\]/g, '\\$&'))))
   })
 
   it('shows the host refusal and keeps the form', async () => {
@@ -57,7 +57,7 @@ describe('HttpExposureSection (Settings, IPC host)', () => {
     render(<HttpExposureSection />)
     fireEvent.click(screen.getByRole('switch'))
     fireEvent.click(screen.getByRole('button', { name: /save/i }))
-    expect((await screen.findByRole('alert')).textContent).toMatch(new RegExp('config: bad address'.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')))
+    await waitFor(() => expect(screen.getByRole('alert').textContent).toMatch(new RegExp('config: bad address'.replace(/[.*+?^${}()|[\]\\]/g, '\\$&'))))
   })
 
   it('refuses an invalid address without calling the host', async () => {
@@ -94,7 +94,7 @@ describe('HttpExposureSection (Settings, IPC host)', () => {
     expect(save.hasAttribute('disabled')).toBe(false) // enabled=true, nothing edited, yet retry is possible
     fireEvent.click(save)
     await waitFor(() => expect(ipc.invoke).toHaveBeenCalledWith('set_http_exposure', { enabled: true, bindAddr: '127.0.0.1' }))
-    expect((await screen.findByRole('status')).textContent).toMatch(/127\.0\.0\.1:6600/)
+    await waitFor(() => expect(screen.getByRole('status').textContent).toMatch(/127\.0\.0\.1:6600/))
     await waitFor(() => expect(screen.getByRole('button', { name: /save/i }).hasAttribute('disabled')).toBe(true))
   })
 
