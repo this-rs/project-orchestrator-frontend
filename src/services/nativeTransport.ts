@@ -1,0 +1,377 @@
+/**
+ * Native transport — the ONE place that knows the desktop IPC contract (#1343).
+ *
+ * In the Tauri app the WebView talks to the engine through Tauri commands
+ * instead of `http://localhost:{port}` (contract: `desktop/src-tauri/src/ipc.rs`
+ * of the desktop host, #1343):
+ *
+ *   po_transport()  → { transport: "ipc", engine, engineError?,
+ *                       http: { enabled, bindAddr, port, listening, error? } }
+ *   po_request({ request: { method, path, headers?, body?, bodyBase64? } })
+ *                   → { status, headers, body?, bodyBase64? }
+ *                     or rejects { kind, detail }
+ *   po_ws_open / po_ws_send / po_ws_close   (stream channel — see IpcWebSocket)
+ *
+ * The host keeps the cookie jar (HttpOnly refresh_token): `Set-Cookie` never
+ * reaches the page and the page must not send `Cookie`. Bearer tokens travel
+ * as before.
+ *
+ * Everything else (api.ts, auth.ts, wsAdapter.ts) stays transport-agnostic: it
+ * calls `transportFetch` / `IpcWebSocket` and gets a real `Response` / the
+ * `IWebSocket` interface back. A rename on the Rust side is a change to the
+ * COMMANDS table below, nowhere else.
+ */
+
+export const COMMANDS = {
+  transport: 'po_transport',
+  request: 'po_request',
+  wsOpen: 'po_ws_open',
+  wsSend: 'po_ws_send',
+  wsClose: 'po_ws_close',
+} as const
+
+export type TransportMode = 'ipc' | 'http'
+
+export interface HttpExposure {
+  enabled: boolean
+  bindAddr: string
+  port: number
+  /** True once the listener is really bound (never when OFF). */
+  listening: boolean
+  error?: string
+}
+
+export interface TransportInfo {
+  mode: TransportMode
+  /** Engine state as the host reports it (IPC only). */
+  engine?: 'starting' | 'setup' | 'ready' | 'failed'
+  /** Why the engine failed to start; the person must see it, we stay on IPC. */
+  engineError?: string
+  http: HttpExposure
+}
+
+/** What `po_request` rejects with: `{ kind, detail }`. */
+export class IpcRequestError extends Error {
+  constructor(public kind: string, public detail: string) {
+    super(`${kind}${detail ? `: ${detail}` : ''}`)
+    this.name = 'IpcRequestError'
+  }
+}
+
+interface IpcResponse {
+  status: number
+  headers: [string, string][]
+  body?: string | null
+  bodyBase64?: string | null
+}
+
+export type WsEvent =
+  | { event: 'open' }
+  | { event: 'text'; data: string }
+  | { event: 'binary'; dataBase64: string }
+  | { event: 'close'; code: number; reason: string }
+  | { event: 'error'; message: string }
+
+let _info: TransportInfo | null = null
+
+/** Current transport verdict. `null` until `initTransport` ran (or outside Tauri). */
+export function getTransportInfo(): TransportInfo | null {
+  return _info
+}
+
+/** True when the page must reach the engine through IPC rather than HTTP. */
+export function isNativeLocal(): boolean {
+  return _info?.mode === 'ipc'
+}
+
+/** Test seam, and the setup wizard once the host restarts with another mode. */
+export function setTransportInfo(info: TransportInfo | null): void {
+  _info = info
+}
+
+async function core() {
+  return import('@tauri-apps/api/core')
+}
+
+/** Tauri's answer to an invoke of a command the host does not have. */
+function isMissingCommand(err: unknown): boolean {
+  return /not found|unknown command|not allowed/i.test(
+    typeof err === 'string' ? err : err instanceof Error ? err.message : JSON.stringify(err ?? ''),
+  ) && /command/i.test(typeof err === 'string' ? err : err instanceof Error ? err.message : JSON.stringify(err ?? ''))
+}
+
+/**
+ * Ask the host which transport to use.
+ *
+ * - The command really does not exist (an older host): HTTP, as before.
+ * - The host answers `transport: "ipc"`: IPC, including when it reports an
+ *   engine failure (`engineError` is kept for the boot screen).
+ * - Any OTHER error from a host that has the command: stay on IPC and carry
+ *   the error — silently falling back to HTTP would hit a port that is not
+ *   open when exposure is OFF.
+ */
+export async function initTransport(): Promise<TransportInfo | null> {
+  const closed: HttpExposure = { enabled: false, bindAddr: '127.0.0.1', port: 0, listening: false }
+  try {
+    const { invoke } = await core()
+    const raw = await invoke<{
+      transport?: string
+      engine?: TransportInfo['engine']
+      engineError?: string
+      http?: Partial<HttpExposure>
+    } | null>(COMMANDS.transport)
+    if (raw?.transport === 'ipc') {
+      _info = {
+        mode: 'ipc',
+        engine: raw.engine,
+        engineError: raw.engineError,
+        http: { ...closed, ...raw.http },
+      }
+      return _info
+    }
+  } catch (err) {
+    if (!isMissingCommand(err)) {
+      const detail = err instanceof IpcRequestError ? err.message : typeof err === 'string' ? err : (err as { kind?: string; detail?: string })?.kind
+        ? `${(err as { kind: string }).kind}: ${(err as { detail?: string }).detail ?? ''}`
+        : String((err as Error)?.message ?? err)
+      _info = { mode: 'ipc', engine: 'failed', engineError: detail, http: closed }
+      return _info
+    }
+  }
+  _info = null
+  return null
+}
+
+// ---------------------------------------------------------------------------
+// base64 helpers (the contract carries bytes as base64 strings)
+// ---------------------------------------------------------------------------
+
+export function bytesToBase64(bytes: Uint8Array): string {
+  let bin = ''
+  const CHUNK = 0x8000
+  for (let i = 0; i < bytes.length; i += CHUNK) {
+    bin += String.fromCharCode(...bytes.subarray(i, i + CHUNK))
+  }
+  return btoa(bin)
+}
+
+export function base64ToBytes(b64: string): Uint8Array {
+  const bin = atob(b64)
+  const out = new Uint8Array(bin.length)
+  for (let i = 0; i < bin.length; i++) out[i] = bin.charCodeAt(i)
+  return out
+}
+
+// ---------------------------------------------------------------------------
+// REST over IPC
+// ---------------------------------------------------------------------------
+
+function abortError(): DOMException {
+  return new DOMException('The operation was aborted.', 'AbortError')
+}
+
+/** Strip an absolute origin: IPC addresses a route, not a host. */
+function toRoute(url: string): string {
+  if (url.startsWith('/')) return url
+  try {
+    const u = new URL(url)
+    return `${u.pathname}${u.search}`
+  } catch {
+    return url
+  }
+}
+
+/** Header names the host owns (its `CALLER_FORBIDDEN_HEADERS`, plus origin). */
+const HOST_OWNED_HEADERS = new Set([
+  'cookie', 'host', 'origin', 'connection', 'content-length', 'transfer-encoding', 'upgrade',
+  'forwarded', 'x-forwarded-for', 'x-forwarded-host', 'x-forwarded-proto', 'x-real-ip',
+])
+
+/** A string goes as UTF-8 `body`; anything else as `bodyBase64`. Never both. */
+async function encodeBody(
+  init: RequestInit,
+): Promise<{ body?: string; bodyBase64?: string; extraHeaders: Record<string, string> }> {
+  const body = init.body
+  if (body === undefined || body === null) return { extraHeaders: {} }
+  if (typeof body === 'string') return { body, extraHeaders: {} }
+  // FormData / Blob / buffers: let the platform serialise (multipart boundary included).
+  const probe = new Request('http://ipc.invalid/', { method: 'POST', body: body as BodyInit })
+  const bytes = new Uint8Array(await probe.arrayBuffer())
+  const type = probe.headers.get('content-type')
+  return { bodyBase64: bytesToBase64(bytes), extraHeaders: type ? { 'content-type': type } : {} }
+}
+
+function toIpcError(err: unknown): Error {
+  const e = err as { kind?: string; detail?: string } | string
+  if (e && typeof e === 'object' && typeof e.kind === 'string') {
+    // The engine is not there (yet): like a refused connection, so the startup retry applies.
+    if (e.kind === 'engine_not_ready' || e.kind === 'engine_failed') {
+      return new TypeError(`${e.kind}${e.detail ? `: ${e.detail}` : ''}`)
+    }
+    return new IpcRequestError(e.kind, e.detail ?? '')
+  }
+  return new TypeError(typeof e === 'string' ? e : String((e as Error)?.message ?? e))
+}
+
+/**
+ * `fetch` for the engine. Over HTTP (browser, remote server, exposed desktop)
+ * it IS `fetch`. In native-local mode the same call crosses `po_request` and
+ * comes back as a genuine `Response`, so callers keep their status / header /
+ * body handling untouched.
+ *
+ * A failure of the IPC itself (engine not ready) is a `TypeError`, like a
+ * refused connection, so the startup retry loops keep working.
+ */
+export async function transportFetch(url: string, init: RequestInit = {}): Promise<Response> {
+  if (!isNativeLocal()) return fetch(url, init)
+
+  if (init.signal?.aborted) throw abortError()
+
+  const headers: [string, string][] = []
+  const seen = new Set<string>()
+  const { body, bodyBase64, extraHeaders } = await encodeBody(init)
+  const incoming = new Headers(init.headers as HeadersInit | undefined)
+  for (const [k, v] of Object.entries(extraHeaders)) if (!incoming.has(k)) incoming.set(k, v)
+  incoming.forEach((value, key) => {
+    const name = key.toLowerCase()
+    if (HOST_OWNED_HEADERS.has(name) || seen.has(name)) return
+    seen.add(name)
+    headers.push([name, value])
+  })
+
+  const { invoke } = await core()
+  const call = invoke<IpcResponse>(COMMANDS.request, {
+    request: {
+      method: (init.method ?? 'GET').toUpperCase(),
+      path: toRoute(url),
+      headers,
+      ...(body !== undefined ? { body } : {}),
+      ...(bodyBase64 !== undefined ? { bodyBase64 } : {}),
+    },
+  })
+
+  const signal = init.signal
+  const res = await new Promise<IpcResponse>((resolve, reject) => {
+    const onAbort = () => reject(abortError())
+    if (signal?.aborted) return onAbort() // aborted while the body was being encoded
+    signal?.addEventListener('abort', onAbort, { once: true })
+    call.then(resolve, (err) => reject(toIpcError(err)))
+      .finally(() => signal?.removeEventListener('abort', onAbort))
+  })
+
+  const noBody = res.status === 204 || res.status === 205 || res.status === 304
+  const payload = noBody
+    ? null
+    : res.bodyBase64
+      ? base64ToBytes(res.bodyBase64)
+      : (res.body ?? '')
+  return new Response(payload as BodyInit | null, { status: res.status, headers: res.headers })
+}
+
+// ---------------------------------------------------------------------------
+// WebSocket over IPC channel
+// ---------------------------------------------------------------------------
+
+/**
+ * `IWebSocket`-shaped client over `po_ws_open` + a Tauri `Channel`. It mirrors
+ * `TauriWebSocket` (readyState tracked by hand, onopen fired once the host
+ * confirms) so EventBus / ChatWebSocket cannot tell the difference.
+ */
+export class IpcWebSocket {
+  private _readyState = 0
+  private id: number | null = null
+  private pendingSends: Promise<void> = Promise.resolve()
+  private closed = false
+
+  onopen: ((ev: Event) => void) | null = null
+  onmessage: ((ev: MessageEvent) => void) | null = null
+  onclose: ((ev: CloseEvent) => void) | null = null
+  onerror: ((ev: Event) => void) | null = null
+
+  get readyState(): number {
+    return this._readyState
+  }
+
+  async init(path: string): Promise<void> {
+    try {
+      const { invoke, Channel } = await core()
+      const channel = new Channel<WsEvent>()
+      channel.onmessage = (ev) => this.handle(ev)
+      this.id = await invoke<number>(COMMANDS.wsOpen, { path: toRoute(path), onEvent: channel })
+      // A close() issued while the socket was still opening.
+      if (this.closed) void this.disconnect()
+    } catch (err) {
+      console.error('[IpcWS] open failed:', err)
+      this.fail(1006, 'Connection failed')
+    }
+  }
+
+  private handle(ev: WsEvent): void {
+    switch (ev.event) {
+      case 'open':
+        this._readyState = 1
+        this.onopen?.(new Event('open'))
+        break
+      case 'text':
+        this.onmessage?.(new MessageEvent('message', { data: ev.data }))
+        break
+      case 'binary':
+        this.onmessage?.(new MessageEvent('message', { data: base64ToBytes(ev.dataBase64).buffer }))
+        break
+      case 'error':
+        this.onerror?.(new Event('error'))
+        break
+      case 'close':
+        if (this._readyState === 3) return
+        this._readyState = 3
+        this.onclose?.(new CloseEvent('close', { code: ev.code ?? 1000, reason: ev.reason ?? '', wasClean: true }))
+        break
+    }
+  }
+
+  private fail(code: number, reason: string): void {
+    if (this._readyState === 3) return
+    this._readyState = 3
+    this.onerror?.(new Event('error'))
+    this.onclose?.(new CloseEvent('close', { code, reason, wasClean: false }))
+  }
+
+  send(data: string): void {
+    if (this._readyState !== 1 || this.id === null) {
+      throw new DOMException('WebSocket is not open', 'InvalidStateError')
+    }
+    const id = this.id
+    this.pendingSends = this.pendingSends
+      .then(async () => {
+        const { invoke } = await core()
+        await invoke(COMMANDS.wsSend, { id, data })
+      })
+      .catch((err) => {
+        console.error('IpcWebSocket send error:', err)
+        this.onerror?.(new Event('error'))
+      })
+  }
+
+  close(code?: number, reason?: string): void {
+    if (this.closed || this._readyState === 3) return
+    this.closed = true
+    this._readyState = 2
+    if (this.id === null) return // init() will disconnect once it has an id
+    void this.disconnect(code, reason)
+  }
+
+  private async disconnect(code?: number, reason?: string): Promise<void> {
+    const id = this.id
+    try {
+      await this.pendingSends
+      const { invoke } = await core()
+      if (id !== null) await invoke(COMMANDS.wsClose, { id, code, reason })
+    } catch {
+      /* the host already dropped it */
+    }
+    if (this._readyState !== 3) {
+      this._readyState = 3
+      this.onclose?.(new CloseEvent('close', { code: code ?? 1000, reason: reason ?? '', wasClean: true }))
+    }
+  }
+}

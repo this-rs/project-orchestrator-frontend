@@ -9,6 +9,10 @@
  * The desktop app defaults to port 6600 to avoid conflicts with dev (8080/3002).
  */
 
+import { initTransport, isNativeLocal, getTransportInfo, transportFetch } from './nativeTransport'
+
+export { isNativeLocal } from './nativeTransport'
+
 /** True when running inside a Tauri webview (production build). */
 export const isTauri: boolean = !!(
   (window as unknown as Record<string, unknown>).__TAURI_INTERNALS__
@@ -46,6 +50,11 @@ export function getBackendPort(): number {
 export async function initBackendPort(): Promise<void> {
   if (!isTauri) return
 
+  // Native-local: the engine is reached over IPC, there is no port to learn.
+  // The verdict comes from the host (`po_transport`); an older host answers
+  // nothing and we carry on over HTTP exactly as before.
+  if ((await initTransport())?.mode === 'ipc') return
+
   try {
     const { invoke } = await import('@tauri-apps/api/core')
     const port = await invoke<number>('get_server_port')
@@ -69,7 +78,27 @@ export async function initBackendPort(): Promise<void> {
  * `tauri-plugin-websocket` (tungstenite) needs `127.0.0.1` (see `wsUrl`).
  */
 function backendOrigin(): string {
+  // IPC: routes only ("/api/..."), the host resolves them. Same for the browser.
+  if (isNativeLocal()) return ''
   return isTauri ? `http://localhost:${_backendPort}` : ''
+}
+
+/**
+ * The HTTP origin of the local listener, or `null` when the desktop runs with
+ * no listener (native-local, exposure OFF). OIDC needs it for its redirect.
+ */
+export function localHttpOrigin(): string | null {
+  if (!isTauri) return window.location.origin
+  const info = getTransportInfo()
+  if (info?.mode === 'ipc') {
+    // OIDC redirects the system browser back to the listener: only when it is really bound.
+    if (!info.http.listening) return null
+    const bind = info.http.bindAddr
+    const reachable = bind === '0.0.0.0' || bind === '::' || bind === '127.0.0.1' || bind === '::1'
+    const host = reachable ? 'localhost' : bind.includes(':') ? `[${bind}]` : bind
+    return `http://${host}:${info.http.port}`
+  }
+  return `http://localhost:${_backendPort}`
 }
 
 /**
@@ -114,6 +143,7 @@ export function getAuthBase(): string {
  * Using `127.0.0.1` forces IPv4 without DNS resolution.
  */
 export function wsUrl(path: string): string {
+  if (isNativeLocal()) return path
   if (isTauri) {
     return `ws://127.0.0.1:${_backendPort}${path}`
   }
@@ -134,7 +164,7 @@ export async function fetchSetupStatus(): Promise<boolean | null> {
 
   for (let attempt = 0; attempt < maxAttempts; attempt++) {
     try {
-      const resp = await fetch(`${getApiBase()}/setup-status`, {
+      const resp = await transportFetch(`${getApiBase()}/setup-status`, {
         signal: bootTimeoutSignal(),
       })
       if (!resp.ok) return null

@@ -1,6 +1,7 @@
 import { getAuthMode, getAuthToken } from './auth'
 import { getValidToken, refreshToken, forceLogout } from './authManager'
 import { isTauri, getApiBase, getAuthBase } from './env'
+import { transportFetch } from './nativeTransport'
 import { tr } from '@/i18n/lazy'
 
 export class ApiError extends Error {
@@ -77,7 +78,7 @@ async function fetchWithStartupRetry(
 ): Promise<Response> {
   // If backend is already known to be reachable, do a single attempt
   if (_backendReachable || !allowRetry) {
-    return fetch(url, init)
+    return transportFetch(url, init)
   }
 
   // Startup phase — retry on network errors (TypeError from fetch = connection refused)
@@ -88,7 +89,7 @@ async function fetchWithStartupRetry(
       throw new DOMException('The operation was aborted.', 'AbortError')
     }
     try {
-      const resp = await fetch(url, init)
+      const resp = await transportFetch(url, init)
       _backendReachable = true
       return resp
     } catch (err) {

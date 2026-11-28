@@ -163,7 +163,8 @@ export function useUpdateCheck(): UpdateCheckResult {
   /** Read the server's version (and its update status when it has one). */
   const fetchVersion = useCallback(async (): Promise<VersionResponse | null> => {
     const { getApiBase } = await import('@/services/env')
-    const resp = await fetch(`${getApiBase()}/version`)
+    const { transportFetch } = await import('@/services/nativeTransport')
+    const resp = await transportFetch(`${getApiBase()}/version`)
     if (!resp.ok) return null
     return (await resp.json()) as VersionResponse
   }, [])

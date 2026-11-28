@@ -23,7 +23,8 @@ import type {
   RegisterRequest,
 } from '@/types'
 
-import { isTauri, getAuthBase, getBackendPort, bootTimeoutSignal } from './env'
+import { isTauri, getAuthBase, localHttpOrigin, bootTimeoutSignal } from './env'
+import { transportFetch } from './nativeTransport'
 import { withAuthCookieLock } from './authCookieLock'
 
 /**
@@ -51,8 +52,8 @@ import { withAuthCookieLock } from './authCookieLock'
  *   wrong host with no session cookie for the origin the user started from.
  */
 function getOAuthOrigin(): string | null {
-  if (isTauri) return `http://localhost:${getBackendPort()}`
-  return window.location.origin
+  // Desktop: the local listener (null when it is OFF — no redirect target exists).
+  return localHttpOrigin()
 }
 
 /**
@@ -101,18 +102,18 @@ async function authFetchWithRetry(url: string, init: RequestInit, singleUse: boo
   // A callback code or refresh cookie can be consumed by the server even if
   // the client never receives its response. Aborting or retrying that request
   // can strand the user with an already-used credential.
-  if (singleUse) return fetch(url, init)
+  if (singleUse) return transportFetch(url, init)
 
   // Boot-critical requests get a timeout so ProtectedRoute's spinner can never
   // hang forever on a stalled connection (flaky mobile networks). A fresh
   // signal is created per attempt — signals are single-use.
   if (_authBackendReachable) {
-    return fetch(url, { ...init, signal: init.signal ?? bootTimeoutSignal() })
+    return transportFetch(url, { ...init, signal: init.signal ?? bootTimeoutSignal() })
   }
   let lastError: unknown
   for (let attempt = 0; attempt <= AUTH_STARTUP_RETRY_MAX; attempt++) {
     try {
-      const resp = await fetch(url, { ...init, signal: init.signal ?? bootTimeoutSignal() })
+      const resp = await transportFetch(url, { ...init, signal: init.signal ?? bootTimeoutSignal() })
       _authBackendReachable = true
       return resp
     } catch (err) {

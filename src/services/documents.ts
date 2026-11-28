@@ -1,5 +1,6 @@
 import { api, buildQuery, ApiError } from './api'
-import { getApiBase } from './env'
+import { getApiBase, isNativeLocal } from './env'
+import { transportFetch } from './nativeTransport'
 import { getValidToken } from './authManager'
 import { tr } from '@/i18n/lazy'
 import type {
@@ -80,6 +81,40 @@ function upload(file: File, options: UploadOptions = {}): Promise<DocumentDetail
         form.append('file', file, file.name)
         if (projectId) form.append('project_id', projectId)
         if (sessionId) form.append('session_id', sessionId)
+
+        if (isNativeLocal()) {
+          // No listener to XHR against: the multipart body crosses IPC in one call
+          // (no byte-level progress; 0 → 100 on completion).
+          const headers: Record<string, string> = {}
+          if (token) headers['Authorization'] = `Bearer ${token}`
+          // Same deadline as the XHR path: a stalled IPC call ends as a 408, not forever.
+          const ctl = new AbortController()
+          let timedOut = false
+          const onUserAbort = () => ctl.abort()
+          signal?.addEventListener('abort', onUserAbort)
+          const timer = setTimeout(() => { timedOut = true; ctl.abort() }, UPLOAD_TIMEOUT_MS)
+          const finish = () => { clearTimeout(timer); signal?.removeEventListener('abort', onUserAbort) }
+          transportFetch(`${getApiBase()}/documents`, { method: 'POST', body: form, headers, signal: ctl.signal })
+            .then(async (res) => {
+              finish()
+              const text = await res.text()
+              if (!res.ok) throw new ApiError(res.status, text || `HTTP ${res.status}`)
+              try {
+                onProgress?.(100)
+                resolve(JSON.parse(text) as DocumentDetail)
+              } catch {
+                throw new ApiError(res.status, tr('app.upload.malformed'))
+              }
+            })
+            .catch((err) => {
+              finish()
+              if (timedOut) reject(new ApiError(408, tr('app.upload.timedOut')))
+              else if (signal?.aborted) reject(new DOMException('The operation was aborted.', 'AbortError'))
+              else if (err instanceof ApiError) reject(err)
+              else reject(new ApiError(0, tr('app.upload.network')))
+            })
+          return
+        }
 
         const xhr = new XMLHttpRequest()
         xhr.open('POST', `${getApiBase()}/documents`)
@@ -163,4 +198,22 @@ export const documentsApi = {
    * cookie session does.
    */
   rawUrl: (id: string) => `${getApiBase()}/documents/${id}/raw`,
+
+  /**
+   * Open the original file in a new tab. Over IPC there is no URL a tab could
+   * load, so the bytes are read first and handed over as an object URL.
+   */
+  openOriginal: async (id: string): Promise<void> => {
+    if (!isNativeLocal()) {
+      window.open(`${getApiBase()}/documents/${id}/raw`, '_blank', 'noopener')
+      return
+    }
+    const blob = await api.blob(`/documents/${id}/raw`)
+    const url = URL.createObjectURL(blob)
+    // `noopener` makes window.open return null even when the tab opened: the
+    // only refusal we can see is a popup blocker, reported by the caller.
+    const opened = window.open(url, '_blank', 'noopener')
+    setTimeout(() => URL.revokeObjectURL(url), 60_000)
+    if (!opened) throw new Error('the browser refused to open the original')
+  },
 }

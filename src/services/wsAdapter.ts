@@ -11,6 +11,7 @@
  */
 
 import { isTauri } from './env'
+import { IpcWebSocket, isNativeLocal } from './nativeTransport'
 
 // ---------------------------------------------------------------------------
 // Shared types
@@ -244,7 +245,16 @@ export async function createWebSocket(
     onerror?: (ev: Event) => void
   },
 ): Promise<IWebSocket> {
-  // console.log('[wsAdapter] createWebSocket called, isTauri:', isTauri, 'url:', url)
+  if (isNativeLocal()) {
+    // Native-local desktop: the stream rides a Tauri channel, no socket at all.
+    const ws = new IpcWebSocket()
+    if (callbacks?.onopen) ws.onopen = callbacks.onopen
+    if (callbacks?.onmessage) ws.onmessage = callbacks.onmessage
+    if (callbacks?.onclose) ws.onclose = callbacks.onclose
+    if (callbacks?.onerror) ws.onerror = callbacks.onerror
+    await ws.init(url)
+    return ws as unknown as IWebSocket
+  }
   if (isTauri) {
     const ws = new TauriWebSocket()
     // Wire callbacks BEFORE connecting so we don't miss onopen
