@@ -105,6 +105,12 @@ export function LaunchPage() {
               }
             />
             <SummaryRow label={t('siteSetup.launch.rowApiPort')} value={String(config.serverPort)} />
+            {isTauri && (
+              <SummaryRow
+                label={t('siteSetup.launch.rowHttp')}
+                value={config.httpEnabled ? `${config.httpBindAddr}:${config.serverPort}` : t('siteSetup.launch.valueDisabled')}
+              />
+            )}
             {config.publicUrl.trim() && (
               <SummaryRow label={t('siteSetup.launch.rowPublicUrl')} value={config.publicUrl.trim().replace(/\/+$/, '')} />
             )}

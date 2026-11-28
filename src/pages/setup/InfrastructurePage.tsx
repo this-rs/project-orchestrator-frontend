@@ -1,7 +1,7 @@
 import { useState, useEffect, useCallback, useRef } from 'react'
 import { useAtom, useSetAtom, useAtomValue } from 'jotai'
 import { Package, Link as LinkIcon, Info, Globe, Loader2, Wifi, Check, X, Download, Play } from 'lucide-react'
-import { setupConfigAtom, infraValidAtom, trayNavigationAtom } from '@/atoms/setup'
+import { setupConfigAtom, infraValidAtom, trayNavigationAtom, isValidListenHost } from '@/atoms/setup'
 import { isTauri } from '@/services/env'
 import { useT } from '@/i18n'
 import { Button, Switch, surface } from '@/components/ui'
@@ -316,6 +316,33 @@ export function InfrastructurePage() {
               <p className="mt-2 break-words text-xs leading-4 text-gray-500 tabular-nums">{t('siteSetup.infra.ports', { api: config.serverPort })}</p>
             </div>
           </div>
+        </div>
+      )}
+
+      {/* HTTP exposure — desktop only. OFF: the app talks to its engine natively, no socket. */}
+      {isTauri && (
+        <div className={`${surface} space-y-3 p-4`}>
+          <Switch
+            checked={config.httpEnabled}
+            onChange={(checked) => update({ httpEnabled: checked })}
+            label={
+              <span className="block min-w-0 text-sm">
+                <span className="block font-medium text-gray-200">{t('siteSetup.infra.httpExpose')}</span>
+                <span className="mt-0.5 block break-words text-xs leading-4 text-gray-500">{t('siteSetup.infra.httpExposeHint')}</span>
+              </span>
+            }
+          />
+          {config.httpEnabled && (
+            <Field
+              label={t('siteSetup.infra.httpBindAddr')}
+              value={config.httpBindAddr}
+              onChange={(v) => update({ httpBindAddr: v.trim() })}
+              placeholder="127.0.0.1"
+              hint={t('siteSetup.infra.httpBindAddrHint')}
+              error={isValidListenHost(config.httpBindAddr) ? undefined : t('siteSetup.infra.httpBindAddrInvalid')}
+              className="max-w-xs"
+            />
+          )}
         </div>
       )}
 

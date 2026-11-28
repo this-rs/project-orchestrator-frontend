@@ -11,6 +11,8 @@ interface FieldProps {
   hint?: string
   disabled?: boolean
   mono?: boolean
+  /** Replaces the hint when set: the value is refused and why. */
+  error?: string
 }
 
 /**
@@ -18,7 +20,7 @@ interface FieldProps {
  * DESIGN.md § 10) plus the hint line the setup forms need. The three step
  * pages share this one instead of each styling their own `<input>`.
  */
-export function Field({ label, value, onChange, placeholder, type = 'text', className = '', hint, disabled, mono }: FieldProps) {
+export function Field({ label, value, onChange, placeholder, type = 'text', className = '', hint, disabled, mono, error }: FieldProps) {
   return (
     <div className={className}>
       <Input
@@ -30,7 +32,11 @@ export function Field({ label, value, onChange, placeholder, type = 'text', clas
         disabled={disabled}
         className={mono ? 'font-mono' : ''}
       />
-      {hint && <p className="mt-1 text-xs leading-4 text-gray-500">{hint}</p>}
+      {error ? (
+        <p role="alert" className="mt-1 text-xs leading-4 text-red-400">{error}</p>
+      ) : (
+        hint && <p className="mt-1 text-xs leading-4 text-gray-500">{hint}</p>
+      )}
     </div>
   )
 }

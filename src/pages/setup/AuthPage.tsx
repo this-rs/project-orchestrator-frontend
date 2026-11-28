@@ -487,6 +487,8 @@ function OidcDetailsSection({
 function OidcCallbackUrls({ config }: { config: SetupConfig }) {
   const { t } = useT()
   const localBase = `http://localhost:${config.serverPort}`
+  // Desktop with the listener OFF: there is no local callback to register.
+  const noLocalListener = isTauri && !config.httpEnabled
   const publicBase = config.publicUrl.trim().replace(/\/+$/, '')
   const hasPublicUrl = !!publicBase
 
@@ -500,8 +502,12 @@ function OidcCallbackUrls({ config }: { config: SetupConfig }) {
             {t('siteSetup.auth.callbackHint')}
           </p>
 
+          {noLocalListener && (
+            <p role="note" className="text-xs leading-4 text-amber-400">{t('siteSetup.auth.desktopNoListener')}</p>
+          )}
+
           {/* When both public + local: show both as required */}
-          {hasPublicUrl ? (
+          {noLocalListener ? null : hasPublicUrl ? (
             <>
               <p className="text-xs leading-4 text-amber-400">
                 {t('siteSetup.auth.bothBefore')}{' '}

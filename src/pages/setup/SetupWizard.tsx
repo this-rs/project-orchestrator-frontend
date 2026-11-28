@@ -129,6 +129,8 @@ export function SetupWizard() {
             natsEnabled: existing.natsEnabled as boolean ?? prev.natsEnabled,
             serverPort: (existing.serverPort as number) || prev.serverPort,
             serveFrontend: existing.serveFrontend as boolean ?? prev.serveFrontend,
+            httpEnabled: existing.httpEnabled as boolean ?? prev.httpEnabled,
+            httpBindAddr: (existing.httpBindAddr as string) || prev.httpBindAddr,
             publicUrl: (existing.publicUrl as string) || '',
             // Authentication
             authMode: (['none', 'password', 'oidc'].includes(existing.authMode as string)

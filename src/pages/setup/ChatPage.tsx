@@ -246,6 +246,13 @@ export function ChatPage() {
   const handleConfigureMcp = useCallback(async () => {
     if (!isTauri) return
 
+    // The MCP proxy is an HTTP address. With the listener OFF it does not exist:
+    // refuse here rather than tell Claude Code to use a port nothing opens.
+    if (!config.httpEnabled) {
+      update({ mcpSetupStatus: 'error' as McpSetupStatus, mcpSetupMessage: t('siteSetup.chat.mcpNeedsListener') })
+      return
+    }
+
     update({ mcpSetupStatus: 'configuring' as McpSetupStatus, mcpSetupMessage: '' })
 
     try {
