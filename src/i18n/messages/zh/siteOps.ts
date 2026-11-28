@@ -144,6 +144,7 @@ export default {
     typeLabel: "类型",
     projectLabel: "项目",
     openOriginal: "打开原件",
+    openFailed: '无法打开原文件。请允许此应用的弹出窗口后重试。',
     delete: "删除",
     deleteTitle: "删除文档？",
     deleteDescription: "“{name}”将被永久删除。",

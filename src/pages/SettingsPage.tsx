@@ -25,7 +25,8 @@ import { ArrowLeft } from 'lucide-react'
 import { Button, ConceptIntro, PageContainer, PageHeader, Section, inlineLink, surface } from '@/components/ui'
 import { useT } from '@/i18n'
 import type { ConceptExplain } from '@/constants/nomenclature'
-import { isTauri } from '@/services/env'
+import { isTauri, isNativeLocal } from '@/services/env'
+import { HttpExposureSection } from '@/components/settings/HttpExposureSection'
 import { UpdatesSection } from '@/components/settings/UpdatesSection'
 import { PermissionSettingsPanel } from '@/components/chat/PermissionSettingsPanel'
 import { settingsReturnUrlAtom } from '@/atoms/setup'
@@ -114,6 +115,14 @@ export function SettingsPage() {
               <UpdatesSection />
             </div>
           </Section>
+
+          {isNativeLocal() && (
+            <Section title={t('settingsPage.settings.httpTitle')} description={t('settingsPage.settings.httpDescription')}>
+              <div className={`${surface} overflow-hidden`}>
+                <HttpExposureSection />
+              </div>
+            </Section>
+          )}
 
           <p className="text-xs text-gray-500">
             {t('settingsPage.settings.providersNote')}{' '}

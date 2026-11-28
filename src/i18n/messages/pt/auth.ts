@@ -2,6 +2,7 @@ import type { Translation } from '../../catalog.ts'
 
 export default {
   login: {
+    desktopNoListener: 'O login único precisa do servidor HTTP deste app de desktop (o callback volta para ele). Ative-o no assistente de configuração ou entre com senha.',
     signIn: "Entrar",
     register: "Crie a sua conta",
     leadPassword: "O login está ativado neste servidor. Use o e-mail e a senha que lhe foram dados.",

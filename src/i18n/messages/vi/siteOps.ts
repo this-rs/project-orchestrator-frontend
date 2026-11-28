@@ -144,6 +144,7 @@ export default {
     typeLabel: "Loại",
     projectLabel: "Dự án",
     openOriginal: "Mở bản gốc",
+    openFailed: 'Không mở được bản gốc. Hãy cho phép cửa sổ bật lên cho ứng dụng này rồi thử lại.',
     delete: "Xóa",
     deleteTitle: "Xóa tài liệu?",
     deleteDescription: "“{name}” sẽ bị xóa vĩnh viễn.",

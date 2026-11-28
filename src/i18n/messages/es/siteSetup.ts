@@ -2,6 +2,7 @@ import type { Translation } from '../../catalog.ts'
 
 export default {
   auth: {
+    desktopNoListener: 'La aplicación de escritorio no escucha por HTTP, así que no hay callback local que registrar. Active el servidor HTTP (paso Infraestructura) para usar un callback local.',
     modesLegend: 'Cómo inician sesión las personas',
     modeNone: 'Sin autenticación',
     modeNoneDesc: 'Acceso abierto. Para un ordenador que solo usa usted.',
@@ -82,6 +83,7 @@ export default {
     copyTitle: 'Copiar al portapapeles',
   },
   chat: {
+    mcpNeedsListener: 'Claude Code llega a PO por el servidor HTTP. Actívelo primero en el paso Infraestructura, o esta configuración apuntaría a nada.',
     engine: 'Motor de chat',
     modelHint: 'El modelo de las sesiones de chat. Funciona a través de la CLI de Claude Code, con su propia cuenta.',
     defaultModel: 'Modelo por defecto',
@@ -206,6 +208,11 @@ export default {
     keyConfigured: 'Ya hay una clave configurada: déjela en blanco para conservarla',
     portLabel: 'Puerto de la aplicación',
     portHint: 'El puerto en el que escucha el propio servidor de la aplicación.',
+    httpBindAddrInvalid: 'Introduzca una dirección IPv4 o IPv6 válida.',
+    httpBindAddrHint: 'Una dirección IPv4 o IPv6. 127.0.0.1 la mantiene en esta máquina; 0.0.0.0 la abre a la red.',
+    httpBindAddr: 'Dirección de escucha',
+    httpExposeHint: 'Desactivado: esta app habla directamente con su motor y no abre ningún puerto. Activado: otros clientes (navegador, herramientas remotas) pueden conectarse a la dirección de abajo.',
+    httpExpose: 'Abrir el servidor HTTP a otros dispositivos',
     serveFrontend: 'Abrir la interfaz web en este puerto',
     serveFrontendHint: 'Acceda a la aplicación desde cualquier navegador en http://localhost:{port}, incluidos otros dispositivos de la misma red.',
     publicUrl: 'URL pública (opcional)',
@@ -243,6 +250,7 @@ export default {
     summary: 'Lo que se guardará',
     rowInfrastructure: 'Infraestructura',
     rowApiPort: 'Puerto de la API',
+    rowHttp: 'Servidor HTTP',
     rowPublicUrl: 'URL pública',
     rowAuthentication: 'Autenticación',
     rowAccess: 'Acceso',

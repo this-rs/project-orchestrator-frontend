@@ -144,6 +144,7 @@ export default {
     typeLabel: "Тип",
     projectLabel: "Проєкт",
     openOriginal: "Відкрити оригінал",
+    openFailed: 'Не вдалося відкрити оригінал. Дозвольте спливні вікна для цього застосунку й повторіть.',
     delete: "Видалити",
     deleteTitle: "Видалити документ?",
     deleteDescription: "«{name}» буде видалено безповоротно.",

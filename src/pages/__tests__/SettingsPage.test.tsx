@@ -3,7 +3,7 @@ import { render, screen, fireEvent } from '@testing-library/react'
 import { MemoryRouter, Route, Routes } from 'react-router-dom'
 import { Provider } from 'jotai'
 
-vi.mock('@/services/env', () => ({ isTauri: true }))
+vi.mock('@/services/env', () => ({ isTauri: true, isNativeLocal: () => false }))
 vi.mock('@/components/settings/UpdatesSection', () => ({
   UpdatesSection: () => <div>updates section</div>,
 }))

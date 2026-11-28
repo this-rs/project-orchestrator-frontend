@@ -2,6 +2,7 @@ import type { Translation } from '../../catalog.ts'
 
 export default {
   auth: {
+    desktopNoListener: 'Ứng dụng máy tính không lắng nghe HTTP nên không có callback cục bộ để đăng ký. Hãy bật máy chủ HTTP (bước Hạ tầng) để dùng callback cục bộ.',
     modesLegend: 'Cách mọi người đăng nhập',
     modeNone: 'Không xác thực',
     modeNoneDesc: 'Truy cập tự do. Dành cho máy tính chỉ một mình bạn sử dụng.',
@@ -82,6 +83,7 @@ export default {
     copyTitle: 'Sao chép vào bộ nhớ tạm',
   },
   chat: {
+    mcpNeedsListener: 'Claude Code kết nối tới PO qua máy chủ HTTP. Hãy bật nó ở bước Hạ tầng trước, nếu không cấu hình này sẽ trỏ vào hư không.',
     engine: 'Công cụ chat',
     modelHint: 'Mô hình của các phiên chat. Mô hình chạy qua Claude Code CLI, đăng nhập bằng tài khoản của chính bạn.',
     defaultModel: 'Mô hình mặc định',
@@ -206,6 +208,11 @@ export default {
     keyConfigured: 'Đã có khóa được cấu hình — để trống để giữ nguyên',
     portLabel: 'Cổng ứng dụng',
     portHint: 'Cổng mà máy chủ của chính ứng dụng lắng nghe.',
+    httpBindAddrInvalid: 'Nhập địa chỉ IPv4 hoặc IPv6 hợp lệ.',
+    httpBindAddrHint: 'Một địa chỉ IPv4 hoặc IPv6. 127.0.0.1 giữ trong máy này; 0.0.0.0 mở ra mạng.',
+    httpBindAddr: 'Địa chỉ lắng nghe',
+    httpExposeHint: 'Tắt: ứng dụng nói chuyện trực tiếp với engine và không mở cổng nào. Bật: các máy khách khác (trình duyệt, công cụ từ xa) có thể kết nối tới địa chỉ bên dưới.',
+    httpExpose: 'Mở máy chủ HTTP cho thiết bị khác',
     serveFrontend: 'Mở giao diện web trên cổng này',
     serveFrontendHint: 'Truy cập ứng dụng từ bất kỳ trình duyệt nào tại http://localhost:{port}, kể cả từ các thiết bị khác trong cùng mạng.',
     publicUrl: 'URL công khai (tùy chọn)',
@@ -243,6 +250,7 @@ export default {
     summary: 'Những gì sẽ được lưu',
     rowInfrastructure: 'Hạ tầng',
     rowApiPort: 'Cổng API',
+    rowHttp: 'Máy chủ HTTP',
     rowPublicUrl: 'URL công khai',
     rowAuthentication: 'Xác thực',
     rowAccess: 'Truy cập',

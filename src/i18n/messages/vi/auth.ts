@@ -2,6 +2,7 @@ import type { Translation } from '../../catalog.ts'
 
 export default {
   login: {
+    desktopNoListener: 'Đăng nhập một lần cần máy chủ HTTP của ứng dụng máy tính này (callback quay về đó). Hãy bật nó trong trình hướng dẫn cài đặt hoặc đăng nhập bằng mật khẩu.',
     signIn: "Đăng nhập",
     register: "Tạo tài khoản của bạn",
     leadPassword: "Máy chủ này đã bật đăng nhập. Hãy dùng email và mật khẩu bạn được cấp.",

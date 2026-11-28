@@ -2,6 +2,7 @@ import type { Translation } from '../../catalog.ts'
 
 export default {
   auth: {
+    desktopNoListener: 'O app de desktop não escuta por HTTP, portanto não há callback local para registrar. Ative o servidor HTTP (etapa Infraestrutura) para usar um callback local.',
     modesLegend: 'Como as pessoas entram',
     modeNone: 'Sem autenticação',
     modeNoneDesc: 'Acesso aberto. Para um computador que só você usa.',
@@ -82,6 +83,7 @@ export default {
     copyTitle: 'Copiar para a área de transferência',
   },
   chat: {
+    mcpNeedsListener: 'O Claude Code alcança o PO pelo servidor HTTP. Ative-o primeiro na etapa Infraestrutura, ou esta configuração apontaria para o nada.',
     engine: 'Motor de chat',
     modelHint: 'O modelo das sessões de chat. Ele funciona pela CLI do Claude Code, conectado à sua própria conta.',
     defaultModel: 'Modelo padrão',
@@ -206,6 +208,11 @@ export default {
     keyConfigured: 'Já existe uma chave configurada: deixe em branco para mantê-la',
     portLabel: 'Porta do aplicativo',
     portHint: 'A porta em que o próprio servidor do aplicativo escuta.',
+    httpBindAddrInvalid: 'Informe um endereço IPv4 ou IPv6 válido.',
+    httpBindAddrHint: 'Um endereço IPv4 ou IPv6. 127.0.0.1 o mantém nesta máquina; 0.0.0.0 o abre para a rede.',
+    httpBindAddr: 'Endereço de escuta',
+    httpExposeHint: 'Desativado: este app fala direto com seu motor e não abre nenhuma porta. Ativado: outros clientes (navegador, ferramentas remotas) podem se conectar no endereço abaixo.',
+    httpExpose: 'Abrir o servidor HTTP para outros dispositivos',
     serveFrontend: 'Abrir a interface web nesta porta',
     serveFrontendHint: 'Acesse o aplicativo de qualquer navegador em http://localhost:{port}, inclusive de outros dispositivos da mesma rede.',
     publicUrl: 'URL pública (opcional)',
@@ -243,6 +250,7 @@ export default {
     summary: 'O que será salvo',
     rowInfrastructure: 'Infraestrutura',
     rowApiPort: 'Porta da API',
+    rowHttp: 'Servidor HTTP',
     rowPublicUrl: 'URL pública',
     rowAuthentication: 'Autenticação',
     rowAccess: 'Acesso',

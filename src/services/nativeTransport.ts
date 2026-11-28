@@ -28,6 +28,7 @@ export const COMMANDS = {
   wsOpen: 'po_ws_open',
   wsSend: 'po_ws_send',
   wsClose: 'po_ws_close',
+  setExposure: 'set_http_exposure',
 } as const
 
 export type TransportMode = 'ipc' | 'http'
@@ -140,6 +141,34 @@ export async function initTransport(): Promise<TransportInfo | null> {
   }
   _info = null
   return null
+}
+
+let _exposureCall: Promise<HttpExposure> | null = null
+
+/** A readable sentence from whatever the host rejected with. */
+export function ipcErrorText(err: unknown): string {
+  if (typeof err === 'string') return err
+  const e = err as { kind?: string; detail?: unknown; message?: string }
+  if (e?.kind) return `${e.kind}${e.detail ? `: ${String(e.detail)}` : ''}`
+  return e?.message ?? String(err)
+}
+
+/**
+ * Turn the desktop HTTP listener on/off or move it (`set_http_exposure`, applied
+ * live). Resolves with the host's real state (`listening`, `error` on a bind
+ * failure) and refreshes the cached transport verdict. A second call while one
+ * is in flight joins it instead of racing a second bind.
+ */
+export function setHttpExposure(enabled: boolean, bindAddr: string): Promise<HttpExposure> {
+  if (_exposureCall) return _exposureCall
+  _exposureCall = (async () => {
+    const { invoke } = await core()
+    const http = await invoke<HttpExposure>(COMMANDS.setExposure, { enabled, bindAddr })
+    if (_info?.mode === 'ipc') _info = { ..._info, http } // fresh at once…
+    await initTransport() // …then re-read what the host now says
+    return getTransportInfo()?.http ?? http
+  })().finally(() => { _exposureCall = null })
+  return _exposureCall
 }
 
 // ---------------------------------------------------------------------------

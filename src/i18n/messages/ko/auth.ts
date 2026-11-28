@@ -2,6 +2,7 @@ import type { Translation } from '../../catalog.ts'
 
 export default {
   login: {
+    desktopNoListener: '싱글 사인온에는 이 데스크톱 앱의 HTTP 서버가 필요합니다(콜백이 여기로 돌아옵니다). 설정 마법사에서 켜거나 비밀번호로 로그인하세요.',
     signIn: "로그인",
     register: "계정 만들기",
     leadPassword: "이 서버에서는 로그인이 켜져 있습니다. 받은 이메일과 비밀번호를 사용하세요.",
