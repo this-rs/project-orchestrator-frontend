@@ -208,12 +208,21 @@ export const documentsApi = {
       window.open(`${getApiBase()}/documents/${id}/raw`, '_blank', 'noopener')
       return
     }
-    const blob = await api.blob(`/documents/${id}/raw`)
-    const url = URL.createObjectURL(blob)
-    // `noopener` makes window.open return null even when the tab opened: the
-    // only refusal we can see is a popup blocker, reported by the caller.
-    const opened = window.open(url, '_blank', 'noopener')
-    setTimeout(() => URL.revokeObjectURL(url), 60_000)
-    if (!opened) throw new Error('the browser refused to open the original')
+    // The window is opened NOW, inside the click (before any await), so a popup
+    // blocker lets it through; `noopener` is not used because it makes
+    // window.open return null even on success. The opener link is cut by hand
+    // before anything is loaded, and the window is closed if the bytes fail.
+    const win = window.open('', '_blank')
+    if (!win) throw new Error('the browser refused to open the original')
+    try {
+      win.opener = null
+      const blob = await api.blob(`/documents/${id}/raw`)
+      const url = URL.createObjectURL(blob)
+      win.location.href = url
+      setTimeout(() => URL.revokeObjectURL(url), 60_000)
+    } catch (err) {
+      win.close()
+      throw err
+    }
   },
 }
