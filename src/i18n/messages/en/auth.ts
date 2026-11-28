@@ -1,5 +1,6 @@
 export default {
   login: {
+    desktopNoListener: 'Single sign-on needs the HTTP server on this desktop app (its callback comes back to it). Turn it on in the setup wizard, or sign in with a password.',
     signIn: "Sign in",
     register: "Create your account",
     leadPassword: "Sign-in is turned on for this server. Use the email and password you were given.",

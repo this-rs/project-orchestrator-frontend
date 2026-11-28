@@ -9,6 +9,7 @@ import {
   isAuthenticatedAtom,
 } from '@/atoms'
 import { authApi, setAuthMode as setAuthModeService } from '@/services'
+import { isTauri, localHttpOrigin } from '@/services/env'
 import { consumeReturnPath, isReturnablePath, rememberReturnPath } from '@/services/authManager'
 import { LogIn } from 'lucide-react'
 import { Spinner, Branding, Button, textLink } from '@/components/ui'
@@ -89,6 +90,12 @@ export function LoginPage() {
   const oidcProvider = providers.find((p) => p.type === 'oidc')
 
   const handleOidcLogin = async () => {
+    // Desktop with the HTTP listener OFF: the provider would send the browser back
+    // to a localhost callback that nothing answers. Say so instead of navigating.
+    if (isTauri && localHttpOrigin() === null) {
+      setOidcError(t('auth.login.desktopNoListener'))
+      return
+    }
     setOidcLoading(true)
     setOidcError(null)
     try {

@@ -144,6 +144,7 @@ export default {
     typeLabel: "Type",
     projectLabel: "Projet",
     openOriginal: "Ouvrir l’original",
+    openFailed: "L’original n’a pas pu être ouvert. Autorisez les fenêtres pour cette application et réessayez.",
     delete: "Supprimer",
     deleteTitle: "Supprimer le document ?",
     deleteDescription: "« {name} » sera supprimé définitivement.",
