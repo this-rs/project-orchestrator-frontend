@@ -897,33 +897,67 @@ export function useChat() {
           break
         }
 
-        case 'assistant_text':
-          // During replay, use assistant_text to reconstruct (no stream_delta in replay)
+        case 'assistant_text': {
+          const content = (event as { content: string }).content
+          // For replay: check if data field contains the content (backend wraps in data)
+          const data = (event as { data?: { content?: string } }).data
+          const text = data?.content ?? content ?? ''
+          if (!text) break
+          const atParent = getParentToolUseId(event)
+
           if (event.replaying) {
-            const content = (event as { content: string }).content
-            // For replay: check if data field contains the content (backend wraps in data)
-            const data = (event as { data?: { content?: string } }).data
-            const text = data?.content ?? content ?? ''
-            if (text) {
-              const atParent = getParentToolUseId(event)
-              // Append-only reconciliation against the whole current stream
-              // (live deltas and/or REST history on a mid-stream join).
-              const r = reconcileReplayedText(streamWindow, 'text', text, atParent)
-              if (r.action === 'skip') break
-              if (r.action === 'replace') {
-                replaceWindowBlock(r.mi, r.bi, text)
-              } else {
-                lastMsg.blocks.push({
-                  id: nextBlockId(),
-                  type: 'text',
-                  content: text,
-                  metadata: withParent(undefined, atParent),
-                })
+            // During replay, use assistant_text to reconstruct (no stream_delta in replay)
+            // Append-only reconciliation against the whole current stream
+            // (live deltas and/or REST history on a mid-stream join).
+            const r = reconcileReplayedText(streamWindow, 'text', text, atParent)
+            if (r.action === 'skip') break
+            if (r.action === 'replace') {
+              replaceWindowBlock(r.mi, r.bi, text)
+            } else {
+              lastMsg.blocks.push({
+                id: nextBlockId(),
+                type: 'text',
+                content: text,
+                metadata: withParent(undefined, atParent),
+              })
+            }
+          } else {
+            // During live: assistant_text is the FINAL text of a segment. It may:
+            // 1. Finalize a partial stream_delta (replace prefix with full text)
+            // 2. Be standalone (no preceding delta) — create a new block
+            // 3. Start a new segment after a tool_use — create a new block
+            //
+            // Strategy: find the LAST block for this parent. If it's a text block,
+            // replace its content (finalization). Otherwise, create a new block.
+            let lastTextBlockIndex = -1
+            for (let i = lastMsg.blocks.length - 1; i >= 0; i--) {
+              const b = lastMsg.blocks[i]
+              if (b.metadata?.parent_tool_use_id === atParent) {
+                if (b.type === 'text') {
+                  lastTextBlockIndex = i
+                }
+                // Stop at the first block of this parent we find (most recent)
+                break
               }
             }
+            if (lastTextBlockIndex >= 0) {
+              // Finalize: replace the existing text block's content with the final text
+              lastMsg.blocks[lastTextBlockIndex] = {
+                ...lastMsg.blocks[lastTextBlockIndex],
+                content: text,
+              }
+            } else {
+              // No text block for this parent (or last block is not text): create new
+              lastMsg.blocks.push({
+                id: nextBlockId(),
+                type: 'text',
+                content: text,
+                metadata: withParent(undefined, atParent),
+              })
+            }
           }
-          // During live: ignore (content already received via stream_delta)
           break
+        }
 
         case 'thinking': {
           const content = event.replaying

@@ -234,4 +234,140 @@ describe('useChat — a turn sent from outside this browser (MCP) arrives live',
     })
     expect(userBubbles(result)).toHaveLength(2)
   })
+
+  it('a live assistant_text WITHOUT any stream_delta displays the answer (provider that emits final text only)', async () => {
+    // Some providers (OpenAI-compatible, error recovery, non-streaming mode)
+    // emit assistant_text directly without stream_delta fragments. The answer
+    // must be visible, not silently dropped.
+    const { result, ws, store } = await setup()
+    expect(result.current.messages).toHaveLength(0)
+
+    // 1. External user message
+    act(() => {
+      ws.callbacks.onEvent({ type: 'user_message', content: EXTERNAL_TEXT, seq: 0 })
+    })
+    expect(userBubbles(result)).toHaveLength(1)
+
+    // 2. Streaming starts, but NO stream_delta — only assistant_text (final)
+    act(() => {
+      ws.callbacks.onEvent({ type: 'streaming_status', is_streaming: true, seq: 0 })
+    })
+    expect(store.get(chatStreamingAtom)).toBe(true)
+    act(() => {
+      // The final text, without any preceding delta
+      ws.callbacks.onEvent({ type: 'assistant_text', content: ANSWER_TEXT, seq: 0 })
+    })
+    // This is the bug: assistant_text live is ignored, so the answer is invisible
+    expect(assistantBubbles(result)).toHaveLength(1)
+    expect(textOf(assistantBubbles(result)[0])).toBe(ANSWER_TEXT)
+
+    // 3. Turn ends
+    act(() => {
+      ws.callbacks.onEvent({
+        type: 'result',
+        session_id: SESSION,
+        duration_ms: 500,
+        subtype: 'success',
+        is_error: false,
+        stop_reason: 'completed',
+        seq: 0,
+      })
+    })
+    await waitFor(() => expect(store.get(chatStreamingAtom)).toBe(false))
+    expect(result.current.messages.map((m) => m.role)).toEqual(['user', 'assistant'])
+  })
+
+  it('assistant_text finalizes a partial stream_delta (prefix → full text)', async () => {
+    // The real bench observed: stream_delta("T8 ") then assistant_text("T8 answer").
+    // The final text must be "T8 answer", not the partial "T8 ".
+    const { result, ws, store } = await setup()
+
+    act(() => {
+      ws.callbacks.onEvent({ type: 'user_message', content: 'question', seq: 0 })
+      ws.callbacks.onEvent({ type: 'streaming_status', is_streaming: true, seq: 0 })
+      // Partial delta arrives
+      ws.callbacks.onEvent({ type: 'stream_delta', text: 'T8 ', seq: 0 })
+    })
+    expect(textOf(assistantBubbles(result)[0])).toBe('T8 ')
+
+    // Then the final text arrives — it is the COMPLETE answer, not a continuation
+    act(() => {
+      ws.callbacks.onEvent({ type: 'assistant_text', content: 'T8 answer', seq: 0 })
+    })
+    // The displayed text must be the FINAL, not the partial prefix
+    expect(assistantBubbles(result)).toHaveLength(1)
+    expect(textOf(assistantBubbles(result)[0])).toBe('T8 answer')
+
+    act(() => {
+      ws.callbacks.onEvent({
+        type: 'result',
+        session_id: SESSION,
+        duration_ms: 100,
+        subtype: 'success',
+        is_error: false,
+        stop_reason: 'completed',
+        seq: 0,
+      })
+    })
+    await waitFor(() => expect(store.get(chatStreamingAtom)).toBe(false))
+  })
+
+  it('a second text block after tool_use (same parent) is not dropped', async () => {
+    // Pattern: text A → tool_use → text B (all same parent). Text B must appear.
+    const { result, ws, store } = await setup()
+    const TOOL_PARENT = 'tool-parent-123'
+
+    act(() => {
+      ws.callbacks.onEvent({ type: 'user_message', content: 'question', seq: 0 })
+      ws.callbacks.onEvent({ type: 'streaming_status', is_streaming: true, seq: 0 })
+      // First text segment
+      ws.callbacks.onEvent({ type: 'stream_delta', text: 'Looking up...', seq: 0, parent_tool_use_id: TOOL_PARENT })
+    })
+    expect(textOf(assistantBubbles(result)[0])).toBe('Looking up...')
+
+    act(() => {
+      // Tool use
+      ws.callbacks.onEvent({
+        type: 'tool_use',
+        id: 'tu-1',
+        tool: 'Read',
+        input: { file: 'x.rs' },
+        seq: 0,
+        parent_tool_use_id: TOOL_PARENT,
+      })
+      // Tool result
+      ws.callbacks.onEvent({
+        type: 'tool_result',
+        id: 'tu-1',
+        result: 'file contents',
+        is_error: false,
+        seq: 0,
+        parent_tool_use_id: TOOL_PARENT,
+      })
+    })
+
+    act(() => {
+      // Second text segment after the tool — same parent, different content
+      ws.callbacks.onEvent({ type: 'assistant_text', content: 'Based on the file, here is the answer.', seq: 0, parent_tool_use_id: TOOL_PARENT })
+    })
+
+    // Both text segments must be present (or the second replaces the first if that's the contract)
+    // At minimum, the second text must NOT be silently dropped
+    const blocks = assistantBubbles(result)[0].blocks.filter((b: { type: string }) => b.type === 'text')
+    const allText = blocks.map((b: { content?: string }) => b.content ?? '').join(' ')
+    expect(allText).toContain('Based on the file')
+
+    act(() => {
+      ws.callbacks.onEvent({
+        type: 'result',
+        session_id: SESSION,
+        duration_ms: 100,
+        subtype: 'success',
+        is_error: false,
+        stop_reason: 'completed',
+        seq: 0,
+      })
+    })
+    await waitFor(() => expect(store.get(chatStreamingAtom)).toBe(false))
+  })
 })
