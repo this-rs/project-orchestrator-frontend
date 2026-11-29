@@ -2,6 +2,7 @@ import type { Translation } from '../../catalog.ts'
 
 export default {
   login: {
+    desktopNoListener: 'シングルサインオンにはこのデスクトップアプリの HTTP サーバーが必要です（コールバックが戻ってきます）。セットアップウィザードでオンにするか、パスワードでサインインしてください。',
     signIn: "サインイン",
     register: "アカウントを作成",
     leadPassword: "このサーバーではサインインが有効です。渡されたメールアドレスとパスワードを使用してください。",

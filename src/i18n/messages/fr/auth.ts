@@ -2,6 +2,7 @@ import type { Translation } from '../../catalog.ts'
 
 export default {
   login: {
+    desktopNoListener: 'L’authentification unique exige le serveur HTTP de cette application de bureau (son callback revient vers lui). Activez-le dans l’assistant d’installation, ou connectez-vous par mot de passe.',
     signIn: "Se connecter",
     register: "Créer votre compte",
     leadPassword: "La connexion est activée sur ce serveur. Utilisez l'e-mail et le mot de passe qu'on vous a donnés.",

@@ -2,6 +2,7 @@ import type { Translation } from '../../catalog.ts'
 
 export default {
   login: {
+    desktopNoListener: 'يحتاج تسجيل الدخول الموحّد إلى خادم HTTP لتطبيق سطح المكتب هذا (يعود إليه الـ callback). فعّله في معالج الإعداد أو سجّل الدخول بكلمة مرور.',
     signIn: "تسجيل الدخول",
     register: "أنشئ حسابك",
     leadPassword: "تسجيل الدخول مفعّل على هذا الخادم. استخدم البريد الإلكتروني وكلمة المرور اللذين أُعطيا لك.",

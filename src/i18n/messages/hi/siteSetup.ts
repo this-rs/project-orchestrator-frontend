@@ -2,6 +2,7 @@ import type { Translation } from '../../catalog.ts'
 
 export default {
   auth: {
+    desktopNoListener: 'डेस्कटॉप ऐप HTTP पर नहीं सुन रहा, इसलिए पंजीकृत करने के लिए कोई स्थानीय कॉलबैक नहीं है। स्थानीय कॉलबैक के लिए HTTP सर्वर (इन्फ्रास्ट्रक्चर चरण) चालू करें।',
     modesLegend: 'लोग साइन इन कैसे करते हैं',
     modeNone: 'कोई प्रमाणीकरण नहीं',
     modeNoneDesc: 'खुली पहुँच। उस कंप्यूटर के लिए जिसे केवल आप उपयोग करते हैं।',
@@ -82,6 +83,7 @@ export default {
     copyTitle: 'क्लिपबोर्ड पर कॉपी करें',
   },
   chat: {
+    mcpNeedsListener: 'Claude Code HTTP सर्वर के ज़रिए PO तक पहुँचता है। पहले इन्फ्रास्ट्रक्चर चरण में इसे चालू करें, वरना यह कॉन्फ़िगरेशन कहीं नहीं पहुँचाएगा।',
     engine: 'चैट इंजन',
     modelHint: 'चैट सत्रों का मॉडल। यह Claude Code CLI के माध्यम से चलता है, आपके अपने खाते से साइन इन करके।',
     defaultModel: 'डिफ़ॉल्ट मॉडल',
@@ -206,8 +208,15 @@ export default {
     keyConfigured: 'कुंजी पहले से सेट है — उसे रखने के लिए खाली छोड़ें',
     portLabel: 'ऐप पोर्ट',
     portHint: 'वह पोर्ट जिस पर ऐप का अपना सर्वर सुनता है।',
+    httpBindAddrInvalid: 'मान्य IPv4 या IPv6 पता दर्ज करें।',
+    httpBindAddrHint: 'एक IPv4 या IPv6 पता। 127.0.0.1 इसे इसी मशीन तक रखता है; 0.0.0.0 इसे नेटवर्क के लिए खोलता है।',
+    httpBindAddr: 'सुनने का पता',
+    httpExposeHint: 'बंद: यह ऐप अपने इंजन से सीधे बात करता है और कोई पोर्ट नहीं खोलता। चालू: अन्य क्लाइंट (ब्राउज़र, रिमोट टूल) नीचे के पते पर जुड़ सकते हैं।',
+    httpExpose: 'अन्य डिवाइस के लिए HTTP सर्वर खोलें',
     serveFrontend: 'इसी पोर्ट पर वेब इंटरफ़ेस खोलें',
     serveFrontendHint: 'किसी भी ब्राउज़र से http://localhost:{port} पर ऐप तक पहुँचें, उसी नेटवर्क के अन्य डिवाइस सहित।',
+    serveFrontendHintAt: 'ब्राउज़र में {url} पर वेब इंटरफ़ेस खोलें।',
+    serveFrontendHintOff: 'अभी बंद: HTTP सर्वर बंद होने पर कोई ब्राउज़र वेब इंटरफ़ेस नहीं खोल सकता। इसे इस्तेमाल करने के लिए ऊपर HTTP सर्वर चालू करें।',
     publicUrl: 'सार्वजनिक URL (वैकल्पिक)',
     publicUrlHint: 'किसी रिवर्स प्रॉक्सी (Cloudflare Tunnel, ngrok, ffs.dev…) के पीछे, वह पता जिसका लोग उपयोग करते हैं। साइन इन कॉलबैक और CORS के लिए आवश्यक।',
     localLine: 'स्थानीय:',
@@ -243,6 +252,7 @@ export default {
     summary: 'क्या सहेजा जाएगा',
     rowInfrastructure: 'इंफ़्रास्ट्रक्चर',
     rowApiPort: 'API पोर्ट',
+    rowHttp: 'HTTP सर्वर',
     rowPublicUrl: 'सार्वजनिक URL',
     rowAuthentication: 'प्रमाणीकरण',
     rowAccess: 'पहुँच',

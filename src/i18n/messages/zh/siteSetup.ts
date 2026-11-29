@@ -2,6 +2,7 @@ import type { Translation } from '../../catalog.ts'
 
 export default {
   auth: {
+    desktopNoListener: '桌面应用未监听 HTTP，因此没有需要注册的本地回调。请开启 HTTP 服务器（基础设施步骤）以使用本地回调。',
     modesLegend: '用户如何登录',
     modeNone: '无身份验证',
     modeNoneDesc: '开放访问。适用于只有您自己使用的电脑。',
@@ -82,6 +83,7 @@ export default {
     copyTitle: '复制到剪贴板',
   },
   chat: {
+    mcpNeedsListener: 'Claude Code 通过 HTTP 服务器访问 PO。请先在基础设施步骤中开启它，否则此配置将指向空处。',
     engine: '聊天引擎',
     modelHint: '聊天会话使用的模型。它通过 Claude Code CLI 运行，并使用您自己的账户登录。',
     defaultModel: '默认模型',
@@ -206,8 +208,15 @@ export default {
     keyConfigured: '已配置密钥 — 留空即可保留',
     portLabel: '应用端口',
     portHint: '应用自身服务器监听的端口。',
+    httpBindAddrInvalid: '请输入有效的 IPv4 或 IPv6 地址。',
+    httpBindAddrHint: 'IPv4 或 IPv6 地址。127.0.0.1 仅限本机；0.0.0.0 向网络开放。',
+    httpBindAddr: '监听地址',
+    httpExposeHint: '关闭：此应用直接与其引擎通信，不开放任何端口。开启：其他客户端（浏览器、远程工具）可通过下方地址连接。',
+    httpExpose: '向其他设备开放 HTTP 服务器',
     serveFrontend: '在此端口上打开网页界面',
     serveFrontendHint: '在任意浏览器中通过 http://localhost:{port} 访问应用，包括同一网络中的其他设备。',
+    serveFrontendHintAt: '在浏览器中打开 Web 界面：{url}。',
+    serveFrontendHintOff: '暂不可用：HTTP 服务器关闭时，没有浏览器能打开 Web 界面。请先在上方开启 HTTP 服务器。',
     publicUrl: '公共 URL（可选）',
     publicUrlHint: '位于反向代理（Cloudflare Tunnel、ngrok、ffs.dev…）之后时，即用户实际使用的地址。登录回调和 CORS 需要此项。',
     localLine: '本地：',
@@ -243,6 +252,7 @@ export default {
     summary: '将保存的内容',
     rowInfrastructure: '基础设施',
     rowApiPort: 'API 端口',
+    rowHttp: 'HTTP 服务器',
     rowPublicUrl: '公共 URL',
     rowAuthentication: '身份验证',
     rowAccess: '访问',

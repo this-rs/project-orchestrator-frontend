@@ -2,6 +2,7 @@ import type { Translation } from '../../catalog.ts'
 
 export default {
   auth: {
+    desktopNoListener: 'تطبيق سطح المكتب لا يستمع عبر HTTP، فلا يوجد callback محلي لتسجيله. فعّل خادم HTTP (خطوة البنية التحتية) لاستخدام callback محلي.',
     modesLegend: 'كيف يسجّل الأشخاص الدخول',
     modeNone: 'بدون مصادقة',
     modeNoneDesc: 'وصول مفتوح. مناسب لجهاز كمبيوتر تستخدمه وحدك.',
@@ -82,6 +83,7 @@ export default {
     copyTitle: 'نسخ إلى الحافظة',
   },
   chat: {
+    mcpNeedsListener: 'يصل Claude Code إلى PO عبر خادم HTTP. فعّله أولاً في خطوة البنية التحتية، وإلا فإن هذا الإعداد سيشير إلى لا شيء.',
     engine: 'محرك الدردشة',
     modelHint: 'النموذج المستخدم في جلسات الدردشة. يعمل عبر Claude Code CLI، مسجّلًا بحسابك الخاص.',
     defaultModel: 'النموذج الافتراضي',
@@ -206,8 +208,15 @@ export default {
     keyConfigured: 'المفتاح مضبوط بالفعل — اتركه فارغًا للإبقاء عليه',
     portLabel: 'منفذ التطبيق',
     portHint: 'المنفذ الذي يستمع إليه خادم التطبيق نفسه.',
+    httpBindAddrInvalid: 'أدخل عنوان IPv4 أو IPv6 صالحاً.',
+    httpBindAddrHint: 'عنوان IPv4 أو IPv6. العنوان 127.0.0.1 يُبقيه على هذا الجهاز؛ و0.0.0.0 يفتحه للشبكة.',
+    httpBindAddr: 'عنوان الاستماع',
+    httpExposeHint: 'متوقف: يتحدث هذا التطبيق مع محركه مباشرة ولا يفتح أي منفذ. قيد التشغيل: يمكن لعملاء آخرين (المتصفح، أدوات بعيدة) الاتصال على العنوان أدناه.',
+    httpExpose: 'فتح خادم HTTP للأجهزة الأخرى',
     serveFrontend: 'افتح واجهة الويب على هذا المنفذ',
     serveFrontendHint: 'صِل إلى التطبيق من أي متصفح على http://localhost:{port}، بما في ذلك الأجهزة الأخرى على الشبكة نفسها.',
+    serveFrontendHintAt: 'افتح واجهة الويب في المتصفح على {url}.',
+    serveFrontendHintOff: 'غير متاح حالياً: ما دام خادم HTTP مغلقاً لا يستطيع أي متصفح فتح واجهة الويب. فعّل خادم HTTP أعلاه لاستخدامها.',
     publicUrl: 'عنوان URL عام (اختياري)',
     publicUrlHint: 'خلف وكيل عكسي (Cloudflare Tunnel، ngrok، ffs.dev…)، وهو العنوان الذي يستخدمه الناس. مطلوب لعمليات الاسترجاع عند تسجيل الدخول وCORS.',
     localLine: 'محلي:',
@@ -243,6 +252,7 @@ export default {
     summary: 'ما الذي سيُحفظ',
     rowInfrastructure: 'البنية التحتية',
     rowApiPort: 'منفذ API',
+    rowHttp: 'خادم HTTP',
     rowPublicUrl: 'عنوان URL عام',
     rowAuthentication: 'المصادقة',
     rowAccess: 'الوصول',

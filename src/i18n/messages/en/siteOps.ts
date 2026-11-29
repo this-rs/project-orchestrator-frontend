@@ -142,6 +142,7 @@ export default {
     typeLabel: "Type",
     projectLabel: "Project",
     openOriginal: "Open original",
+    openFailed: "The original could not be opened. Allow pop-ups for this app and try again.",
     delete: "Delete",
     deleteTitle: "Delete document?",
     deleteDescription: "“{name}” will be permanently deleted.",

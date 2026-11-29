@@ -144,6 +144,7 @@ export default {
     typeLabel: "النوع",
     projectLabel: "المشروع",
     openOriginal: "فتح الأصل",
+    openFailed: 'تعذّر فتح الملف الأصلي. اسمح بالنوافذ المنبثقة لهذا التطبيق وحاول مجدداً.',
     delete: "حذف",
     deleteTitle: "حذف المستند؟",
     deleteDescription: "سيتم حذف “{name}” نهائياً.",

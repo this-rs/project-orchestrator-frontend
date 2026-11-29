@@ -110,6 +110,10 @@ export interface SetupConfig {
   natsEnabled: boolean
   serverPort: number
   serveFrontend: boolean
+  /** Desktop only: open the HTTP listener for remote clients. OFF = the app talks to its engine natively. */
+  httpEnabled: boolean
+  /** Desktop only: address the listener binds when `httpEnabled` (IPv4 or IPv6 literal). */
+  httpBindAddr: string
   publicUrl: string
 
   // Step 2 — Authentication
@@ -176,6 +180,8 @@ export const defaultSetupConfig: SetupConfig = {
   natsEnabled: true,
   serverPort: 6600,
   serveFrontend: true,
+  httpEnabled: false,
+  httpBindAddr: '127.0.0.1',
   publicUrl: '',
 
   // Auth
@@ -286,6 +292,28 @@ export const settingsReturnUrlAtom = atom<string | null>(null)
  * Written by InfrastructurePage, read by SetupWizard to compute nextDisabled.
  * Defaults to `false` — the user must satisfy the prerequisites to proceed.
  */
+/**
+ * A bind address the listener can take: an IPv4 or IPv6 literal (what the host
+ * validates again). Not a hostname — a name resolves differently per machine.
+ */
+export function isValidListenHost(host: string): boolean {
+  const h = host.trim().replace(/^\[(.*)\]$/, '$1')
+  if (/^(\d{1,3})(\.\d{1,3}){3}$/.test(h)) return h.split('.').every((n) => Number(n) <= 255)
+  if (!h.includes(':') || !/^[0-9a-fA-F:.]+$/.test(h)) return false
+  try {
+    new URL(`http://[${h}]/`)
+    return true
+  } catch {
+    return false
+  }
+}
+
+/** `host:port`, with an IPv6 literal bracketed (`[::1]:6600`) — the form a URL and a person both read. */
+export function formatHostPort(host: string, port: number | string): string {
+  const h = host.trim().replace(/^\[(.*)\]$/, '$1')
+  return `${h.includes(':') ? `[${h}]` : h}:${port}`
+}
+
 export const infraValidAtom = atom<boolean>(false)
 
 /**

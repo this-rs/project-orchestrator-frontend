@@ -1,16 +1,15 @@
 /**
  * WebSocket Adapter — unified interface for browser and Tauri environments.
  *
- * In browser mode, uses the native WebSocket API directly.
- * In Tauri mode, uses @tauri-apps/plugin-websocket which creates a Rust-native
- * WebSocket client that bypasses WKWebView's Mixed Content restrictions
- * (https://tauri.localhost/ blocks ws:// connections).
+ * HTTP pages use the browser WebSocket API. The native bundle uses IPC, and
+ * legacy bundles use @tauri-apps/plugin-websocket for mixed-content connections.
  *
  * Both implementations expose the same IWebSocket interface so that consumers
  * (EventBusClient, ChatWebSocket) are environment-agnostic.
  */
 
-import { isTauri } from './env'
+import { usesTauriWebSocketPlugin } from './env'
+import { IpcWebSocket, isNativeLocal } from './nativeTransport'
 
 // ---------------------------------------------------------------------------
 // Shared types
@@ -244,8 +243,17 @@ export async function createWebSocket(
     onerror?: (ev: Event) => void
   },
 ): Promise<IWebSocket> {
-  // console.log('[wsAdapter] createWebSocket called, isTauri:', isTauri, 'url:', url)
-  if (isTauri) {
+  if (isNativeLocal()) {
+    // Native-local desktop: the stream rides a Tauri channel, no socket at all.
+    const ws = new IpcWebSocket()
+    if (callbacks?.onopen) ws.onopen = callbacks.onopen
+    if (callbacks?.onmessage) ws.onmessage = callbacks.onmessage
+    if (callbacks?.onclose) ws.onclose = callbacks.onclose
+    if (callbacks?.onerror) ws.onerror = callbacks.onerror
+    await ws.init(url)
+    return ws as unknown as IWebSocket
+  }
+  if (usesTauriWebSocketPlugin()) {
     const ws = new TauriWebSocket()
     // Wire callbacks BEFORE connecting so we don't miss onopen
     if (callbacks?.onopen) ws.onopen = callbacks.onopen

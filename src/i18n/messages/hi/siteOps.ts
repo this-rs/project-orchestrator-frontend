@@ -144,6 +144,7 @@ export default {
     typeLabel: "प्रकार",
     projectLabel: "प्रोजेक्ट",
     openOriginal: "मूल फ़ाइल खोलें",
+    openFailed: 'मूल फ़ाइल नहीं खुल सकी। इस ऐप के लिए पॉप-अप की अनुमति दें और फिर कोशिश करें।',
     delete: "हटाएँ",
     deleteTitle: "दस्तावेज़ हटाएँ?",
     deleteDescription: "“{name}” स्थायी रूप से हटा दिया जाएगा।",

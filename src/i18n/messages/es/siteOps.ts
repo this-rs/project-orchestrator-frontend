@@ -144,6 +144,7 @@ export default {
     typeLabel: "Tipo",
     projectLabel: "Proyecto",
     openOriginal: "Abrir original",
+    openFailed: 'No se pudo abrir el original. Permita las ventanas emergentes para esta app e inténtelo de nuevo.',
     delete: "Eliminar",
     deleteTitle: "¿Eliminar documento?",
     deleteDescription: "«{name}» se eliminará de forma permanente.",

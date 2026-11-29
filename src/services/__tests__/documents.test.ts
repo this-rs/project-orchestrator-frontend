@@ -19,7 +19,7 @@ vi.mock('../authManager', () => ({
   forceLogout: vi.fn(),
 }))
 vi.mock('../auth', () => ({ getAuthMode: () => 'none' }))
-vi.mock('../env', () => ({ isTauri: false, getApiBase: () => '/api' }))
+vi.mock('../env', () => ({ isTauri: false, getApiBase: () => '/api', isNativeLocal: () => false }))
 
 // ---------------------------------------------------------------------------
 // A fake XMLHttpRequest that records what was sent and lets each test drive

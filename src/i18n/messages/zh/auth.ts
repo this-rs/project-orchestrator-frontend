@@ -2,6 +2,7 @@ import type { Translation } from '../../catalog.ts'
 
 export default {
   login: {
+    desktopNoListener: '单点登录需要此桌面应用的 HTTP 服务器（回调会回到它）。请在设置向导中开启，或使用密码登录。',
     signIn: "登录",
     register: "创建您的账户",
     leadPassword: "此服务器已启用登录。请使用提供给您的邮箱和密码。",

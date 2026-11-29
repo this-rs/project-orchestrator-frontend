@@ -2,6 +2,7 @@ import type { Translation } from '../../catalog.ts'
 
 export default {
   auth: {
+    desktopNoListener: 'デスクトップアプリは HTTP で待ち受けていないため、登録するローカルのコールバックはありません。ローカルのコールバックを使うには HTTP サーバー（インフラ手順）をオンにしてください。',
     modesLegend: 'ユーザーのサインイン方法',
     modeNone: '認証なし',
     modeNoneDesc: '誰でもアクセスできます。自分だけが使うコンピューター向けです。',
@@ -82,6 +83,7 @@ export default {
     copyTitle: 'クリップボードにコピー',
   },
   chat: {
+    mcpNeedsListener: 'Claude Code は HTTP サーバー経由で PO に接続します。先にインフラ手順でオンにしないと、この設定は何もない先を指します。',
     engine: 'チャットエンジン',
     modelHint: 'チャットセッションのモデルです。自分のアカウントでサインインした Claude Code CLI を通じて動作します。',
     defaultModel: '既定のモデル',
@@ -206,8 +208,15 @@ export default {
     keyConfigured: 'キーは設定済みです。空欄のままにすると保持されます',
     portLabel: 'アプリのポート',
     portHint: 'アプリ自身のサーバーが待ち受けるポートです。',
+    httpBindAddrInvalid: '有効な IPv4 または IPv6 アドレスを入力してください。',
+    httpBindAddrHint: 'IPv4 または IPv6 アドレス。127.0.0.1 はこのマシンに限定し、0.0.0.0 はネットワークに開放します。',
+    httpBindAddr: '待ち受けアドレス',
+    httpExposeHint: 'オフ：このアプリはエンジンと直接通信し、ポートを開きません。オン：他のクライアント（ブラウザー、リモートツール）が下のアドレスで接続できます。',
+    httpExpose: '他のデバイス向けに HTTP サーバーを開く',
     serveFrontend: 'このポートで Web インターフェースを開く',
     serveFrontendHint: '同じネットワーク内の他の端末を含め、どのブラウザーからでも http://localhost:{port} でアプリにアクセスできます。',
+    serveFrontendHintAt: 'ブラウザーで {url} を開くと Web インターフェースを使えます。',
+    serveFrontendHintOff: '現在は利用不可：HTTP サーバーが閉じている間は、どのブラウザーからも Web インターフェースを開けません。上で HTTP サーバーをオンにしてください。',
     publicUrl: '公開 URL（任意）',
     publicUrlHint: 'リバースプロキシ（Cloudflare Tunnel、ngrok、ffs.dev など）の背後にある場合に、利用者がアクセスするアドレスです。サインインのコールバックと CORS に必要です。',
     localLine: 'ローカル:',
@@ -243,6 +252,7 @@ export default {
     summary: '保存される内容',
     rowInfrastructure: 'インフラストラクチャ',
     rowApiPort: 'API ポート',
+    rowHttp: 'HTTP サーバー',
     rowPublicUrl: '公開 URL',
     rowAuthentication: '認証',
     rowAccess: 'アクセス',

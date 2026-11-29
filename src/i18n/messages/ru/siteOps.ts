@@ -144,6 +144,7 @@ export default {
     typeLabel: "Тип",
     projectLabel: "Проект",
     openOriginal: "Открыть оригинал",
+    openFailed: 'Не удалось открыть оригинал. Разрешите всплывающие окна для этого приложения и повторите.',
     delete: "Удалить",
     deleteTitle: "Удалить документ?",
     deleteDescription: "«{name}» будет удалён без возможности восстановления.",

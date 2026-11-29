@@ -1,14 +1,15 @@
 import { useState, useRef, useEffect, useCallback } from 'react'
 import { createPortal } from 'react-dom'
-import { useNavigate } from 'react-router-dom'
+import { useLocation, useNavigate } from 'react-router-dom'
 import { useAtomValue, useSetAtom } from 'jotai'
 import { Cpu, KeyRound, LogOut, Settings } from 'lucide-react'
 import { authModeAtom, currentUserAtom } from '@/atoms'
 import { clearChatDraftsAtom } from '@/atoms/chat'
 import { clearChatSessionOpenErrorsAtom } from '@/atoms/providers'
-import { trayNavigationAtom } from '@/atoms/setup'
+import { settingsReturnUrlAtom, trayNavigationAtom } from '@/atoms/setup'
 import { forceLogout } from '@/services/authManager'
-import { isTauri } from '@/services/env'
+import { isNativeLocal, isTauri } from '@/services/env'
+import { Button } from '@/components/ui/Button'
 import { glass, glassButton, glassFlat, popIn } from '@/components/ui/classes'
 import { useT } from '@/i18n'
 import { menuItemClass } from '@/components/ui/menuPosition'
@@ -76,12 +77,36 @@ export function UserMenu({ dropUp = false, showName = false }: UserMenuProps = {
   }, [open])
 
   const navigate = useNavigate()
+  const { pathname, search, hash } = useLocation()
+  const setSettingsReturnUrl = useSetAtom(settingsReturnUrlAtom)
   const setTrayNavigation = useSetAtom(trayNavigationAtom)
   const clearChatDrafts = useSetAtom(clearChatDraftsAtom)
   const clearOpenErrors = useSetAtom(clearChatSessionOpenErrorsAtom)
 
-  // Hide in no-auth mode (early returns must come AFTER all hook calls)
-  if (authMode === 'none') return null
+  const nativeSettings = isTauri && isNativeLocal()
+  const handleSettings = () => {
+    setOpen(false)
+    if (nativeSettings) {
+      setSettingsReturnUrl(pathname + search + hash)
+      navigate('/settings')
+      return
+    }
+
+    // Older desktop hosts still use the wizard for reconfiguration.
+    setTrayNavigation(true)
+    navigate('/setup?from=tray')
+  }
+
+  if (authMode === 'none') {
+    if (!nativeSettings) return null
+    const label = t('auth.menu.settings')
+    return (
+      <Button type="button" size="sm" icon={!showName} aria-label={label} title={label} onClick={handleSettings}>
+        <Settings className="h-4 w-4" aria-hidden="true" />
+        {showName && label}
+      </Button>
+    )
+  }
 
   if (!user) return null
 
@@ -97,15 +122,6 @@ export function UserMenu({ dropUp = false, showName = false }: UserMenuProps = {
     clearChatDrafts()
     clearOpenErrors()
     forceLogout({ remember: false })
-  }
-
-  const handleSettings = () => {
-    setOpen(false)
-    // The desktop Settings is the setup wizard in reconfigure mode (servers,
-    // auth, models) — mark the tray intent so the wizard skips the first-run
-    // status check and pre-fills from the existing config.yaml.
-    setTrayNavigation(true)
-    navigate('/setup?from=tray')
   }
 
   return (

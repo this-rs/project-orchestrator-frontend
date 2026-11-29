@@ -1,5 +1,6 @@
 export default {
   auth: {
+    desktopNoListener: 'The desktop app is not listening for HTTP, so there is no local callback to register. Turn the HTTP server on (Infrastructure step) to use a local callback.',
     modesLegend: 'How people sign in',
     modeNone: 'No authentication',
     modeNoneDesc: 'Open access. For a computer only you use.',
@@ -80,6 +81,7 @@ export default {
     copyTitle: 'Copy to clipboard',
   },
   chat: {
+    mcpNeedsListener: 'Claude Code reaches PO through the HTTP server. Turn it on in the Infrastructure step first, or this configuration would point at nothing.',
     engine: 'Chat engine',
     modelHint: 'The model of chat sessions. It runs through the Claude Code CLI, signed in to your own account.',
     defaultModel: 'Default Model',
@@ -204,8 +206,15 @@ export default {
     keyConfigured: 'A key is already configured — leave blank to keep it',
     portLabel: 'App port',
     portHint: 'The port the app’s own server listens on.',
+    httpExpose: 'Open the HTTP server for other devices',
+    httpExposeHint: 'Off: this app talks to its engine directly and opens no port. On: other clients (browser, remote tools) can connect on the address below.',
+    httpBindAddr: 'Listening address',
+    httpBindAddrHint: 'An IPv4 or IPv6 address. 127.0.0.1 keeps it on this machine; 0.0.0.0 opens it to the network.',
+    httpBindAddrInvalid: 'Enter a valid IPv4 or IPv6 address.',
     serveFrontend: 'Open the web interface on this port',
     serveFrontendHint: 'Reach the app from any browser at http://localhost:{port}, including other devices on the same network.',
+    serveFrontendHintAt: 'Open the web interface in a browser at {url}.',
+    serveFrontendHintOff: 'Off for now: with the HTTP server closed, no browser can open the web interface. Turn the HTTP server on above to use it.',
     publicUrl: 'Public URL (optional)',
     publicUrlHint: 'Behind a reverse proxy (Cloudflare Tunnel, ngrok, ffs.dev…), the address people use. Needed for sign-in callbacks and CORS.',
     localLine: 'Local:',
@@ -241,6 +250,7 @@ export default {
     summary: 'What will be saved',
     rowInfrastructure: 'Infrastructure',
     rowApiPort: 'API Port',
+    rowHttp: 'HTTP server',
     rowPublicUrl: 'Public URL',
     rowAuthentication: 'Authentication',
     rowAccess: 'Access',

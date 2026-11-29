@@ -20,15 +20,16 @@
 
 import { useCallback } from 'react'
 import { Link, useNavigate, Navigate } from 'react-router-dom'
-import { useAtom, useAtomValue } from 'jotai'
+import { useAtom, useAtomValue, useSetAtom } from 'jotai'
 import { ArrowLeft } from 'lucide-react'
 import { Button, ConceptIntro, PageContainer, PageHeader, Section, inlineLink, surface } from '@/components/ui'
 import { useT } from '@/i18n'
 import type { ConceptExplain } from '@/constants/nomenclature'
-import { isTauri } from '@/services/env'
+import { isTauri, isNativeLocal } from '@/services/env'
+import { HttpExposureSection } from '@/components/settings/HttpExposureSection'
 import { UpdatesSection } from '@/components/settings/UpdatesSection'
 import { PermissionSettingsPanel } from '@/components/chat/PermissionSettingsPanel'
-import { settingsReturnUrlAtom } from '@/atoms/setup'
+import { settingsReturnUrlAtom, setupStepAtom } from '@/atoms/setup'
 import { activeWorkspaceSlugAtom } from '@/atoms'
 import { workspacePath } from '@/utils/paths'
 
@@ -51,6 +52,7 @@ export function SettingsPage() {
   const navigate = useNavigate()
   const [returnUrl, setReturnUrl] = useAtom(settingsReturnUrlAtom)
   const lastSlug = useAtomValue(activeWorkspaceSlugAtom)
+  const setSetupStep = useSetAtom(setupStepAtom)
 
   const handleBack = useCallback(() => {
     // 1. Jotai atom (set by UserMenu)
@@ -99,6 +101,18 @@ export function SettingsPage() {
             />
             <ConceptIntro concept={settingsExplain} storageKey="settings" />
           </div>
+
+          {isNativeLocal() && (
+            <Section title={t('settingsPage.settings.httpTitle')} description={t('settingsPage.settings.httpDescription')}>
+              <div className={`${surface} overflow-hidden`}>
+                <HttpExposureSection />
+              </div>
+            </Section>
+          )}
+
+          <Link to="/setup?from=tray" className={inlineLink} onClick={() => setSetupStep(0)}>
+            {t('siteSetup.launch.rowInfrastructure')}
+          </Link>
 
           <Section
             title={t('settingsPage.settings.chatTitle')}

@@ -144,6 +144,7 @@ export default {
     typeLabel: "유형",
     projectLabel: "프로젝트",
     openOriginal: "원본 열기",
+    openFailed: '원본을 열 수 없었습니다. 이 앱의 팝업을 허용하고 다시 시도하세요.',
     delete: "삭제",
     deleteTitle: "문서를 삭제할까요?",
     deleteDescription: "“{name}”이(가) 영구적으로 삭제됩니다.",

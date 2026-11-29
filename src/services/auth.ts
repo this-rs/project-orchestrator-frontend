@@ -19,19 +19,20 @@ import type {
   AuthUrlResponse,
   AuthUser,
   LoginRequest,
+  NativeOidcBeginResponse,
   RefreshTokenResponse,
   RegisterRequest,
 } from '@/types'
 
-import { isTauri, getAuthBase, getBackendPort, bootTimeoutSignal } from './env'
+import { isTauri, getAuthBase, localHttpOrigin, bootTimeoutSignal } from './env'
+import { transportFetch } from './nativeTransport'
 import { withAuthCookieLock } from './authCookieLock'
 
 /**
  * Build the origin query parameter for OAuth redirect_uri construction.
  *
- * - **Tauri desktop**: sends `http://localhost:{port}` so the backend can
- *   construct a dynamic redirect_uri that matches the webview origin.
- *   (The webview navigates to http://localhost:{port} for same-origin cookies.)
+ * - **Tauri desktop**: uses the active HTTP listener from the bundled app and
+ *   the document origin when the browser returns to an HTTP page.
  * - **Browser**: sends `window.location.origin` — the actual host the user is
  *   browsing from (e.g. `https://dev.ffs.dev`). This lets a single backend
  *   config serve multiple frontend origins (prod domain, dev subdomain,
@@ -51,8 +52,32 @@ import { withAuthCookieLock } from './authCookieLock'
  *   wrong host with no session cookie for the origin the user started from.
  */
 function getOAuthOrigin(): string | null {
-  if (isTauri) return `http://localhost:${getBackendPort()}`
-  return window.location.origin
+  // Desktop: the local listener (null when it is OFF — no redirect target exists).
+  return localHttpOrigin()
+}
+
+function refusedOAuthOrigin(error: unknown, origin: string): boolean {
+  if (!(error instanceof Error) || !('status' in error) || error.status !== 400) return false
+  try {
+    const payload = JSON.parse(error.message) as { error?: unknown } | null
+    return typeof payload?.error === 'string' && payload.error.startsWith(`Unknown origin: ${origin}. Allowed:`)
+  } catch {
+    return false
+  }
+}
+
+async function withOAuthOrigin<T>(request: (origin: string | null) => Promise<T>): Promise<T> {
+  const origin = getOAuthOrigin()
+  try {
+    return await request(origin)
+  } catch (error) {
+    // Older desktop configurations record the default HTTP port explicitly.
+    // The server rejects this origin before it sends an auth code to the provider.
+    if (isTauri && (origin === 'http://localhost' || origin === 'http://127.0.0.1') && refusedOAuthOrigin(error, origin)) {
+      return request(`${origin}:80`)
+    }
+    throw error
+  }
 }
 
 /**
@@ -101,18 +126,18 @@ async function authFetchWithRetry(url: string, init: RequestInit, singleUse: boo
   // A callback code or refresh cookie can be consumed by the server even if
   // the client never receives its response. Aborting or retrying that request
   // can strand the user with an already-used credential.
-  if (singleUse) return fetch(url, init)
+  if (singleUse) return transportFetch(url, init)
 
   // Boot-critical requests get a timeout so ProtectedRoute's spinner can never
   // hang forever on a stalled connection (flaky mobile networks). A fresh
   // signal is created per attempt — signals are single-use.
   if (_authBackendReachable) {
-    return fetch(url, { ...init, signal: init.signal ?? bootTimeoutSignal() })
+    return transportFetch(url, { ...init, signal: init.signal ?? bootTimeoutSignal() })
   }
   let lastError: unknown
   for (let attempt = 0; attempt <= AUTH_STARTUP_RETRY_MAX; attempt++) {
     try {
-      const resp = await fetch(url, { ...init, signal: init.signal ?? bootTimeoutSignal() })
+      const resp = await transportFetch(url, { ...init, signal: init.signal ?? bootTimeoutSignal() })
       _authBackendReachable = true
       return resp
     } catch (err) {
@@ -194,17 +219,27 @@ export const authApi = {
   // =========================================================================
 
   /** GET /auth/oidc — Get OIDC authorization URL (Tauri sends origin for dynamic redirect_uri) */
-  getOidcAuthUrl: () => {
-    const origin = getOAuthOrigin()
+  getOidcAuthUrl: () => withOAuthOrigin((origin) => {
     const qs = origin ? `?origin=${encodeURIComponent(origin)}` : ''
     return authRequest<AuthUrlResponse>(`/oidc${qs}`)
-  },
+  }),
 
   /** POST /auth/oidc/callback — Exchange OIDC auth code for JWT + user (Tauri sends origin for redirect_uri matching) */
   exchangeOidcCode: (code: string) =>
-    withAuthCookieLock(() => authRequest<AuthTokenResponse>('/oidc/callback', {
+    withAuthCookieLock(() => withOAuthOrigin((origin) => authRequest<AuthTokenResponse>('/oidc/callback', {
       method: 'POST',
-      body: JSON.stringify({ code, origin: getOAuthOrigin() }),
+      body: JSON.stringify({ code, origin }),
+    }, true))),
+
+  /** Start a desktop sign-in whose return is delivered by Tauri. */
+  beginNativeOidc: (signal: AbortSignal) =>
+    authRequest<NativeOidcBeginResponse>('/oidc/native/begin', { method: 'POST', signal }),
+
+  /** Complete the single-use native transaction and update the host's cookie jar. */
+  completeNativeOidc: (url: string) =>
+    withAuthCookieLock(() => authRequest<AuthTokenResponse>('/oidc/native/complete', {
+      method: 'POST',
+      body: JSON.stringify({ url }),
     }, true)),
 
   // =========================================================================
@@ -212,18 +247,17 @@ export const authApi = {
   // =========================================================================
 
   /** @deprecated Use getOidcAuthUrl() instead */
-  getGoogleAuthUrl: () => {
-    const origin = getOAuthOrigin()
+  getGoogleAuthUrl: () => withOAuthOrigin((origin) => {
     const qs = origin ? `?origin=${encodeURIComponent(origin)}` : ''
     return authRequest<AuthUrlResponse>(`/google${qs}`)
-  },
+  }),
 
   /** @deprecated Use exchangeOidcCode() instead */
   exchangeCode: (code: string) =>
-    withAuthCookieLock(() => authRequest<AuthTokenResponse>('/google/callback', {
+    withAuthCookieLock(() => withOAuthOrigin((origin) => authRequest<AuthTokenResponse>('/google/callback', {
       method: 'POST',
-      body: JSON.stringify({ code, origin: getOAuthOrigin() }),
-    }, true)),
+      body: JSON.stringify({ code, origin }),
+    }, true))),
 
   // =========================================================================
   // Token management

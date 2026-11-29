@@ -2,6 +2,7 @@ import type { Translation } from '../../catalog.ts'
 
 export default {
   auth: {
+    desktopNoListener: 'L’application de bureau n’écoute pas en HTTP : il n’y a donc aucun callback local à enregistrer. Activez le serveur HTTP (étape Infrastructure) pour utiliser un callback local.',
     modesLegend: 'Comment les personnes se connectent',
     modeNone: 'Aucune authentification',
     modeNoneDesc: 'Accès libre. Pour un ordinateur que vous seul utilisez.',
@@ -82,6 +83,7 @@ export default {
     copyTitle: 'Copier dans le presse-papiers',
   },
   chat: {
+    mcpNeedsListener: 'Claude Code atteint PO par le serveur HTTP. Activez-le d’abord à l’étape Infrastructure, sinon cette configuration pointerait vers rien.',
     engine: 'Moteur de chat',
     modelHint: 'Le modèle des sessions de chat. Il passe par la CLI Claude Code, connecté à votre propre compte.',
     defaultModel: 'Modèle par défaut',
@@ -206,8 +208,15 @@ export default {
     keyConfigured: 'Une clé est déjà configurée — laissez vide pour la conserver',
     portLabel: 'Port de l’application',
     portHint: 'Le port sur lequel écoute le serveur de l’application.',
+    httpExpose: 'Ouvrir le serveur HTTP aux autres appareils',
+    httpExposeHint: 'Désactivé : l’application parle directement à son moteur et n’ouvre aucun port. Activé : d’autres clients (navigateur, outils distants) se connectent à l’adresse ci-dessous.',
+    httpBindAddr: 'Adresse d’écoute',
+    httpBindAddrHint: 'Une adresse IPv4 ou IPv6. 127.0.0.1 reste sur cette machine ; 0.0.0.0 l’ouvre au réseau.',
+    httpBindAddrInvalid: 'Saisissez une adresse IPv4 ou IPv6 valide.',
     serveFrontend: 'Ouvrir l’interface web sur ce port',
     serveFrontendHint: 'Accédez à l’application depuis n’importe quel navigateur à http://localhost:{port}, y compris depuis d’autres appareils du même réseau.',
+    serveFrontendHintAt: 'Ouvrez l’interface web dans un navigateur à l’adresse {url}.',
+    serveFrontendHintOff: 'Désactivé pour l’instant : le serveur HTTP étant fermé, aucun navigateur ne peut ouvrir l’interface web. Activez le serveur HTTP ci-dessus pour l’utiliser.',
     publicUrl: 'URL publique (facultatif)',
     publicUrlHint: 'Derrière un reverse proxy (Cloudflare Tunnel, ngrok, ffs.dev…), l’adresse qu’utilisent les personnes. Nécessaire pour les rappels de connexion et CORS.',
     localLine: 'Local :',
@@ -243,6 +252,7 @@ export default {
     summary: 'Ce qui sera enregistré',
     rowInfrastructure: "Infrastructures",
     rowApiPort: 'Port de l’API',
+    rowHttp: 'Serveur HTTP',
     rowPublicUrl: 'URL publique',
     rowAuthentication: 'Authentification',
     rowAccess: 'Accès',

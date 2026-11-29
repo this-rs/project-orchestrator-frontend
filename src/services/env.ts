@@ -4,10 +4,13 @@
  * In development (Vite dev server), all requests use relative paths and are
  * proxied to http://localhost:8080 by Vite.
  *
- * In Tauri production builds, the frontend is served from tauri:// protocol,
- * so we must use absolute URLs pointing to the embedded backend server.
- * The desktop app defaults to port 6600 to avoid conflicts with dev (8080/3002).
+ * The bundled native desktop uses IPC. An older bundled desktop reaches its
+ * engine over loopback, while an HTTP document connects to its own origin.
  */
+
+import { desktopHttpOrigin, initTransport, isBundledAppOrigin, isNativeLocal, getTransportInfo, transportFetch } from './nativeTransport'
+
+export { isNativeLocal } from './nativeTransport'
 
 /** True when running inside a Tauri webview (production build). */
 export const isTauri: boolean = !!(
@@ -44,7 +47,8 @@ export function getBackendPort(): number {
  * **Must be called before rendering** to ensure all API/WS URLs use the correct port.
  */
 export async function initBackendPort(): Promise<void> {
-  if (!isTauri) return
+  if (!isTauri || httpPageOrigin() !== null) return
+  if (await initTransport()) return
 
   try {
     const { invoke } = await import('@tauri-apps/api/core')
@@ -58,18 +62,37 @@ export async function initBackendPort(): Promise<void> {
   }
 }
 
-/**
- * The backend server origin. Empty string in dev (relative URLs via Vite proxy).
- *
- * In Tauri mode we use `localhost` (not `127.0.0.1`) because HttpOnly cookies
- * set by `http://localhost:{port}/auth/callback` (OIDC flow) are scoped to the
- * `localhost` hostname. Using `127.0.0.1` would cause a cookie domain mismatch
- * and break auth refresh. WKWebView's NSURLSession handles IPv6 fallback
- * correctly for HTTP fetch, so there's no IPv6 issue here — only the
- * `tauri-plugin-websocket` (tungstenite) needs `127.0.0.1` (see `wsUrl`).
- */
+function httpPageOrigin(): string | null {
+  const { protocol, origin } = window.location
+  return (protocol === 'http:' || protocol === 'https:') && !isBundledAppOrigin() ? origin : null
+}
+
+/** The legacy bundled desktop needs the plugin for mixed-content WebSockets. */
+export function usesTauriWebSocketPlugin(): boolean {
+  return isTauri && httpPageOrigin() === null
+}
+
 function backendOrigin(): string {
-  return isTauri ? `http://localhost:${_backendPort}` : ''
+  if (!isTauri || isNativeLocal()) return ''
+  // Old bundles use localhost, the host of their OIDC refresh cookie.
+  return httpPageOrigin() ?? `http://localhost:${_backendPort}`
+}
+
+/**
+ * The HTTP origin of the local listener, or `null` when the desktop runs with
+ * no listener (native-local, exposure OFF). OIDC needs it for its redirect.
+ */
+export function localHttpOrigin(): string | null {
+  if (!isTauri) return window.location.origin
+  const documentOrigin = httpPageOrigin()
+  if (documentOrigin !== null) return documentOrigin
+  const info = getTransportInfo()
+  if (info?.mode === 'ipc') {
+    // OIDC redirects the system browser back to the listener: only when it is really bound.
+    if (!info.http.listening) return null
+    return desktopHttpOrigin(info.http.bindAddr, info.http.port)
+  }
+  return `http://localhost:${_backendPort}`
 }
 
 /**
@@ -107,14 +130,15 @@ export function getAuthBase(): string {
 /**
  * Build a WebSocket URL for a given path (e.g. /ws/events).
  *
- * In Tauri mode we use `127.0.0.1` instead of `localhost` because
+ * The legacy bundled desktop uses `127.0.0.1` because
  * `tauri-plugin-websocket` (tungstenite) resolves `localhost` via DNS
  * which may return `::1` (IPv6) first on macOS. Since the backend
  * listens on `0.0.0.0` (IPv4-only), the IPv6 connection attempt fails.
  * Using `127.0.0.1` forces IPv4 without DNS resolution.
  */
 export function wsUrl(path: string): string {
-  if (isTauri) {
+  if (isNativeLocal()) return path
+  if (usesTauriWebSocketPlugin()) {
     return `ws://127.0.0.1:${_backendPort}${path}`
   }
   const protocol = window.location.protocol === 'https:' ? 'wss:' : 'ws:'
@@ -134,11 +158,15 @@ export async function fetchSetupStatus(): Promise<boolean | null> {
 
   for (let attempt = 0; attempt < maxAttempts; attempt++) {
     try {
-      const resp = await fetch(`${getApiBase()}/setup-status`, {
+      const resp = await transportFetch(`${getApiBase()}/setup-status`, {
         signal: bootTimeoutSignal(),
       })
       if (!resp.ok) return null
       const data: { configured: boolean } = await resp.json()
+      // The startup probe can reach its deadline while the engine is booting.
+      // Setup status succeeds once the router is ready, so pick up the actual
+      // HTTP exposure before SetupGuard chooses the next page.
+      if (getTransportInfo()?.engine === 'starting') await initTransport()
       return data.configured
     } catch {
       if (attempt < maxAttempts - 1) {

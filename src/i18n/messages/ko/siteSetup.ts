@@ -2,6 +2,7 @@ import type { Translation } from '../../catalog.ts'
 
 export default {
   auth: {
+    desktopNoListener: '데스크톱 앱이 HTTP로 수신하지 않으므로 등록할 로컬 콜백이 없습니다. 로컬 콜백을 쓰려면 HTTP 서버(인프라 단계)를 켜세요.',
     modesLegend: '사용자가 로그인하는 방법',
     modeNone: '인증 없음',
     modeNoneDesc: '누구나 접근할 수 있습니다. 나만 사용하는 컴퓨터에 적합합니다.',
@@ -82,6 +83,7 @@ export default {
     copyTitle: '클립보드에 복사',
   },
   chat: {
+    mcpNeedsListener: 'Claude Code는 HTTP 서버를 통해 PO에 접속합니다. 먼저 인프라 단계에서 켜지 않으면 이 설정은 아무것도 가리키지 않습니다.',
     engine: '채팅 엔진',
     modelHint: '채팅 세션의 모델입니다. 본인 계정으로 로그인한 Claude Code CLI를 통해 실행됩니다.',
     defaultModel: '기본 모델',
@@ -206,8 +208,15 @@ export default {
     keyConfigured: '키가 이미 설정되어 있습니다. 비워 두면 유지됩니다',
     portLabel: '앱 포트',
     portHint: '앱 자체 서버가 수신 대기하는 포트입니다.',
+    httpBindAddrInvalid: '올바른 IPv4 또는 IPv6 주소를 입력하세요.',
+    httpBindAddrHint: 'IPv4 또는 IPv6 주소입니다. 127.0.0.1은 이 컴퓨터에만, 0.0.0.0은 네트워크에 엽니다.',
+    httpBindAddr: '수신 주소',
+    httpExposeHint: '꺼짐: 이 앱은 엔진과 직접 통신하며 포트를 열지 않습니다. 켜짐: 다른 클라이언트(브라우저, 원격 도구)가 아래 주소로 연결할 수 있습니다.',
+    httpExpose: '다른 기기에 HTTP 서버 열기',
     serveFrontend: '이 포트에서 웹 인터페이스 열기',
     serveFrontendHint: '같은 네트워크의 다른 기기를 포함해 어떤 브라우저에서든 http://localhost:{port}로 앱에 접근할 수 있습니다.',
+    serveFrontendHintAt: '브라우저에서 {url} 로 웹 인터페이스를 여세요.',
+    serveFrontendHintOff: '현재 사용 불가: HTTP 서버가 닫혀 있으면 어떤 브라우저도 웹 인터페이스를 열 수 없습니다. 위에서 HTTP 서버를 켜세요.',
     publicUrl: '공개 URL (선택 사항)',
     publicUrlHint: '리버스 프록시(Cloudflare Tunnel, ngrok, ffs.dev 등) 뒤에 있을 때 사람들이 사용하는 주소입니다. 로그인 콜백과 CORS에 필요합니다.',
     localLine: '로컬:',
@@ -243,6 +252,7 @@ export default {
     summary: '저장될 내용',
     rowInfrastructure: '인프라',
     rowApiPort: 'API 포트',
+    rowHttp: 'HTTP 서버',
     rowPublicUrl: '공개 URL',
     rowAuthentication: '인증',
     rowAccess: '접근',

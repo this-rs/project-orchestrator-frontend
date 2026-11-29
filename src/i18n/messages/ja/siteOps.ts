@@ -144,6 +144,7 @@ export default {
     typeLabel: "種類",
     projectLabel: "プロジェクト",
     openOriginal: "原本を開く",
+    openFailed: '元のファイルを開けませんでした。このアプリのポップアップを許可してもう一度お試しください。',
     delete: "削除",
     deleteTitle: "ドキュメントを削除しますか？",
     deleteDescription: "「{name}」を完全に削除します。",

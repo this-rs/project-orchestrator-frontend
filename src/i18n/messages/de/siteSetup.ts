@@ -2,6 +2,7 @@ import type { Translation } from '../../catalog.ts'
 
 export default {
   auth: {
+    desktopNoListener: 'Die Desktop-App lauscht nicht per HTTP, daher gibt es keinen lokalen Callback zu registrieren. Aktivieren Sie den HTTP-Server (Schritt Infrastruktur), um einen lokalen Callback zu nutzen.',
     modesLegend: 'Wie sich Personen anmelden',
     modeNone: 'Keine Authentifizierung',
     modeNoneDesc: 'Offener Zugang. Für einen Computer, den nur Sie benutzen.',
@@ -82,6 +83,7 @@ export default {
     copyTitle: 'In die Zwischenablage kopieren',
   },
   chat: {
+    mcpNeedsListener: 'Claude Code erreicht PO über den HTTP-Server. Aktivieren Sie ihn zuerst im Schritt Infrastruktur, sonst würde diese Konfiguration ins Leere zeigen.',
     engine: 'Chat-Engine',
     modelHint: 'Das Modell der Chat-Sitzungen. Es läuft über die Claude-Code-CLI, angemeldet mit Ihrem eigenen Konto.',
     defaultModel: 'Standardmodell',
@@ -206,8 +208,15 @@ export default {
     keyConfigured: 'Ein Schlüssel ist bereits konfiguriert — leer lassen, um ihn zu behalten',
     portLabel: 'App-Port',
     portHint: 'Der Port, auf dem der eigene Server der App lauscht.',
+    httpBindAddrInvalid: 'Geben Sie eine gültige IPv4- oder IPv6-Adresse ein.',
+    httpBindAddrHint: 'Eine IPv4- oder IPv6-Adresse. 127.0.0.1 bleibt auf diesem Rechner; 0.0.0.0 öffnet sie fürs Netzwerk.',
+    httpBindAddr: 'Lauschadresse',
+    httpExposeHint: 'Aus: Diese App spricht direkt mit ihrer Engine und öffnet keinen Port. An: Andere Clients (Browser, Remote-Tools) können sich unter der Adresse unten verbinden.',
+    httpExpose: 'HTTP-Server für andere Geräte öffnen',
     serveFrontend: 'Web-Oberfläche auf diesem Port öffnen',
     serveFrontendHint: 'Erreichen Sie die App von jedem Browser unter http://localhost:{port}, auch von anderen Geräten im selben Netzwerk.',
+    serveFrontendHintAt: 'Öffnen Sie die Weboberfläche im Browser unter {url}.',
+    serveFrontendHintOff: 'Vorerst aus: Bei geschlossenem HTTP-Server kann kein Browser die Weboberfläche öffnen. Aktivieren Sie oben den HTTP-Server, um sie zu nutzen.',
     publicUrl: 'Öffentliche URL (optional)',
     publicUrlHint: 'Hinter einem Reverse-Proxy (Cloudflare Tunnel, ngrok, ffs.dev…) die Adresse, unter der die Menschen die App aufrufen. Nötig für Anmelde-Callbacks und CORS.',
     localLine: 'Lokal:',
@@ -243,6 +252,7 @@ export default {
     summary: 'Was gespeichert wird',
     rowInfrastructure: 'Infrastruktur',
     rowApiPort: 'API-Port',
+    rowHttp: 'HTTP-Server',
     rowPublicUrl: 'Öffentliche URL',
     rowAuthentication: 'Authentifizierung',
     rowAccess: 'Zugang',

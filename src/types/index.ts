@@ -1315,6 +1315,12 @@ export interface AuthProviderInfo {
   id: string
   name: string
   type: AuthProviderType
+  /** The provider has a callback registered for the native desktop app. */
+  native?: boolean
+  /** Custom scheme the desktop shell must be able to receive. */
+  native_scheme?: string
+  /** The provider only supports an HTTP callback. */
+  needs_http?: boolean
 }
 
 /** Response from GET /auth/providers */
@@ -1359,6 +1365,11 @@ export interface AuthTokenResponse {
 
 export interface AuthUrlResponse {
   auth_url: string
+}
+
+export interface NativeOidcBeginResponse extends AuthUrlResponse {
+  state: string
+  expires_in: number
 }
 
 export interface RefreshTokenResponse {

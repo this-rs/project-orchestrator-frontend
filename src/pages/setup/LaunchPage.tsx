@@ -1,11 +1,12 @@
 import { useState } from 'react'
 import { useAtom, useSetAtom } from 'jotai'
 import { Loader2, Rocket, RefreshCw } from 'lucide-react'
-import { setupConfigAtom, configExistsAtom, withSetupModelFallback } from '@/atoms/setup'
+import { setupConfigAtom, configExistsAtom, withSetupModelFallback, formatHostPort } from '@/atoms/setup'
 import { pendingSetupProviderAtom } from '@/atoms/setupProvider'
 import { toToolPolicyMode } from '@/types/provider'
 import { SETUP_MODE_SUMMARIES } from '@/constants/toolPolicy'
 import { isTauri } from '@/services/env'
+import { isNativeLocal } from '@/services/nativeTransport'
 import { useT } from '@/i18n'
 import { Link } from 'react-router-dom'
 import { setupLaunchNoEngineSummary } from '@/constants/setupProviders'
@@ -105,6 +106,12 @@ export function LaunchPage() {
               }
             />
             <SummaryRow label={t('siteSetup.launch.rowApiPort')} value={String(config.serverPort)} />
+            {isNativeLocal() && (
+              <SummaryRow
+                label={t('siteSetup.launch.rowHttp')}
+                value={config.httpEnabled ? formatHostPort(config.httpBindAddr, config.serverPort) : t('siteSetup.launch.valueDisabled')}
+              />
+            )}
             {config.publicUrl.trim() && (
               <SummaryRow label={t('siteSetup.launch.rowPublicUrl')} value={config.publicUrl.trim().replace(/\/+$/, '')} />
             )}

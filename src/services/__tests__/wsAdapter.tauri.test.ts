@@ -5,7 +5,7 @@ const plugin = vi.hoisted(() => ({
   disconnect: vi.fn(),
   addListener: vi.fn(() => () => {}),
 }))
-vi.mock('../env', () => ({ isTauri: true }))
+vi.mock('../env', () => ({ usesTauriWebSocketPlugin: () => true }))
 vi.mock('@tauri-apps/plugin-websocket', () => ({
   default: { connect: vi.fn().mockResolvedValue(plugin) },
 }))
