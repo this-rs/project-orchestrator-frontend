@@ -278,7 +278,7 @@ export function DocumentsPage() {
                     label: t('siteOps.documents.openOriginal'),
                     icon: ExternalLink,
                     onClick: () => {
-                      documentsApi.openOriginal(doc.id).catch(() => toast.error(t('siteOps.documents.openFailed')))
+                      documentsApi.openOriginal(doc.id, doc.filename).catch(() => toast.error(t('siteOps.documents.openFailed')))
                     },
                   },
                   {

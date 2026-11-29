@@ -1,47 +1,53 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 
-const blob = vi.hoisted(() => vi.fn())
-vi.mock('../env', () => ({ isTauri: true, getApiBase: () => '/api', isNativeLocal: () => true }))
+const { blob, invoke, isNativeLocal } = vi.hoisted(() => ({
+  blob: vi.fn(),
+  invoke: vi.fn(),
+  isNativeLocal: vi.fn(),
+}))
+vi.mock('../env', () => ({ isTauri: true, getApiBase: () => '/api', isNativeLocal }))
 vi.mock('../authManager', () => ({ getValidToken: vi.fn(), refreshToken: vi.fn(), forceLogout: vi.fn() }))
 vi.mock('../auth', () => ({ getAuthMode: () => 'none', getAuthToken: () => null }))
 vi.mock('../api', () => ({ api: { blob }, buildQuery: () => '', ApiError: class extends Error {} }))
-vi.mock('../nativeTransport', () => ({ transportFetch: vi.fn() }))
+vi.mock('@tauri-apps/api/core', () => ({ invoke }))
 
 import { documentsApi } from '../documents'
 
-function fakeWindow() {
-  return { opener: 'parent', location: { href: '' }, close: vi.fn() }
-}
-
-describe('documentsApi.openOriginal over IPC', () => {
-  beforeEach(() => { blob.mockReset() })
+describe('documentsApi.openOriginal', () => {
+  beforeEach(() => {
+    blob.mockReset()
+    invoke.mockReset()
+    isNativeLocal.mockReturnValue(true)
+  })
   afterEach(() => vi.restoreAllMocks())
 
-  it('opens the window inside the click, cuts the opener, then loads the bytes', async () => {
-    const win = fakeWindow()
-    const open = vi.spyOn(window, 'open').mockReturnValue(win as unknown as Window)
-    URL.createObjectURL = vi.fn(() => 'blob:x')
-    URL.revokeObjectURL = vi.fn()
-    blob.mockResolvedValue(new Blob(['x']))
-    const p = documentsApi.openOriginal('d1')
-    expect(open).toHaveBeenCalledTimes(1) // synchronous: before the blob is read
-    await p
-    expect(win.opener).toBeNull()
-    expect(win.location.href).toBe('blob:x')
-    expect(win.close).not.toHaveBeenCalled()
+  it('asks the host to save the bytes even when the WebView denies popups', async () => {
+    const open = vi.spyOn(window, 'open').mockReturnValue(null)
+    const bytes = Uint8Array.of(0, 127, 255)
+    blob.mockResolvedValue(new Blob([bytes]))
+
+    await documentsApi.openOriginal('d1', 'Résumé + plan.pdf')
+
+    expect(open).not.toHaveBeenCalled()
+    expect(blob).toHaveBeenCalledWith('/documents/d1/raw')
+    expect(invoke).toHaveBeenCalledWith('po_save_original', {
+      filename: 'Résumé + plan.pdf',
+      bodyBase64: 'AH//',
+    })
   })
 
-  it('closes the window and rethrows when the bytes cannot be read', async () => {
-    const win = fakeWindow()
-    vi.spyOn(window, 'open').mockReturnValue(win as unknown as Window)
+  it('propagates a denied download before starting the save dialog', async () => {
     blob.mockRejectedValue(new Error('403'))
-    await expect(documentsApi.openOriginal('d1')).rejects.toThrow('403')
-    expect(win.close).toHaveBeenCalled()
+    await expect(documentsApi.openOriginal('d1', 'plan.pdf')).rejects.toThrow('403')
+    expect(invoke).not.toHaveBeenCalled()
   })
 
-  it('reports a blocked popup', async () => {
-    vi.spyOn(window, 'open').mockReturnValue(null)
-    await expect(documentsApi.openOriginal('d1')).rejects.toThrow(/refused/)
+  it('opens the HTTP attachment in the browser', async () => {
+    isNativeLocal.mockReturnValue(false)
+    const open = vi.spyOn(window, 'open').mockReturnValue(null)
+    await documentsApi.openOriginal('d1', 'plan.pdf')
+    expect(open).toHaveBeenCalledWith('/api/documents/d1/raw', '_blank', 'noopener')
     expect(blob).not.toHaveBeenCalled()
+    expect(invoke).not.toHaveBeenCalled()
   })
 })

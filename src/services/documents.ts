@@ -1,6 +1,6 @@
 import { api, buildQuery, ApiError } from './api'
 import { getApiBase, isNativeLocal } from './env'
-import { transportFetch } from './nativeTransport'
+import { bytesToBase64, transportFetch } from './nativeTransport'
 import { getValidToken } from './authManager'
 import { tr } from '@/i18n/lazy'
 import type {
@@ -199,30 +199,17 @@ export const documentsApi = {
    */
   rawUrl: (id: string) => `${getApiBase()}/documents/${id}/raw`,
 
-  /**
-   * Open the original file in a new tab. Over IPC there is no URL a tab could
-   * load, so the bytes are read first and handed over as an object URL.
-   */
-  openOriginal: async (id: string): Promise<void> => {
+  /** Open the browser download, or save the original from the desktop app. */
+  openOriginal: async (id: string, filename: string): Promise<void> => {
     if (!isNativeLocal()) {
       window.open(`${getApiBase()}/documents/${id}/raw`, '_blank', 'noopener')
       return
     }
-    // The window is opened NOW, inside the click (before any await), so a popup
-    // blocker lets it through; `noopener` is not used because it makes
-    // window.open return null even on success. The opener link is cut by hand
-    // before anything is loaded, and the window is closed if the bytes fail.
-    const win = window.open('', '_blank')
-    if (!win) throw new Error('the browser refused to open the original')
-    try {
-      win.opener = null
-      const blob = await api.blob(`/documents/${id}/raw`)
-      const url = URL.createObjectURL(blob)
-      win.location.href = url
-      setTimeout(() => URL.revokeObjectURL(url), 60_000)
-    } catch (err) {
-      win.close()
-      throw err
-    }
+    const blob = await api.blob(`/documents/${id}/raw`)
+    const { invoke } = await import('@tauri-apps/api/core')
+    await invoke('po_save_original', {
+      filename,
+      bodyBase64: bytesToBase64(new Uint8Array(await blob.arrayBuffer())),
+    })
   },
 }

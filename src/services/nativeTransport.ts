@@ -1,9 +1,8 @@
 /**
  * Native transport — the ONE place that knows the desktop IPC contract (#1343).
  *
- * In the Tauri app the WebView talks to the engine through Tauri commands
- * instead of `http://localhost:{port}` (contract: `desktop/src-tauri/src/ipc.rs`
- * of the desktop host, #1343):
+ * The native bundle talks to the engine through Tauri commands. The host marks
+ * its bundled WebView before the frontend starts (#1343):
  *
  *   po_transport()  → { transport: "ipc", engine, engineError?,
  *                       http: { enabled, bindAddr, port, listening, error? } }
@@ -94,33 +93,24 @@ async function core() {
   return import('@tauri-apps/api/core')
 }
 
-function errorText(err: unknown): string {
-  if (typeof err === 'string') return err
-  if (err instanceof Error) return err.message
-  return JSON.stringify(err ?? '')
+/** The Tauri protocol and origin used for the compiled frontend assets. */
+export function isBundledAppOrigin(): boolean {
+  const { protocol, host } = window.location
+  return (protocol === 'tauri:' && host === 'localhost') ||
+    ((protocol === 'http:' || protocol === 'https:') && host === 'tauri.localhost')
 }
 
-/**
- * True ONLY when the host has no such command at all (an older binary).
- * Tauri answers `command X not found` for that. `command X not allowed` is
- * the opposite case: the command exists, but the capability refuses this
- * window — a native host that must keep IPC and show the refusal.
- */
-export function isMissingCommand(err: unknown): boolean {
-  return /\bcommand\b[^]*\bnot found\b|unknown command/i.test(errorText(err))
-}
-
-/**
- * Ask the host which transport to use.
- *
- * - The command really does not exist (an older host): HTTP, as before.
- * - The host answers `transport: "ipc"`: IPC, including when it reports an
- *   engine failure (`engineError` is kept for the boot screen).
- * - Any OTHER error from a host that has the command: stay on IPC and carry
- *   the error — silently falling back to HTTP would hit a port that is not
- *   open when exposure is OFF.
- */
+/** Discover the engine state once the bundled host has selected IPC. */
 export async function initTransport(): Promise<TransportInfo | null> {
+  const host = window as unknown as Record<string, unknown>
+  if (host.__TAURI_INTERNALS__ && host.__PO_NATIVE_TRANSPORT__ === true && isBundledAppOrigin()) {
+    return readNativeTransport()
+  }
+  _info = null
+  return null
+}
+
+async function readNativeTransport(): Promise<TransportInfo> {
   const closed: HttpExposure = { enabled: false, bindAddr: '127.0.0.1', port: 0, listening: false }
   try {
     const { invoke } = await core()
@@ -130,26 +120,17 @@ export async function initTransport(): Promise<TransportInfo | null> {
       engineError?: string
       http?: Partial<HttpExposure>
     } | null>(COMMANDS.transport)
-    if (raw?.transport === 'ipc') {
-      _info = {
-        mode: 'ipc',
-        engine: raw.engine,
-        engineError: raw.engineError,
-        http: { ...closed, ...raw.http },
-      }
-      return _info
+    if (raw?.transport !== 'ipc') throw new Error('Native host returned an invalid transport')
+    _info = {
+      mode: 'ipc',
+      engine: raw.engine,
+      engineError: raw.engineError,
+      http: { ...closed, ...raw.http },
     }
   } catch (err) {
-    if (!isMissingCommand(err)) {
-      const detail = err instanceof IpcRequestError ? err.message : typeof err === 'string' ? err : (err as { kind?: string; detail?: string })?.kind
-        ? `${(err as { kind: string }).kind}: ${(err as { detail?: string }).detail ?? ''}`
-        : String((err as Error)?.message ?? err)
-      _info = { mode: 'ipc', engine: 'failed', engineError: detail, http: closed }
-      return _info
-    }
+    _info = { mode: 'ipc', engine: 'failed', engineError: ipcErrorText(err), http: closed }
   }
-  _info = null
-  return null
+  return _info
 }
 
 let _exposureCall: Promise<HttpExposure> | null = null
@@ -174,8 +155,7 @@ export function setHttpExposure(enabled: boolean, bindAddr: string): Promise<Htt
     const { invoke } = await core()
     const http = await invoke<HttpExposure>(COMMANDS.setExposure, { enabled, bindAddr })
     if (_info?.mode === 'ipc') _info = { ..._info, http } // fresh at once…
-    await initTransport() // …then re-read what the host now says
-    return getTransportInfo()?.http ?? http
+    return (await readNativeTransport()).http // …then re-read what the host now says
   })().finally(() => { _exposureCall = null })
   return _exposureCall
 }

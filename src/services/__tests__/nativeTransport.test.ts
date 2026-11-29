@@ -1,3 +1,4 @@
+// @vitest-environment-options {"url":"https://tauri.localhost/"}
 /**
  * #1343 — a desktop session with the HTTP listener OFF keeps its requests and
  * streams on IPC; web (and desktop-on-HTTP) keep fetch / WebSocket untouched.
@@ -18,10 +19,11 @@ vi.mock('@tauri-apps/api/core', () => ({
 
 const getInfo = (nt: typeof import('../nativeTransport')) => nt.getTransportInfo()!
 
-async function load(tauri: boolean, info: unknown) {
+async function load(tauri: boolean, info: unknown, marker = tauri) {
   vi.resetModules()
   if (tauri) (window as unknown as Record<string, unknown>).__TAURI_INTERNALS__ = {}
   else delete (window as unknown as Record<string, unknown>).__TAURI_INTERNALS__
+  vi.stubGlobal('__PO_NATIVE_TRANSPORT__', marker)
   ipc.invoke.mockImplementation(async (cmd: string) => {
     if (cmd === 'po_transport') {
       if (info === 'absent') throw `Command po_transport not found`
@@ -29,6 +31,7 @@ async function load(tauri: boolean, info: unknown) {
       if (info === 'refused') throw 'command po_transport not allowed by ACL'
       return info
     }
+    if (cmd === 'get_server_port') return 6600
     throw new Error(`unexpected ${cmd}`)
   })
   const env = await import('../env')
@@ -244,34 +247,14 @@ describe('web and desktop-on-HTTP keep their transports', () => {
     expect(ipc.invoke).not.toHaveBeenCalled()
   })
 
-  it.each([['a host answering something else', { transport: 'http' }], ['older host (command missing)', 'absent']])(
-    'tauri on %s: localhost URLs and the native websocket plugin as before',
-    async (_n, info) => {
-      const { env, nt } = await load(true, info)
-      expect(nt.isNativeLocal()).toBe(false)
-      expect(env.getApiBase()).toBe('http://localhost:6600/api')
-      expect(env.wsUrl('/ws/events')).toBe('ws://127.0.0.1:6600/ws/events')
-      await nt.transportFetch(`${env.getApiBase()}/x`)
-      expect(fetch).toHaveBeenCalledWith('http://localhost:6600/api/x', {})
-    },
-  )
-})
-
-describe('absent command vs refused command', () => {
-  it.each([
-    ['command po_transport not found', true],
-    ['Unknown command: po_transport', true],
-    ['command po_transport not allowed by ACL', false],
-    ['origin_refused', false],
-  ])('%s → missing=%s', async (msg, missing) => {
-    const { isMissingCommand } = await import('../nativeTransport')
-    expect(isMissingCommand(msg)).toBe(missing)
-  })
-
-  it('a refused po_transport keeps IPC and surfaces the refusal, never HTTP', async () => {
-    const { nt } = await load(true, 'refused')
-    expect(nt.isNativeLocal()).toBe(true)
-    expect(nt.getTransportInfo()?.engineError).toMatch(/not allowed/)
+  it('older bundled desktop: localhost URLs and the legacy WebSocket plugin', async () => {
+    const { env, nt } = await load(true, 'absent', false)
+    expect(nt.isNativeLocal()).toBe(false)
+    expect(env.getApiBase()).toBe('http://localhost:6600/api')
+    expect(env.wsUrl('/ws/events')).toBe('ws://127.0.0.1:6600/ws/events')
+    expect(env.usesTauriWebSocketPlugin()).toBe(true)
+    await nt.transportFetch(`${env.getApiBase()}/x`)
+    expect(fetch).toHaveBeenCalledWith('http://localhost:6600/api/x', {})
   })
 })
 

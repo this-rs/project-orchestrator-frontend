@@ -1,14 +1,15 @@
 # Desktop transport (PO #1343)
 
-The Tauri app has two ways to reach its engine. `src/services/nativeTransport.ts` is the only module that knows the IPC contract.
+The desktop WebView chooses its transport when the frontend starts.
 
 | Situation | Transport | URLs |
 |---|---|---|
-| Browser (web) | `fetch` + native `WebSocket`, same origin | relative (`/api`, `/ws/...`) |
-| Desktop, HTTP listener OFF (default) **or** ON on another address | Tauri commands + channel (**IPC**) | routes only (`/api`, `/auth`, `/ws/...`) |
-| Desktop on an older host, or connected to an HTTP engine | `fetch` + `tauri-plugin-websocket` | `http://localhost:{port}`, `ws://127.0.0.1:{port}` |
+| Browser | Same-origin `fetch` and browser `WebSocket` | `/api`, `/auth`, `/ws/...` |
+| Native desktop bundle | Tauri commands and channel (IPC) | `/api`, `/auth`, `/ws/...` |
+| Legacy desktop bundle | `fetch` and `tauri-plugin-websocket` | `http://localhost:{port}`, `ws://127.0.0.1:{port}` |
+| HTTP(S) page inside Tauri, including a legacy OIDC callback | Same-origin `fetch` and browser `WebSocket` | The document's scheme, host, and port |
 
-The host decides at boot: `po_transport()` → `{ mode: "ipc" | "http", http: { enabled, host, port } }`. A missing command or any error means `http`. The exposure switch only controls the *external* listener; the local WebView stays on IPC either way.
+The native host sets `window.__PO_NATIVE_TRANSPORT__` to `true` on the bundled app origin (`tauri://localhost` or `http(s)://tauri.localhost`). With that marker, the frontend reads the engine and listener state through `po_transport()`. A failed handshake stays in IPC mode and records the error. A legacy bundle reads its port with `get_server_port`. The exposure switch starts or stops the HTTP listener for other clients while the bundle keeps its IPC session.
 
 ```mermaid
 flowchart LR
@@ -17,18 +18,20 @@ flowchart LR
   TF -- http/web --> F[fetch]
   EB[eventBus / chatWebSocket] --> CW{createWebSocket}
   CW -- ipc --> WS[po_ws_open + Channel] --> HOST
-  CW -- tauri http --> PL[plugin-websocket]
-  CW -- web --> NW[WebSocket]
+  CW -- legacy bundle --> PL[plugin-websocket]
+  CW -- HTTP page --> NW[WebSocket]
 ```
 
 ## Contract (frontend side)
 
-- `po_request({ method, path, headers: [[k,v]], bodyB64? })` → `{ status, headers, body_b64 }`. `path` includes the query. The page never sends or reads `Cookie` / `Set-Cookie`: the host keeps the HttpOnly refresh cookie. Bearer tokens travel in `Authorization`. An IPC failure rejects as `TypeError` so the startup retries still work.
+- `po_transport()` returns `{ transport: "ipc", engine, engineError?, http: { enabled, bindAddr, port, listening, error? } }`.
+- `po_request({ request: { method, path, headers?, body?, bodyBase64? } })` returns `{ status, headers, body?, bodyBase64? }`. `path` includes the query. The host manages the HttpOnly refresh cookie. Bearer tokens travel in `Authorization`. An engine startup failure rejects as `TypeError` for the startup retry loop.
 - `po_ws_open({ path, onEvent: Channel })` → id; `po_ws_send({ id, data })`; `po_ws_close({ id, code?, reason? })`. Events: `open | text | binary | close | error`.
-- Setup: `read_config` / `generate_config` carry `httpEnabled` (default `false`) and `httpHost` (default `127.0.0.1`, IPv4/IPv6 literal); the port stays `serverPort`. The host validates again and answers `Err(string)`, shown as is.
+- `read_config` and `generate_config` carry `httpEnabled` (default `false`) and `httpBindAddr` (default `127.0.0.1`, IPv4 or IPv6 literal). `serverPort` supplies the port. `set_http_exposure({ enabled, bindAddr })` applies the choice and returns the actual listener state.
+- The native download fetches the original through IPC and opens a host save dialog with `po_save_original`.
+- A provider with a supported native OIDC scheme can complete sign-in through the system browser, PKCE, and the application's native return. A legacy HTTP callback needs an active HTTP listener. Its page uses its own origin for the callback, session, and streams.
 
 ## Known limits
 
 - Uploads over IPC have no byte-level progress (0 → 100).
-- OIDC needs an HTTP redirect target: with the listener OFF, `getOAuthOrigin()` is `null`. Password and no-auth modes work unchanged.
-- The architecture diagram index lives in the backend repo (`docs/diagrams/INDEX.yml`); it needs a matching entry there.
+- The paired backend diagram is `docs/diagrams/po-desktop-native-transport.mmd` in Project Orchestrator.
