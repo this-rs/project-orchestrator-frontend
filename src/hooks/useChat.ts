@@ -196,6 +196,45 @@ function reconcileReplayedText(
   return { action: 'append' }
 }
 
+/**
+ * Whether a text block is still the OPEN segment of its parent — the one a
+ * `stream_delta` may grow and an `assistant_text` may close.
+ *
+ * Only live frames open a segment: `stream_delta` and the mid-stream snapshot
+ * (`partial_text`, the cumulative unflushed tail of that same segment) create
+ * provisional blocks. Anything assembled from persisted history, and anything
+ * an `assistant_text` has already closed, is final.
+ *
+ * This marker is what keeps SEGMENTS apart without ever comparing their texts:
+ * two segments can carry the same words and still be two blocks, while a
+ * fragment and its own final must end up as one.
+ */
+function isProvisionalText(block: { metadata?: Record<string, unknown> }): boolean {
+  return block.metadata?.text_state === 'provisional'
+}
+
+/**
+ * Whether a fragment may still grow this text block: everything except a
+ * segment a live final has CLOSED.
+ *
+ * A block with no marker comes from persisted history or from the mid-stream
+ * snapshot, and a resync mid-segment replays live fragments on top of it — the
+ * append contract of `useChat.resync.test.tsx`. The residual it leaves (a
+ * fragment of a NEW segment, landing right after a resync whose history ends on
+ * a persisted text block, extends that block) cannot be closed here: the stream
+ * carries no segment identity, so the fragment and the persisted block are only
+ * distinguishable by order. Closing it needs the turn/segment identity on the
+ * wire (T2/T3 convergence), not a comparison of texts.
+ */
+function isOpenText(block: { metadata?: Record<string, unknown> }): boolean {
+  return block.metadata?.text_state !== 'final'
+}
+
+/** Is this block from the same (possibly top-level) author as `parent`? */
+function sameParent(block: { metadata?: Record<string, unknown> }, parent: string | undefined): boolean {
+  return (block.metadata?.parent_tool_use_id ?? undefined) === parent
+}
+
 /** One rendered block plus its (message index, block index) coordinates. */
 interface StreamWindowEntry {
   mi: number
@@ -881,7 +920,13 @@ export function useChat() {
           const lastBlock = lastMsg.blocks[lastMsg.blocks.length - 1]
           const deltaText = (event as { text: string }).text
           const deltaParent = getParentToolUseId(event)
-          if (lastBlock && lastBlock.type === 'text' && lastBlock.metadata?.parent_tool_use_id === deltaParent) {
+          // A fragment grows the segment it belongs to and nothing else: the
+          // OPEN text block of its parent. A block a final has CLOSED is not
+          // open — appending there would fuse A(delta+final) and B(delta+final)
+          // into a single block. A block with no marker (assembled from
+          // persisted history, or the mid-stream snapshot) is still open: a
+          // resync mid-segment must let the next fragment extend it.
+          if (lastBlock && lastBlock.type === 'text' && isOpenText(lastBlock) && sameParent(lastBlock, deltaParent)) {
             lastMsg.blocks[lastMsg.blocks.length - 1] = {
               ...lastBlock,
               content: lastBlock.content + deltaText,
@@ -891,7 +936,7 @@ export function useChat() {
               id: nextBlockId(),
               type: 'text',
               content: deltaText,
-              metadata: withParent(undefined, deltaParent),
+              metadata: withParent({ text_state: 'provisional' }, deltaParent),
             })
           }
           break
@@ -922,37 +967,40 @@ export function useChat() {
               })
             }
           } else {
-            // During live: assistant_text is the FINAL text of a segment. It may:
-            // 1. Finalize a partial stream_delta (replace prefix with full text)
-            // 2. Be standalone (no preceding delta) — create a new block
-            // 3. Start a new segment after a tool_use — create a new block
+            // During live, `assistant_text` is the FINAL text of ONE segment.
+            // It closes the segment its fragments opened — and only that one:
+            //  - a PROVISIONAL text block is the open segment: the final
+            //    replaces its fragments and closes it;
+            //  - a `thinking` block is TRANSPARENT: the native producer emits
+            //    `delta X` → complete `thinking` → final X for the SAME
+            //    segment, so a duplicate must not be created around it;
+            //  - a tool call is a BOUNDARY, and a finalised text is a CLOSED
+            //    segment — either way this final opens a new segment.
             //
-            // Strategy: find the LAST block for this parent. If it's a text block,
-            // replace its content (finalization). Otherwise, create a new block.
-            let lastTextBlockIndex = -1
+            // Identity is positional on purpose. There is no segment id on the
+            // wire: deciding by text equality would silently fuse two valid
+            // segments that happen to say the same thing.
+            let openIndex = -1
             for (let i = lastMsg.blocks.length - 1; i >= 0; i--) {
               const b = lastMsg.blocks[i]
-              if (b.metadata?.parent_tool_use_id === atParent) {
-                if (b.type === 'text') {
-                  lastTextBlockIndex = i
-                }
-                // Stop at the first block of this parent we find (most recent)
-                break
-              }
+              // Another author's blocks say nothing about this segment.
+              if (!sameParent(b, atParent)) continue
+              if (b.type === 'thinking') continue
+              if (b.type === 'text' && isProvisionalText(b)) openIndex = i
+              break
             }
-            if (lastTextBlockIndex >= 0) {
-              // Finalize: replace the existing text block's content with the final text
-              lastMsg.blocks[lastTextBlockIndex] = {
-                ...lastMsg.blocks[lastTextBlockIndex],
+            if (openIndex >= 0) {
+              lastMsg.blocks[openIndex] = {
+                ...lastMsg.blocks[openIndex],
                 content: text,
+                metadata: { ...(lastMsg.blocks[openIndex].metadata ?? {}), text_state: 'final' },
               }
             } else {
-              // No text block for this parent (or last block is not text): create new
               lastMsg.blocks.push({
                 id: nextBlockId(),
                 type: 'text',
                 content: text,
-                metadata: withParent(undefined, atParent),
+                metadata: withParent({ text_state: 'final' }, atParent),
               })
             }
           }
@@ -1352,7 +1400,10 @@ export function useChat() {
               id: nextBlockId(),
               type: 'text',
               content,
-              metadata: withParent(undefined, ptParent),
+              // The unflushed tail of the segment the stream is writing: still
+              // open, so the segment's `assistant_text` closes THIS block
+              // instead of opening a duplicate beside it.
+              metadata: withParent({ text_state: 'provisional' }, ptParent),
             })
           }
           break

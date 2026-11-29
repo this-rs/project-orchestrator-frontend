@@ -351,11 +351,16 @@ describe('useChat — a turn sent from outside this browser (MCP) arrives live',
       ws.callbacks.onEvent({ type: 'assistant_text', content: 'Based on the file, here is the answer.', seq: 0, parent_tool_use_id: TOOL_PARENT })
     })
 
-    // Both text segments must be present (or the second replaces the first if that's the contract)
-    // At minimum, the second text must NOT be silently dropped
-    const blocks = assistantBubbles(result)[0].blocks.filter((b: { type: string }) => b.type === 'text')
-    const allText = blocks.map((b: { content?: string }) => b.content ?? '').join(' ')
-    expect(allText).toContain('Based on the file')
+    // Exact order: the tool call is a BOUNDARY, never a merge into A.
+    const blocks = assistantBubbles(result)[0].blocks
+    expect(blocks.map((b: { type: string }) => b.type)).toEqual([
+      'text',
+      'tool_use',
+      'tool_result',
+      'text',
+    ])
+    expect(blocks[0].content).toBe('Looking up...')
+    expect(blocks[3].content).toBe('Based on the file, here is the answer.')
 
     act(() => {
       ws.callbacks.onEvent({
@@ -369,5 +374,215 @@ describe('useChat — a turn sent from outside this browser (MCP) arrives live',
       })
     })
     await waitFor(() => expect(store.get(chatStreamingAtom)).toBe(false))
+  })
+})
+
+/**
+ * T8, second review — SEGMENT identity for live text.
+ *
+ * A live `assistant_text` is the FINAL form of ONE segment; `stream_delta`
+ * frames are its fragments. The stream tells the two segments of one parent
+ * apart only by their ORDER (there is no segment id on the wire): so the
+ * contract is positional, never textual —
+ *   - a delta may only grow the OPEN segment (a provisional text block);
+ *   - a final closes the OPEN segment, or opens a new one when the segment
+ *     above it is already closed or a tool call sits in between;
+ *   - a complete `thinking` between the fragments and the final belongs to the
+ *     SAME segment (the native producer emits `delta X` → `thinking` → final X).
+ * Nothing here compares texts to decide identity: two segments may carry the
+ * same words and still be two segments.
+ */
+describe('useChat — live text segments of one parent (T8 second review)', () => {
+  beforeEach(() => {
+    FakeWS.instances.length = 0
+    vi.clearAllMocks()
+  })
+
+  const blocksOf = (r: Rendered) => assistantBubbles(r)[0]?.blocks ?? []
+  const textBlocks = (r: Rendered) =>
+    blocksOf(r)
+      .filter((b: { type: string }) => b.type === 'text')
+      .map((b: { content?: string }) => b.content ?? '')
+  const typeOrder = (r: Rendered) => blocksOf(r).map((b: { type: string }) => b.type)
+
+  it('A(delta+final) then B(delta+final) of the same parent renders A then B', async () => {
+    const { result, ws, store } = await setup()
+    act(() => {
+      ws.callbacks.onEvent({ type: 'user_message', content: 'question', seq: 0 })
+      ws.callbacks.onEvent({ type: 'streaming_status', is_streaming: true, seq: 0 })
+      // Segment A: fragments then its final.
+      ws.callbacks.onEvent({ type: 'stream_delta', text: 'A-frag', seq: 0 })
+      ws.callbacks.onEvent({ type: 'assistant_text', content: 'A', seq: 0 })
+      // Segment B of the SAME parent: fragments then its final.
+      ws.callbacks.onEvent({ type: 'stream_delta', text: 'B-frag', seq: 0 })
+      ws.callbacks.onEvent({ type: 'assistant_text', content: 'B', seq: 0 })
+    })
+    // Two closed segments: B's delta may not grow A, and B's final may not
+    // overwrite it.
+    expect(textBlocks(result)).toEqual(['A', 'B'])
+
+    act(() => {
+      ws.callbacks.onEvent({
+        type: 'result',
+        session_id: SESSION,
+        duration_ms: 10,
+        subtype: 'success',
+        is_error: false,
+        stop_reason: 'completed',
+        seq: 0,
+      })
+    })
+    await waitFor(() => expect(store.get(chatStreamingAtom)).toBe(false))
+    expect(textBlocks(result)).toEqual(['A', 'B'])
+  })
+
+  it('two distinct finals of the same parent coexist, in arrival order', async () => {
+    const { result, ws, store } = await setup()
+    act(() => {
+      ws.callbacks.onEvent({ type: 'user_message', content: 'question', seq: 0 })
+      ws.callbacks.onEvent({ type: 'streaming_status', is_streaming: true, seq: 0 })
+      // Two providers of text with no fragment at all: each final is a segment.
+      ws.callbacks.onEvent({ type: 'assistant_text', content: 'first final', seq: 0 })
+      ws.callbacks.onEvent({ type: 'assistant_text', content: 'second final', seq: 0 })
+    })
+    expect(textBlocks(result)).toEqual(['first final', 'second final'])
+
+    act(() => {
+      ws.callbacks.onEvent({
+        type: 'result',
+        session_id: SESSION,
+        duration_ms: 10,
+        subtype: 'success',
+        is_error: false,
+        stop_reason: 'completed',
+        seq: 0,
+      })
+    })
+    await waitFor(() => expect(store.get(chatStreamingAtom)).toBe(false))
+    expect(textBlocks(result)).toEqual(['first final', 'second final'])
+  })
+
+  it('native producer: delta X → complete thinking → final X shows a single X', async () => {
+    // nexus providers/native/loop.rs emits the text fragment, then the WHOLE
+    // thinking block, then the final text of that same segment. The final must
+    // close the segment the fragment opened, not open a twin segment.
+    const { result, ws, store } = await setup()
+    act(() => {
+      ws.callbacks.onEvent({ type: 'user_message', content: 'question', seq: 0 })
+      ws.callbacks.onEvent({ type: 'streaming_status', is_streaming: true, seq: 0 })
+      ws.callbacks.onEvent({ type: 'stream_delta', text: 'X', seq: 0 })
+      ws.callbacks.onEvent({ type: 'thinking', content: 'reasoning about X', seq: 0 })
+      ws.callbacks.onEvent({ type: 'assistant_text', content: 'X', seq: 0 })
+    })
+    expect(textBlocks(result)).toEqual(['X'])
+    expect(typeOrder(result)).toEqual(['text', 'thinking'])
+    expect(blocksOf(result)[1].content).toBe('reasoning about X')
+
+    act(() => {
+      ws.callbacks.onEvent({
+        type: 'result',
+        session_id: SESSION,
+        duration_ms: 10,
+        subtype: 'success',
+        is_error: false,
+        stop_reason: 'completed',
+        seq: 0,
+      })
+    })
+    await waitFor(() => expect(store.get(chatStreamingAtom)).toBe(false))
+    expect(textBlocks(result)).toEqual(['X'])
+  })
+
+  it('A then tool then B stay three ordered segments, with their full texts', async () => {
+    const { result, ws, store } = await setup()
+    act(() => {
+      ws.callbacks.onEvent({ type: 'user_message', content: 'question', seq: 0 })
+      ws.callbacks.onEvent({ type: 'streaming_status', is_streaming: true, seq: 0 })
+      ws.callbacks.onEvent({ type: 'stream_delta', text: 'A-frag', seq: 0 })
+      ws.callbacks.onEvent({ type: 'assistant_text', content: 'A', seq: 0 })
+      ws.callbacks.onEvent({ type: 'tool_use', id: 'tu-9', tool: 'Read', input: { file: 'x' }, seq: 0 })
+      ws.callbacks.onEvent({ type: 'tool_result', id: 'tu-9', result: 'ok', is_error: false, seq: 0 })
+      ws.callbacks.onEvent({ type: 'stream_delta', text: 'B-frag', seq: 0 })
+      ws.callbacks.onEvent({ type: 'assistant_text', content: 'B', seq: 0 })
+    })
+    expect(typeOrder(result)).toEqual(['text', 'tool_use', 'tool_result', 'text'])
+    expect(textBlocks(result)).toEqual(['A', 'B'])
+
+    act(() => {
+      ws.callbacks.onEvent({
+        type: 'result',
+        session_id: SESSION,
+        duration_ms: 10,
+        subtype: 'success',
+        is_error: false,
+        stop_reason: 'completed',
+        seq: 0,
+      })
+    })
+    await waitFor(() => expect(store.get(chatStreamingAtom)).toBe(false))
+  })
+
+  it('a final of another parent never closes this parent’s open segment', async () => {
+    const { result, ws, store } = await setup()
+    act(() => {
+      ws.callbacks.onEvent({ type: 'user_message', content: 'question', seq: 0 })
+      ws.callbacks.onEvent({ type: 'streaming_status', is_streaming: true, seq: 0 })
+      ws.callbacks.onEvent({ type: 'stream_delta', text: 'main frag', seq: 0, parent_tool_use_id: 'P-main' })
+      ws.callbacks.onEvent({ type: 'assistant_text', content: 'main final', seq: 0, parent_tool_use_id: 'P-main' })
+      // A sub-agent's final, with the SAME words as nothing above: new block.
+      ws.callbacks.onEvent({ type: 'assistant_text', content: 'sub final', seq: 0, parent_tool_use_id: 'P-sub' })
+    })
+    expect(textBlocks(result)).toEqual(['main final', 'sub final'])
+    expect(blocksOf(result).map((b: { metadata?: Record<string, unknown> }) => b.metadata?.parent_tool_use_id)).toEqual([
+      'P-main',
+      'P-sub',
+    ])
+
+    act(() => {
+      ws.callbacks.onEvent({
+        type: 'result',
+        session_id: SESSION,
+        duration_ms: 10,
+        subtype: 'success',
+        is_error: false,
+        stop_reason: 'completed',
+        seq: 0,
+      })
+    })
+    await waitFor(() => expect(store.get(chatStreamingAtom)).toBe(false))
+  })
+
+  it('a reconnect replaying the same assistant_text does not draw it twice', async () => {
+    const { result, ws, store } = await setup()
+    act(() => {
+      ws.callbacks.onEvent({ type: 'user_message', content: 'question', seq: 0 })
+      ws.callbacks.onEvent({ type: 'streaming_status', is_streaming: true, seq: 0 })
+      ws.callbacks.onEvent({ type: 'stream_delta', text: 'A-frag', seq: 0 })
+      ws.callbacks.onEvent({ type: 'assistant_text', content: 'A', seq: 0 })
+      ws.callbacks.onEvent({ type: 'stream_delta', text: 'B-frag', seq: 0 })
+      ws.callbacks.onEvent({ type: 'assistant_text', content: 'B', seq: 0 })
+    })
+    expect(textBlocks(result)).toEqual(['A', 'B'])
+
+    // The socket drops and replays the persisted records of the running stream.
+    act(() => {
+      ws.callbacks.onEvent({ type: 'assistant_text', replaying: true, seq: 4, data: { content: 'A' } })
+      ws.callbacks.onEvent({ type: 'assistant_text', replaying: true, seq: 6, data: { content: 'B' } })
+    })
+    expect(textBlocks(result)).toEqual(['A', 'B'])
+
+    act(() => {
+      ws.callbacks.onEvent({
+        type: 'result',
+        session_id: SESSION,
+        duration_ms: 10,
+        subtype: 'success',
+        is_error: false,
+        stop_reason: 'completed',
+        seq: 0,
+      })
+    })
+    await waitFor(() => expect(store.get(chatStreamingAtom)).toBe(false))
+    expect(textBlocks(result)).toEqual(['A', 'B'])
   })
 })
