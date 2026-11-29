@@ -170,7 +170,10 @@ async function fetchRenderableTail(sid: string, total: number, refsEnabled: bool
  * segments is why plain equality is not enough — the rendered block is often a
  * SUPERSET of the replayed segment.
  *
- * - 'skip'    → the segment is already covered by what's rendered
+ * - 'skip'    → the segment is already covered by what's rendered. `exact` names
+ *               the block when it holds EXACTLY this text; a block that merely
+ *               contains it (merged by live deltas) is not named, so a caller
+ *               never closes a segment on a sub-text.
  * - 'replace' → the rendered block is a strict PREFIX of the segment (the
  *               connection died mid-segment): grow it to the full text
  * - 'append'  → genuinely new content
@@ -182,14 +185,19 @@ function reconcileReplayedText(
   type: 'text' | 'thinking',
   text: string,
   parent: string | undefined,
-): { action: 'skip' } | { action: 'replace'; mi: number; bi: number } | { action: 'append' } {
+):
+  | { action: 'skip'; exact?: { mi: number; bi: number } }
+  | { action: 'replace'; mi: number; bi: number }
+  | { action: 'append' } {
   if (!text) return { action: 'skip' }
 
   for (let i = window.length - 1; i >= 0; i--) {
     const { block: b, mi, bi } = window[i]
     if (b.type !== type || b.metadata?.parent_tool_use_id !== parent) continue
-    // Already rendered verbatim, or merged into a larger block by live deltas.
-    if (b.content === text || b.content.includes(text)) return { action: 'skip' }
+    // Already rendered verbatim…
+    if (b.content === text) return { action: 'skip', exact: { mi, bi } }
+    // …or merged into a larger block by live deltas.
+    if (b.content.includes(text)) return { action: 'skip' }
     // Half-streamed segment: the rendered block is a prefix of the full one.
     if (b.content && text.startsWith(b.content)) return { action: 'replace', mi, bi }
   }
@@ -923,6 +931,17 @@ export function useChat() {
         updated[mi] = { ...msg, blocks }
       }
 
+      /**
+       * Mark a reconciled text block as a CLOSED segment. Only its marker changes:
+       * content, parent and tool metadata stay as they are.
+       */
+      const closeWindowBlock = (mi: number, bi: number) => {
+        const msg = updated[mi]
+        const blocks = [...msg.blocks]
+        blocks[bi] = { ...blocks[bi], metadata: { ...(blocks[bi].metadata ?? {}), text_state: 'final' } }
+        updated[mi] = { ...msg, blocks }
+      }
+
       /** Drop the empty assistant message we just created, if it stayed empty. */
       const finalize = (result: typeof updated) => {
         if (createdBoundary) {
@@ -979,9 +998,18 @@ export function useChat() {
             // Append-only reconciliation against the whole current stream
             // (live deltas and/or REST history on a mid-stream join).
             const r = reconcileReplayedText(streamWindow, 'text', text, atParent)
-            if (r.action === 'skip') break
+            if (r.action === 'skip') {
+              // A replayed `assistant_text` is the FINAL of one segment. When the
+              // block it reconciles to holds exactly that text, the segment is
+              // over: close it, or the next fragment would extend it and that
+              // segment's final would then erase it.
+              if (r.exact) closeWindowBlock(r.exact.mi, r.exact.bi)
+              break
+            }
             if (r.action === 'replace') {
               replaceWindowBlock(r.mi, r.bi, text)
+              // The prefix was this segment, now complete: closed as well.
+              closeWindowBlock(r.mi, r.bi)
             } else {
               lastMsg.blocks.push({
                 id: nextBlockId(),

@@ -585,4 +585,132 @@ describe('useChat — live text segments of one parent (T8 second review)', () =
     await waitFor(() => expect(store.get(chatStreamingAtom)).toBe(false))
     expect(textBlocks(result)).toEqual(['A', 'B'])
   })
+
+  describe('a replayed final closes the segment it reconciles (T8 review of #493)', () => {
+    const openStream = (ws: Awaited<ReturnType<typeof setup>>['ws']) => {
+      ws.callbacks.onEvent({ type: 'user_message', content: 'question', seq: 0 })
+      ws.callbacks.onEvent({ type: 'streaming_status', is_streaming: true, seq: 0 })
+    }
+    const replayFinal = (
+      ws: Awaited<ReturnType<typeof setup>>['ws'],
+      content: string,
+      extra: Record<string, unknown> = {},
+    ) => ws.callbacks.onEvent({ type: 'assistant_text', replaying: true, seq: 4, data: { content, ...extra } })
+    const stateOf = (r: Rendered, content: string) =>
+      blocksOf(r).find((b: { type: string; content?: string }) => b.type === 'text' && b.content === content)
+        ?.metadata?.text_state
+
+    it('exact: A fragments, A replayed, then B: B never extends A and B\'s final never erases it', async () => {
+      const { result, ws } = await setup()
+      act(() => {
+        openStream(ws)
+        ws.callbacks.onEvent({ type: 'stream_delta', text: 'A', seq: 0 })
+      })
+      act(() => {
+        replayFinal(ws, 'A')
+      })
+      expect(textBlocks(result)).toEqual(['A'])
+      act(() => {
+        ws.callbacks.onEvent({ type: 'stream_delta', text: 'B-frag', seq: 0 })
+        ws.callbacks.onEvent({ type: 'assistant_text', content: 'B', seq: 0 })
+      })
+      expect(textBlocks(result)).toEqual(['A', 'B'])
+      expect(stateOf(result, 'A')).toBe('final')
+    })
+
+    it('prefix: A half-streamed, A replayed in full (replace), then B: A is closed and kept', async () => {
+      const { result, ws } = await setup()
+      act(() => {
+        openStream(ws)
+        ws.callbacks.onEvent({ type: 'stream_delta', text: 'A-fra', seq: 0 })
+      })
+      act(() => {
+        replayFinal(ws, 'A-fragment')
+      })
+      expect(textBlocks(result)).toEqual(['A-fragment'])
+      act(() => {
+        ws.callbacks.onEvent({ type: 'stream_delta', text: 'B-frag', seq: 0 })
+        ws.callbacks.onEvent({ type: 'assistant_text', content: 'B', seq: 0 })
+      })
+      expect(textBlocks(result)).toEqual(['A-fragment', 'B'])
+      expect(stateOf(result, 'A-fragment')).toBe('final')
+    })
+
+    it('once the replay closed A, the next fragment opens its own block', async () => {
+      const { result, ws } = await setup()
+      act(() => {
+        openStream(ws)
+        ws.callbacks.onEvent({ type: 'stream_delta', text: 'A', seq: 0 })
+        replayFinal(ws, 'A')
+        ws.callbacks.onEvent({ type: 'stream_delta', text: 'next', seq: 0 })
+      })
+      expect(textBlocks(result)).toEqual(['A', 'next'])
+    })
+
+    it('a sub-text of a larger open block does NOT close it (skip, not exact)', async () => {
+      const { result, ws } = await setup()
+      act(() => {
+        openStream(ws)
+        ws.callbacks.onEvent({ type: 'stream_delta', text: 'see A here', seq: 0 })
+      })
+      act(() => {
+        replayFinal(ws, 'A')
+      })
+      expect(textBlocks(result)).toEqual(['see A here'])
+      expect(stateOf(result, 'see A here')).toBe('provisional')
+      act(() => {
+        ws.callbacks.onEvent({ type: 'stream_delta', text: ' and more', seq: 0 })
+      })
+      expect(textBlocks(result)).toEqual(['see A here and more'])
+    })
+
+    it('a block the replay is a PREFIX of (a superset block) does NOT close it', async () => {
+      const { result, ws } = await setup()
+      act(() => {
+        openStream(ws)
+        ws.callbacks.onEvent({ type: 'stream_delta', text: 'A and the rest', seq: 0 })
+      })
+      act(() => {
+        replayFinal(ws, 'A')
+      })
+      expect(stateOf(result, 'A and the rest')).toBe('provisional')
+      act(() => {
+        ws.callbacks.onEvent({ type: 'stream_delta', text: ' still going', seq: 0 })
+      })
+      expect(textBlocks(result)).toEqual(['A and the rest still going'])
+    })
+
+    it('a final replayed for another parent never closes this parent\'s block', async () => {
+      const { result, ws } = await setup()
+      act(() => {
+        openStream(ws)
+        ws.callbacks.onEvent({ type: 'stream_delta', text: 'A', seq: 0 })
+      })
+      act(() => {
+        replayFinal(ws, 'A', { parent_tool_use_id: 'toolu_sub' })
+      })
+      // The main block stays open; the other parent's text is its own block.
+      expect(stateOf(result, 'A')).toBeDefined()
+      const main = blocksOf(result).find(
+        (b: { type: string; metadata?: Record<string, unknown> }) =>
+          b.type === 'text' && b.metadata?.parent_tool_use_id === undefined,
+      )
+      expect(main?.metadata?.text_state).toBe('provisional')
+    })
+
+    it('the closed block keeps its parent', async () => {
+      const { result, ws } = await setup()
+      act(() => {
+        openStream(ws)
+        ws.callbacks.onEvent({ type: 'stream_delta', text: 'A', parent_tool_use_id: 'toolu_sub', seq: 0 })
+      })
+      act(() => {
+        replayFinal(ws, 'A', { parent_tool_use_id: 'toolu_sub' })
+      })
+      const block = blocksOf(result).find((b: { type: string }) => b.type === 'text')
+      expect(block?.metadata?.parent_tool_use_id).toBe('toolu_sub')
+      expect(block?.metadata?.text_state).toBe('final')
+    })
+  })
+
 })
