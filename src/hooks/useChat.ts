@@ -214,6 +214,20 @@ function isProvisionalText(block: { metadata?: Record<string, unknown> }): boole
 }
 
 /**
+ * Whether a text block comes from persisted history (or the mid-stream snapshot)
+ * and a live fragment has since CONTINUED it — the resync-mid-segment contract of
+ * `useChat.resync.test.tsx`.
+ *
+ * It is not provisional: its first part is not a live fragment, so a final may not
+ * REPLACE it (that would drop what history says if the fragment belonged to a new
+ * segment). It is not final either: it is still the open segment. The final that
+ * follows only CLOSES it — see the `assistant_text` case.
+ */
+function isResumedText(block: { metadata?: Record<string, unknown> }): boolean {
+  return block.metadata?.text_state === 'resumed'
+}
+
+/**
  * Whether a fragment may still grow this text block: everything except a
  * segment a live final has CLOSED.
  *
@@ -225,6 +239,11 @@ function isProvisionalText(block: { metadata?: Record<string, unknown> }): boole
  * carries no segment identity, so the fragment and the persisted block are only
  * distinguishable by order. Closing it needs the turn/segment identity on the
  * wire (T2/T3 convergence), not a comparison of texts.
+ *
+ * What IS settled by order: the fragment that continues such a block marks it
+ * `resumed`, so the segment's own final closes it instead of being drawn a second
+ * time (`isResumedText`). The residual above is unchanged by that: the final
+ * neither replaces nor completes the text, so nothing already shown disappears.
  */
 function isOpenText(block: { metadata?: Record<string, unknown> }): boolean {
   return block.metadata?.text_state !== 'final'
@@ -927,9 +946,14 @@ export function useChat() {
           // persisted history, or the mid-stream snapshot) is still open: a
           // resync mid-segment must let the next fragment extend it.
           if (lastBlock && lastBlock.type === 'text' && isOpenText(lastBlock) && sameParent(lastBlock, deltaParent)) {
+            // A block with no marker came from history: this fragment RESUMES it.
+            // Say so, so the segment's final closes this block instead of being
+            // drawn a second time right below it.
+            const resumed = lastBlock.metadata?.text_state === undefined
             lastMsg.blocks[lastMsg.blocks.length - 1] = {
               ...lastBlock,
               content: lastBlock.content + deltaText,
+              ...(resumed ? { metadata: { ...(lastBlock.metadata ?? {}), text_state: 'resumed' } } : {}),
             }
           } else {
             lastMsg.blocks.push({
@@ -981,15 +1005,26 @@ export function useChat() {
             // wire: deciding by text equality would silently fuse two valid
             // segments that happen to say the same thing.
             let openIndex = -1
+            let resumedIndex = -1
             for (let i = lastMsg.blocks.length - 1; i >= 0; i--) {
               const b = lastMsg.blocks[i]
               // Another author's blocks say nothing about this segment.
               if (!sameParent(b, atParent)) continue
               if (b.type === 'thinking') continue
               if (b.type === 'text' && isProvisionalText(b)) openIndex = i
+              else if (b.type === 'text' && isResumedText(b)) resumedIndex = i
               break
             }
-            if (openIndex >= 0) {
+            if (resumedIndex >= 0) {
+              // A history block that live fragments resumed: its text is already on
+              // screen (history + fragments), so the final CLOSES it and adds nothing.
+              // Nothing is replaced or compared: the stream carries no segment
+              // identity, and replacing could drop what history shows.
+              lastMsg.blocks[resumedIndex] = {
+                ...lastMsg.blocks[resumedIndex],
+                metadata: { ...(lastMsg.blocks[resumedIndex].metadata ?? {}), text_state: 'final' },
+              }
+            } else if (openIndex >= 0) {
               lastMsg.blocks[openIndex] = {
                 ...lastMsg.blocks[openIndex],
                 content: text,

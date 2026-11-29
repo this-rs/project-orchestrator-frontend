@@ -476,6 +476,114 @@ describe('useChat REST resync (onResync)', () => {
     })
   })
 
+  describe('a live final after a resync that resumed a persisted text block (T8 independent review)', () => {
+    /**
+     * Open a conversation whose live text is `already visible`, resync from REST
+     * (history ends on that persisted text), let ONE buffered fragment arrive while
+     * the history loads, and wait until the fragment has extended the persisted block.
+     */
+    async function resumedAfterResync(bufferedDelta: string) {
+      const { result, ws } = await setupConnectedChat()
+      act(() => {
+        ws.callbacks.onEvent({ type: 'stream_delta', text: 'already visible' })
+      })
+      let release!: () => void
+      const gate = new Promise<void>((resolve) => {
+        release = resolve
+      })
+      const history = [
+        { type: 'user_message', content: 'question', seq: 1 },
+        { type: 'assistant_text', content: 'already visible', seq: 2 },
+      ]
+      const getMessages = chatApi.getMessages as unknown as ReturnType<typeof vi.fn>
+      getMessages.mockImplementation(async (_sid: string, opts: { limit: number; offset: number }) => {
+        await gate
+        return { total_count: history.length, messages: history.slice(opts.offset, opts.offset + opts.limit) }
+      })
+      act(() => {
+        ws.callbacks.onResync()
+      })
+      act(() => {
+        ws.callbacks.onEvent({ type: 'stream_delta', text: bufferedDelta })
+      })
+      await act(async () => {
+        release()
+        await gate
+      })
+      await waitFor(() => {
+        expect(textBlocks(result).map((b) => b.content)).toEqual(['question', `already visible${bufferedDelta}`])
+      })
+      return { result, ws }
+    }
+
+    it('the final of the resumed segment closes it: its text is drawn once, not twice', async () => {
+      const { result, ws } = await resumedAfterResync(' and the rest')
+      act(() => {
+        // The same segment's final: history + the fragment, in full.
+        ws.callbacks.onEvent({ type: 'assistant_text', content: 'already visible and the rest' })
+      })
+      expect(textBlocks(result).map((b) => b.content)).toEqual(['question', 'already visible and the rest'])
+    })
+
+    it('a native thinking between the resumed fragment and its final stays transparent', async () => {
+      const { result, ws } = await resumedAfterResync(' and the rest')
+      act(() => {
+        ws.callbacks.onEvent({ type: 'thinking', content: 'considering' })
+        ws.callbacks.onEvent({ type: 'assistant_text', content: 'already visible and the rest' })
+      })
+      expect(textBlocks(result).map((b) => b.content)).toEqual(['question', 'already visible and the rest'])
+      expect(result.current.messages.flatMap((m) => m.blocks).filter((b) => b.type === 'thinking')).toHaveLength(1)
+    })
+
+    it('once closed, the next fragment opens a NEW segment instead of growing the closed one', async () => {
+      const { result, ws } = await resumedAfterResync(' and the rest')
+      act(() => {
+        ws.callbacks.onEvent({ type: 'assistant_text', content: 'already visible and the rest' })
+        ws.callbacks.onEvent({ type: 'stream_delta', text: 'second segment' })
+      })
+      expect(textBlocks(result).map((b) => b.content)).toEqual([
+        'question',
+        'already visible and the rest',
+        'second segment',
+      ])
+    })
+
+    it('a final with NO fragment after a persisted text block is still a new segment (unchanged)', async () => {
+      const { result, ws } = await setupConnectedChat()
+      const history = [
+        { type: 'user_message', content: 'question', seq: 1 },
+        { type: 'assistant_text', content: 'already visible', seq: 2 },
+      ]
+      const getMessages = chatApi.getMessages as unknown as ReturnType<typeof vi.fn>
+      getMessages.mockImplementation(async (_sid: string, opts: { limit: number; offset: number }) => ({
+        total_count: history.length,
+        messages: history.slice(opts.offset, opts.offset + opts.limit),
+      }))
+      act(() => {
+        ws.callbacks.onResync()
+      })
+      await waitFor(() => {
+        expect(textBlocks(result).map((b) => b.content)).toEqual(['question', 'already visible'])
+      })
+      act(() => {
+        ws.callbacks.onEvent({ type: 'assistant_text', content: 'next segment' })
+      })
+      expect(textBlocks(result).map((b) => b.content)).toEqual(['question', 'already visible', 'next segment'])
+    })
+
+    it('never makes visible text disappear when the resumed segment is closed by a shorter final', async () => {
+      // The residual the stream cannot settle without a segment identity: the
+      // fragment may belong to a NEW segment that extended the persisted one. Whatever
+      // the final then says, what the person already reads must not vanish.
+      const { result, ws } = await resumedAfterResync(' B-frag')
+      act(() => {
+        ws.callbacks.onEvent({ type: 'assistant_text', content: 'B' })
+      })
+      const shown = textBlocks(result).map((b) => b.content).join('|')
+      expect(shown).toContain('already visible')
+    })
+  })
+
   it('ignores a resync while a history load is already in flight', async () => {
     const { ws } = await setupConnectedChat()
     mockHistory(persisted)
