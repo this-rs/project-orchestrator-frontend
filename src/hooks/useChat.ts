@@ -1427,6 +1427,15 @@ export function useChat() {
             if (r.action === 'skip') break
             if (r.action === 'replace') {
               replaceWindowBlock(r.mi, r.bi, content)
+              // A block with no marker came from history: the snapshot RESUMES it,
+              // exactly like a fragment does, so the segment's final closes it
+              // instead of drawing the same text a second time.
+              const grown = updated[r.mi].blocks[r.bi]
+              if (grown.type === 'text' && grown.metadata?.text_state === undefined) {
+                const blocks = [...updated[r.mi].blocks]
+                blocks[r.bi] = { ...grown, metadata: { ...(grown.metadata ?? {}), text_state: 'resumed' } }
+                updated[r.mi] = { ...updated[r.mi], blocks }
+              }
               break
             }
           }
