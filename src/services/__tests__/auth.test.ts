@@ -132,3 +132,84 @@ describe('authApi OAuth origin (browser / non-Tauri)', () => {
     expect((init as RequestInit).signal).toBeInstanceOf(AbortSignal)
   })
 })
+
+describe('desktop default port OAuth compatibility', () => {
+  const localOrigin = 'http://localhost'
+
+  async function desktopAuth(origin = localOrigin, desktop = true) {
+    vi.resetModules()
+    vi.stubGlobal('window', {
+      location: new URL(`${origin}/auth/callback`),
+      __TAURI_INTERNALS__: desktop ? {} : undefined,
+    })
+    const fetch = vi.fn()
+    vi.stubGlobal('fetch', fetch)
+    const { authApi } = await import('../auth')
+    return { authApi, fetch }
+  }
+
+  function unknownOrigin(origin: string, status = 400) {
+    return Response.json({ error: `Unknown origin: ${origin}. Allowed: ${origin}:80` }, { status })
+  }
+
+  afterEach(() => vi.unstubAllGlobals())
+
+  it.each([
+    ['getOidcAuthUrl', 'oidc'],
+    ['getGoogleAuthUrl', 'google'],
+  ] as const)('retries %s with the legacy textual port after origin validation fails', async (method, endpoint) => {
+    const { authApi, fetch } = await desktopAuth()
+    fetch.mockResolvedValueOnce(unknownOrigin(localOrigin))
+      .mockResolvedValueOnce(Response.json({ auth_url: 'https://provider.test/authorize' }))
+
+    await expect(authApi[method]()).resolves.toEqual({ auth_url: 'https://provider.test/authorize' })
+    expect(fetch.mock.calls.map(([url]) => url)).toEqual([
+      `${localOrigin}/auth/${endpoint}?origin=${encodeURIComponent(localOrigin)}`,
+      `${localOrigin}/auth/${endpoint}?origin=${encodeURIComponent(`${localOrigin}:80`)}`,
+    ])
+  })
+
+  it.each([
+    ['exchangeOidcCode', 'oidc'],
+    ['exchangeCode', 'google'],
+  ] as const)('retries %s only when validation rejected the origin before exchanging the code', async (method, endpoint) => {
+    const origin = 'http://127.0.0.1'
+    const { authApi, fetch } = await desktopAuth(origin)
+    fetch.mockResolvedValueOnce(unknownOrigin(origin))
+      .mockResolvedValueOnce(Response.json({ token: 'jwt' }))
+
+    await expect(authApi[method]('once')).resolves.toEqual({ token: 'jwt' })
+    expect(fetch.mock.calls.map(([url, options]) => [url, JSON.parse(options.body), options.signal])).toEqual([
+      [`${origin}/auth/${endpoint}/callback`, { code: 'once', origin }, undefined],
+      [`${origin}/auth/${endpoint}/callback`, { code: 'once', origin: `${origin}:80` }, undefined],
+    ])
+  })
+
+  it('keeps genuine provider failures single-use', async () => {
+    const { authApi, fetch } = await desktopAuth()
+    fetch.mockResolvedValueOnce(Response.json({ error: 'OIDC code exchange failed' }, { status: 400 }))
+
+    await expect(authApi.exchangeOidcCode('once')).rejects.toMatchObject({ status: 400 })
+    expect(fetch).toHaveBeenCalledTimes(1)
+  })
+
+  it('keeps network failures single-use', async () => {
+    const { authApi, fetch } = await desktopAuth()
+    fetch.mockRejectedValueOnce(new TypeError('connection closed'))
+
+    await expect(authApi.exchangeOidcCode('once')).rejects.toThrow('connection closed')
+    expect(fetch).toHaveBeenCalledTimes(1)
+  })
+
+  it.each([
+    ['Web browser', localOrigin, false, 400],
+    ['non-loopback host', 'http://192.0.2.17', true, 400],
+    ['wrong status', localOrigin, true, 500],
+  ] as const)('does not add the port for a %s', async (_case, origin, desktop, status) => {
+    const { authApi, fetch } = await desktopAuth(origin, desktop)
+    fetch.mockResolvedValueOnce(unknownOrigin(origin, status))
+
+    await expect(authApi.exchangeOidcCode('once')).rejects.toMatchObject({ status })
+    expect(fetch).toHaveBeenCalledTimes(1)
+  })
+})
