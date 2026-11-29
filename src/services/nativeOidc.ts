@@ -1,5 +1,17 @@
 import type { NativeOidcBeginResponse } from '@/types'
 
+/** Check the scheme against this build's return capability, not just the provider's URL. */
+export async function supportsNativeOidcScheme(scheme: string): Promise<boolean> {
+  try {
+    const { invoke } = await import('@tauri-apps/api/core')
+    const schemes = await invoke<unknown>('oidc_return_schemes')
+    return Array.isArray(schemes) && schemes.includes(scheme)
+  } catch {
+    // Older or restricted desktop shells retain the legacy sign-in options.
+    return false
+  }
+}
+
 /** Listen before opening the system browser. The engine validates the full return URL. */
 export async function waitForNativeOidcReturn(
   attempt: NativeOidcBeginResponse,

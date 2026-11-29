@@ -13,7 +13,7 @@ import {
 import { authApi, setAuthMode as setAuthModeService, setAuthToken } from '@/services'
 import { isNativeLocal, isTauri, localHttpOrigin } from '@/services/env'
 import { consumeReturnPath, isReturnablePath, rememberReturnPath } from '@/services/authManager'
-import { waitForNativeOidcReturn } from '@/services/nativeOidc'
+import { supportsNativeOidcScheme, waitForNativeOidcReturn } from '@/services/nativeOidc'
 import { LogIn } from 'lucide-react'
 import { Spinner, Branding, Button, textLink } from '@/components/ui'
 import { useT } from '@/i18n'
@@ -55,6 +55,7 @@ export function LoginPage() {
   const [oidcError, setOidcError] = useState<string | null>(null)
   const [nativePhase, setNativePhase] = useState<'waiting' | 'completing' | null>(null)
   const nativeAttempt = useRef<AbortController | null>(null)
+  const [nativeCapability, setNativeCapability] = useState<{ scheme: string; supported: boolean } | null>(null)
 
   useEffect(() => () => {
     nativeAttempt.current?.abort()
@@ -100,22 +101,42 @@ export function LoginPage() {
 
   const hasPassword = providers.some((p) => p.type === 'password')
   const oidcProvider = providers.find((p) => p.type === 'oidc')
-  const hasNativeOidc = isTauri && oidcProvider?.native === true && oidcProvider.needs_http !== true && isNativeLocal()
-  const needsHttpListener = isTauri && !!oidcProvider && !hasNativeOidc && localHttpOrigin() === null
+  const nativeScheme = isTauri && oidcProvider?.native === true && oidcProvider.needs_http !== true && isNativeLocal()
+    ? oidcProvider.native_scheme
+    : undefined
+  const checkingNativeScheme = !!nativeScheme && nativeCapability?.scheme !== nativeScheme
+  const hasNativeOidc = !!nativeScheme && nativeCapability?.scheme === nativeScheme && nativeCapability.supported
+  const needsHttpListener = isTauri && !!oidcProvider && !checkingNativeScheme && !hasNativeOidc && localHttpOrigin() === null
 
-  const handleNativeOidcLogin = async () => {
-    if (nativeAttempt.current) return
+  useEffect(() => {
+    if (!nativeScheme) return
+    let active = true
+    void supportsNativeOidcScheme(nativeScheme).then((supported) => {
+      if (active) setNativeCapability({ scheme: nativeScheme, supported })
+    })
+    return () => { active = false }
+  }, [nativeScheme])
+
+  const handleNativeOidcLogin = async (scheme: string): Promise<boolean> => {
+    if (nativeAttempt.current) return true
     const controller = new AbortController()
     nativeAttempt.current = controller
     setNativePhase('waiting')
     setOidcError(null)
     try {
+      const supported = await supportsNativeOidcScheme(scheme)
+      controller.signal.throwIfAborted()
+      if (!supported) {
+        setNativeCapability({ scheme, supported })
+        return false
+      }
+
       const attempt = await authApi.beginNativeOidc(controller.signal)
       const url = await waitForNativeOidcReturn(attempt, controller.signal)
       controller.signal.throwIfAborted()
       setNativePhase('completing')
       const { token, user } = await authApi.completeNativeOidc(url)
-      if (controller.signal.aborted) return
+      if (controller.signal.aborted) return true
 
       setAuthToken(token)
       setUser(user)
@@ -130,13 +151,13 @@ export function LoginPage() {
         setNativePhase(null)
       }
     }
+    return true
   }
 
   const handleOidcLogin = async () => {
-    if (hasNativeOidc) {
-      await handleNativeOidcLogin()
-      return
-    }
+    if (nativeScheme && hasNativeOidc && await handleNativeOidcLogin(nativeScheme)) return
+    if (isTauri && localHttpOrigin() === null) return
+
     setOidcLoading(true)
     setOidcError(null)
     try {
@@ -168,7 +189,7 @@ export function LoginPage() {
     )
   }
 
-  const oidcBusy = oidcLoading || nativePhase !== null
+  const oidcBusy = oidcLoading || nativePhase !== null || checkingNativeScheme
   const showsForm = (hasPassword && !showRegister) || (allowRegistration && showRegister)
   const lead = showRegister
     ? t('auth.login.leadRegister')

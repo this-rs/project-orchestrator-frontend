@@ -1317,6 +1317,8 @@ export interface AuthProviderInfo {
   type: AuthProviderType
   /** The provider has a callback registered for the native desktop app. */
   native?: boolean
+  /** Custom scheme the desktop shell must be able to receive. */
+  native_scheme?: string
   /** The provider only supports an HTTP callback. */
   needs_http?: boolean
 }

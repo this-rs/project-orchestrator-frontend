@@ -51,7 +51,7 @@ import { LoginPage } from '../LoginPage'
 
 installMatchMedia()
 
-type ProviderInfo = Pick<AuthProviderInfo, 'type' | 'name' | 'native' | 'needs_http'>
+type ProviderInfo = Pick<AuthProviderInfo, 'type' | 'name' | 'native' | 'native_scheme' | 'needs_http'>
 
 function renderLogin(providers: ProviderInfo[], allowRegistration = false) {
   const store = createStore()
@@ -180,7 +180,8 @@ describe('LoginPage', () => {
 
 
 describe('native OIDC on a desktop with exposure off', () => {
-  const provider = { type: 'oidc', name: 'Okta', native: true, needs_http: false } as const
+  const scheme = 'holdings.ffs.project-orchestrator'
+  const provider = { type: 'oidc', name: 'Okta', native: true, native_scheme: scheme, needs_http: false } as const
   const authUrl = 'https://issuer.example/authorize?state=state-one'
   const returned = 'holdings.ffs.project-orchestrator:/oidc/callback?code=private&state=state-one'
   const unlisten = vi.fn()
@@ -196,10 +197,15 @@ describe('native OIDC on a desktop with exposure off', () => {
       onReturn = handler
       return unlisten
     })
-    desktop.invoke.mockResolvedValue(undefined)
+    desktop.invoke.mockImplementation(async (command: string) => command === 'oidc_return_schemes' ? [scheme] : undefined)
   })
 
-  const start = () => fireEvent.click(screen.getByRole('button', { name: 'Sign in with Okta' }))
+  const oidcButton = () => screen.getByRole('button', { name: 'Sign in with Okta' })
+  const openCalls = () => desktop.invoke.mock.calls.filter(([command]) => command === 'open_url')
+  const start = async () => {
+    await waitFor(() => expect(oidcButton().matches(':disabled')).toBe(false))
+    fireEvent.click(oidcButton())
+  }
 
   it('opens the system browser after listening, exchanges a matching return only once, and restores navigation', async () => {
     rememberReturnPath('/w/beta/plans/42')
@@ -207,10 +213,13 @@ describe('native OIDC on a desktop with exposure off', () => {
     const user = { id: 'u', email: 'user@example.test', name: 'User' }
     completeNativeOidc.mockResolvedValue({ token: 'desktop-jwt', user })
 
-    start()
+    await start()
     await waitFor(() => expect(desktop.invoke).toHaveBeenCalledWith('open_url', { url: authUrl }))
     expect(desktop.listen).toHaveBeenCalledWith('po://oidc-callback', expect.any(Function), { target: 'main' })
-    expect(desktop.listen.mock.invocationCallOrder[0]).toBeLessThan(desktop.invoke.mock.invocationCallOrder[0])
+    expect(desktop.invoke).toHaveBeenNthCalledWith(1, 'oidc_return_schemes')
+    expect(desktop.invoke).toHaveBeenNthCalledWith(2, 'oidc_return_schemes')
+    expect(desktop.invoke.mock.invocationCallOrder[1]).toBeLessThan(beginNativeOidc.mock.invocationCallOrder[0])
+    expect(desktop.listen.mock.invocationCallOrder[0]).toBeLessThan(desktop.invoke.mock.invocationCallOrder[2])
     expect(screen.getByRole('button', { name: 'Sign in', exact: true }).matches(':disabled')).toBe(true)
 
     // A delayed return from a different attempt must not consume the active one.
@@ -236,23 +245,23 @@ describe('native OIDC on a desktop with exposure off', () => {
 
   it('cancels a pending browser return, removes the listener, and allows another attempt', async () => {
     renderLogin([provider])
-    start()
-    await waitFor(() => expect(desktop.invoke).toHaveBeenCalledTimes(1))
+    await start()
+    await waitFor(() => expect(openCalls()).toHaveLength(1))
     fireEvent.click(screen.getByRole('button', { name: 'Cancel' }))
     await waitFor(() => expect(unlisten).toHaveBeenCalledTimes(1))
 
     await act(async () => onReturn({ payload: { url: returned } }))
     expect(completeNativeOidc).not.toHaveBeenCalled()
     expect(screen.queryByRole('alert')).toBeNull()
-    start()
-    await waitFor(() => expect(desktop.invoke).toHaveBeenCalledTimes(2))
+    await start()
+    await waitFor(() => expect(openCalls()).toHaveLength(2))
   })
 
   it('redacts failed exchanges and resets the sign-in button', async () => {
     renderLogin([provider])
     completeNativeOidc.mockRejectedValueOnce(new Error(`failure with ${returned}`))
-    start()
-    await waitFor(() => expect(desktop.invoke).toHaveBeenCalledTimes(1))
+    await start()
+    await waitFor(() => expect(openCalls()).toHaveLength(1))
     await act(async () => onReturn({ payload: { url: returned } }))
 
     expect((await screen.findByRole('alert')).textContent).not.toContain(returned)
@@ -261,9 +270,12 @@ describe('native OIDC on a desktop with exposure off', () => {
   })
 
   it('cleans up when opening the browser fails without showing its URL', async () => {
-    desktop.invoke.mockRejectedValueOnce(new Error(`cannot open ${authUrl}`))
+    desktop.invoke.mockImplementation(async (command: string) => {
+      if (command === 'open_url') throw new Error(`cannot open ${authUrl}`)
+      return [scheme]
+    })
     renderLogin([provider])
-    start()
+    await start()
 
     expect((await screen.findByRole('alert')).textContent).not.toContain(authUrl)
     expect(unlisten).toHaveBeenCalledTimes(1)
@@ -274,7 +286,7 @@ describe('native OIDC on a desktop with exposure off', () => {
   it('releases the sign-in screen when the pending transaction expires', async () => {
     beginNativeOidc.mockResolvedValueOnce({ auth_url: authUrl, state: 'state-one', expires_in: 0 })
     renderLogin([provider])
-    start()
+    await start()
 
     await screen.findByRole('alert')
     expect(unlisten).toHaveBeenCalledTimes(1)
@@ -282,7 +294,7 @@ describe('native OIDC on a desktop with exposure off', () => {
     expect(screen.getByRole('button', { name: 'Sign in with Okta' }).matches(':disabled')).toBe(false)
   })
 
-  it.each([{}, { native: false, needs_http: true }])('links an HTTP-only profile to reconfiguration while keeping password login available (%j)', (capabilities) => {
+  it.each([{}, { native: false, needs_http: true }, { native: true, needs_http: false }])('links an HTTP-only profile to reconfiguration while keeping password login available (%j)', (capabilities) => {
     renderLogin([{ type: 'oidc', name: 'Okta', ...capabilities }, { type: 'password', name: 'Password' }])
     expect(screen.getByText(/needs the HTTP server/)).toBeTruthy()
     expect(screen.getByRole('button', { name: 'Sign in with Okta' }).matches(':disabled')).toBe(true)
@@ -297,11 +309,43 @@ describe('native OIDC on a desktop with exposure off', () => {
     expect(desktop.invoke).not.toHaveBeenCalled()
   })
 
+  it.each([
+    ['an incompatible scheme', ['com.example.other']],
+    ['no advertised capability', undefined],
+    ['a refused capability check', new Error('command not allowed')],
+  ])('offers reconfiguration with HTTP off and %s', async (_case, result) => {
+    if (result instanceof Error) desktop.invoke.mockRejectedValue(result)
+    else desktop.invoke.mockResolvedValue(result)
+    renderLogin([provider])
+
+    expect((await screen.findByRole('link', { name: 'Settings' })).getAttribute('href')).toBe('/setup?from=tray')
+    expect(oidcButton().matches(':disabled')).toBe(true)
+    expect(desktop.invoke).toHaveBeenCalledExactlyOnceWith('oidc_return_schemes')
+    expect(beginNativeOidc).not.toHaveBeenCalled()
+    expect(getOidcAuthUrl).not.toHaveBeenCalled()
+    expect(openCalls()).toHaveLength(0)
+  })
+
+  it('checks again on click before starting and falls back to the available HTTP sign-in', async () => {
+    desktop.origin = 'http://localhost:6600'
+    desktop.invoke.mockResolvedValueOnce([scheme]).mockResolvedValueOnce([])
+    getOidcAuthUrl.mockRejectedValueOnce(new Error('web OIDC error'))
+    renderLogin([provider])
+
+    await start()
+
+    expect((await screen.findByRole('alert')).textContent).toContain('web OIDC error')
+    expect(desktop.invoke).toHaveBeenCalledTimes(2)
+    expect(beginNativeOidc).not.toHaveBeenCalled()
+    expect(openCalls()).toHaveLength(0)
+    expect(getOidcAuthUrl).toHaveBeenCalledTimes(1)
+  })
+
   it('keeps the configured legacy desktop path when an HTTP callback is available', async () => {
     desktop.origin = 'http://localhost:6600'
     getOidcAuthUrl.mockRejectedValueOnce(new Error('web OIDC error'))
     renderLogin([{ type: 'oidc', name: 'Okta', native: false, needs_http: true }])
-    start()
+    await start()
     expect((await screen.findByRole('alert')).textContent).toContain('web OIDC error')
     expect(getOidcAuthUrl).toHaveBeenCalledTimes(1)
     expect(beginNativeOidc).not.toHaveBeenCalled()
