@@ -9,6 +9,7 @@ import {
   type SetupConfig,
 } from '@/atoms/setup'
 import { isTauri } from '@/services/env'
+import { desktopHttpOrigin, isNativeLocal } from '@/services/nativeTransport'
 import { useT } from '@/i18n'
 import { Button, Input, focusRing, inlineLink, surface } from '@/components/ui'
 import { ExternalLink } from '@/components/ui/ExternalLink'
@@ -486,9 +487,12 @@ function OidcDetailsSection({
 
 function OidcCallbackUrls({ config }: { config: SetupConfig }) {
   const { t } = useT()
-  const localBase = `http://localhost:${config.serverPort}`
+  const native = isNativeLocal()
+  const localBase = native
+    ? desktopHttpOrigin(config.httpBindAddr, config.serverPort)
+    : `http://localhost:${config.serverPort}`
   // Desktop with the listener OFF: there is no local callback to register.
-  const noLocalListener = isTauri && !config.httpEnabled
+  const noLocalListener = native && !config.httpEnabled
   const publicBase = config.publicUrl.trim().replace(/\/+$/, '')
   const hasPublicUrl = !!publicBase
 

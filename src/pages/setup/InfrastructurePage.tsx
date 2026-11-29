@@ -3,6 +3,7 @@ import { useAtom, useSetAtom, useAtomValue } from 'jotai'
 import { Package, Link as LinkIcon, Info, Globe, Loader2, Wifi, Check, X, Download, Play } from 'lucide-react'
 import { setupConfigAtom, infraValidAtom, trayNavigationAtom, isValidListenHost, formatHostPort } from '@/atoms/setup'
 import { isTauri } from '@/services/env'
+import { isNativeLocal } from '@/services/nativeTransport'
 import { useT } from '@/i18n'
 import { Button, Switch, surface } from '@/components/ui'
 import { Field } from './Field'
@@ -26,12 +27,13 @@ export function InfrastructurePage() {
   const [config, setConfig] = useAtom(setupConfigAtom)
   const setInfraValid = useSetAtom(infraValidAtom)
   const isTrayNavigation = useAtomValue(trayNavigationAtom)
+  const native = isNativeLocal()
 
   // Where a browser can really open the web interface. The desktop app serves it
   // over HTTP only when the listener is ON, and then at the address chosen below
   // (a wildcard bind is reachable locally as localhost). OFF: nowhere.
   const wildcard = config.httpBindAddr === '0.0.0.0' || config.httpBindAddr === '::'
-  const reachUrl = !isTauri
+  const reachUrl = !native
     ? `http://localhost:${config.serverPort}`
     : config.httpEnabled && isValidListenHost(config.httpBindAddr)
       ? `http://${wildcard ? `localhost:${config.serverPort}` : formatHostPort(config.httpBindAddr, config.serverPort)}`
@@ -329,8 +331,8 @@ export function InfrastructurePage() {
         </div>
       )}
 
-      {/* HTTP exposure — desktop only. OFF: the app talks to its engine natively, no socket. */}
-      {isTauri && (
+      {/* The native shell can open an HTTP listener for other clients. */}
+      {native && (
         <div className={`${surface} space-y-3 p-4`}>
           <Switch
             checked={config.httpEnabled}

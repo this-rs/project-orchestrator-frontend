@@ -8,7 +8,7 @@
  * engine over loopback, while an HTTP document connects to its own origin.
  */
 
-import { initTransport, isBundledAppOrigin, isNativeLocal, getTransportInfo, transportFetch } from './nativeTransport'
+import { desktopHttpOrigin, initTransport, isBundledAppOrigin, isNativeLocal, getTransportInfo, transportFetch } from './nativeTransport'
 
 export { isNativeLocal } from './nativeTransport'
 
@@ -90,10 +90,7 @@ export function localHttpOrigin(): string | null {
   if (info?.mode === 'ipc') {
     // OIDC redirects the system browser back to the listener: only when it is really bound.
     if (!info.http.listening) return null
-    const bind = info.http.bindAddr
-    const reachable = bind === '0.0.0.0' || bind === '::' || bind === '127.0.0.1' || bind === '::1'
-    const host = reachable ? 'localhost' : bind.includes(':') ? `[${bind}]` : bind
-    return `http://${host}:${info.http.port}`
+    return desktopHttpOrigin(info.http.bindAddr, info.http.port)
   }
   return `http://localhost:${_backendPort}`
 }

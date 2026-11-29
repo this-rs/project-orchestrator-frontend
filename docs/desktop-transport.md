@@ -30,6 +30,8 @@ flowchart LR
 - `read_config` and `generate_config` carry `httpEnabled` (default `false`) and `httpBindAddr` (default `127.0.0.1`, IPv4 or IPv6 literal). `serverPort` supplies the port. `set_http_exposure({ enabled, bindAddr })` applies the choice and returns the actual listener state.
 - The native download fetches the original through IPC and opens a host save dialog with `po_save_original`.
 - A provider with a supported native OIDC scheme can complete sign-in through the system browser, PKCE, and the application's native return. A legacy HTTP callback needs an active HTTP listener. Its page uses its own origin for the callback, session, and streams.
+- The setup wizard uses the selected HTTP address for its default legacy OIDC callback. A configured `server.public_url` remains the default public callback. To use a separate local address with that public URL, register the local callback with the provider and list its origin in `auth.additional_origins`.
+- The setup shortcut for an external Claude Code client uses IPv4 loopback. PO agents launched by the native desktop use their private MCP channel.
 
 ## Known limits
 

@@ -24,6 +24,16 @@ beforeEach(() => {
 afterEach(() => vi.unstubAllGlobals())
 
 describe('desktop transport startup', () => {
+  it.each([
+    ['2001:0db8:0:0:0:0:0:17', 7600, 'http://[2001:db8::17]:7600'],
+    ['::ffff:192.0.2.17', 7600, 'http://[::ffff:c000:211]:7600'],
+    ['0:0:0:0:0:0:0:1', 7600, 'http://localhost:7600'],
+    ['0.0.0.0', 80, 'http://localhost'],
+  ])('serializes %s port %i as the callback origin used by the browser', async (host, port, expected) => {
+    const { desktopHttpOrigin } = await import('../nativeTransport')
+    expect(desktopHttpOrigin(host, port)).toBe(expected)
+  })
+
   it.each(['tauri://localhost/', 'https://tauri.localhost/'])(
     'uses the configured HTTP port on the older bundle at %s without probing IPC',
     async (url) => {

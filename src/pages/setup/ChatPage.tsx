@@ -6,6 +6,7 @@ import { Field } from './Field'
 import { StatusBanner } from './StatusBanner'
 import { setupConfigAtom, chatValidAtom, chatEngineChosenAtom, setupAuthReady, setupStepAtom, trayNavigationAtom, type McpSetupStatus } from '@/atoms/setup'
 import { isTauri } from '@/services/env'
+import { isNativeLocal } from '@/services/nativeTransport'
 import { useToast } from '@/hooks'
 import { activeTranslator, useT } from '@/i18n'
 import { modelCatalogAtom, modelCatalogLoadedAtom } from '@/atoms'
@@ -57,6 +58,10 @@ function formatBytes(bytes: number): string {
 export function ChatPage() {
   const { t } = useT()
   const [config, setConfig] = useAtom(setupConfigAtom)
+  // The external Claude helper writes an IPv4 loopback endpoint.
+  const bindAddr = config.httpBindAddr.trim()
+  const canConfigureMcp = !isNativeLocal() ||
+    (config.httpEnabled && (bindAddr === '127.0.0.1' || bindAddr === '0.0.0.0'))
   const setChatValid = useSetAtom(chatValidAtom)
   const isTrayNavigation = useAtomValue(trayNavigationAtom)
   const availableModels = useAtomValue(modelCatalogAtom)
@@ -244,14 +249,7 @@ export function ChatPage() {
 
   // Configure Claude Code MCP server via Tauri invoke
   const handleConfigureMcp = useCallback(async () => {
-    if (!isTauri) return
-
-    // The MCP proxy is an HTTP address. With the listener OFF it does not exist:
-    // refuse here rather than tell Claude Code to use a port nothing opens.
-    if (!config.httpEnabled) {
-      update({ mcpSetupStatus: 'error' as McpSetupStatus, mcpSetupMessage: t('siteSetup.chat.mcpNeedsListener') })
-      return
-    }
+    if (!isTauri || !canConfigureMcp) return
 
     update({ mcpSetupStatus: 'configuring' as McpSetupStatus, mcpSetupMessage: '' })
 
@@ -281,7 +279,7 @@ export function ChatPage() {
       })
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps -- update is a local helper that changes on every render
-  }, [config.serverPort, t])
+  }, [canConfigureMcp, config.serverPort, t])
 
   // Detect PATH from login shell (Tauri-only, no backend needed)
   const handleDetectPath = useCallback(async () => {
@@ -980,7 +978,8 @@ export function ChatPage() {
         </div>
       </div>
 
-      {/* MCP Server Configuration */}
+      {/* External Claude Code MCP proxy */}
+      {canConfigureMcp && (
       <div className={`${surface} space-y-3 p-4 md:p-5`}>
         <div className="flex flex-wrap items-start justify-between gap-3">
           <div className="min-w-0 flex-1 basis-56">
@@ -1022,6 +1021,7 @@ export function ChatPage() {
           <p className="text-xs leading-4 text-gray-400">{config.mcpSetupMessage}</p>
         )}
       </div>
+      )}
 
       </>)}
 

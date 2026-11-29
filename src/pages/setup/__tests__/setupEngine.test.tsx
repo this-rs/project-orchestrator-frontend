@@ -5,7 +5,7 @@ import { Provider, createStore } from 'jotai'
 import { setupConfigAtom, setupStepAtom, chatEngineChosenAtom, defaultSetupConfig, withSetupModelFallback, type SetupConfig } from '@/atoms/setup'
 
 const invokeMock = vi.hoisted(() => vi.fn())
-const envMock = vi.hoisted(() => ({ tauri: true }))
+const envMock = vi.hoisted(() => ({ tauri: true, native: false }))
 
 vi.mock('@tauri-apps/api/core', () => ({ invoke: invokeMock }))
 vi.mock('@tauri-apps/api/event', () => ({ listen: vi.fn(async () => () => {}) }))
@@ -14,6 +14,10 @@ vi.mock('@/services/env', () => ({
     return envMock.tauri
   },
   fetchSetupStatus: vi.fn().mockResolvedValue(false),
+}))
+vi.mock('@/services/nativeTransport', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('@/services/nativeTransport')>()),
+  isNativeLocal: () => envMock.native,
 }))
 vi.mock('@/hooks', async (importOriginal) => ({
   ...(await importOriginal<typeof import('@/hooks')>()),
@@ -57,6 +61,64 @@ const next = () => screen.getByRole('button', { name: /next/i })
 
 /** A login account the server will enforce: what another engine than Claude Code needs (B1). */
 const WITH_LOGIN: Partial<SetupConfig> = { authMode: 'password', rootEmail: 'admin@example.com', rootPassword: 'correct-horse' }
+
+describe('setup wizard: legacy shell and native HTTP listener', () => {
+  beforeEach(() => {
+    invokeMock.mockReset()
+    envMock.tauri = true
+    envMock.native = false
+  })
+
+  it('a legacy shell offers its OIDC callback despite the default native listener flag', () => {
+    renderWith(<AuthPage />, { authMode: 'oidc', serverPort: 7742, httpEnabled: false }, 1)
+    expect(screen.getByText('http://localhost:7742/auth/callback')).toBeTruthy()
+    expect(screen.queryByText(/there is no local callback/)).toBeNull()
+  })
+
+  it.each(['192.0.2.23', '2001:db8::23'])('shows the selected native listener %s to the OIDC provider', (address) => {
+    envMock.native = true
+    renderWith(<AuthPage />, { authMode: 'oidc', serverPort: 7742, httpEnabled: true, httpBindAddr: address }, 1)
+    const host = address.includes(':') ? `[${address}]` : address
+    expect(screen.getByText(`http://${host}:7742/auth/callback`)).toBeTruthy()
+  })
+
+  it('the native shell only shows an unavailable callback when HTTP is off', () => {
+    envMock.native = true
+    renderWith(<AuthPage />, { authMode: 'oidc', httpEnabled: false }, 1)
+    expect(screen.queryByText('http://localhost:6600/auth/callback')).toBeNull()
+    expect(screen.getByText(/there is no local callback/)).toBeTruthy()
+  })
+
+  it.each([
+    { native: false, enabled: false, address: '127.0.0.1' },
+    { native: true, enabled: true, address: '127.0.0.1' },
+    { native: true, enabled: true, address: '0.0.0.0' },
+  ])('configures the IPv4 loopback MCP proxy (native: $native, bind: $address)', async ({ native, enabled, address }) => {
+    envMock.native = native
+    cli(true)
+    renderWith(<ChatPage />, { chatProvider: 'claude-code', serverPort: 7742, httpEnabled: enabled, httpBindAddr: address })
+    fireEvent.click(await screen.findByRole('button', { name: 'Configure MCP' }))
+    await waitFor(() => expect(invokeMock).toHaveBeenCalledWith('setup_claude_code', { serverUrl: 'http://localhost:7742/mcp/sse' }), { timeout: 1_000 })
+  })
+
+  it.each([
+    { enabled: false, address: '127.0.0.1' },
+    { enabled: true, address: '2001:db8::23' },
+    { enabled: true, address: '192.0.2.23' },
+  ])('the native shell omits the proxy shortcut without IPv4 loopback (HTTP: $enabled, bind: $address)', async ({ enabled, address }) => {
+    envMock.native = true
+    cli(true)
+    renderWith(<ChatPage />, { chatProvider: 'claude-code', httpEnabled: enabled, httpBindAddr: address })
+    await screen.findByText('Claude Code CLI is installed')
+    expect(screen.queryByRole('button', { name: 'Configure MCP' })).toBeNull()
+    expect(invokeMock).not.toHaveBeenCalledWith('setup_claude_code', expect.anything())
+  })
+
+  it('the legacy summary omits the inactive native listener setting', () => {
+    renderWith(<LaunchPage />, { httpEnabled: false }, 3)
+    expect(screen.queryByText('HTTP server')).toBeNull()
+  })
+})
 
 describe('setup wizard: chat engine choice', () => {
   beforeEach(() => {

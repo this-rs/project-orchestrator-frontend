@@ -100,6 +100,23 @@ export function isBundledAppOrigin(): boolean {
     ((protocol === 'http:' || protocol === 'https:') && host === 'tauri.localhost')
 }
 
+/** Origin used for the legacy HTTP callback on a desktop listener. */
+export function desktopHttpOrigin(bindAddr: string, port: number): string {
+  const bind = bindAddr.trim().replace(/^\[(.*)\]$/, '$1')
+  const host = bind.includes(':') ? `[${bind}]` : bind
+  const candidate = `http://${host}:${port}`
+  try {
+    const url = new URL(candidate)
+    if (['0.0.0.0', '[::]', '127.0.0.1', '[::1]'].includes(url.hostname)) {
+      url.hostname = 'localhost'
+    }
+    return url.origin
+  } catch {
+    // The setup wizard validates the address before saving it.
+    return candidate
+  }
+}
+
 /** Discover the engine state once the bundled host has selected IPC. */
 export async function initTransport(): Promise<TransportInfo | null> {
   const host = window as unknown as Record<string, unknown>
