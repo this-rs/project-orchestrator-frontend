@@ -66,6 +66,32 @@ describe('native-local desktop (HTTP listener OFF)', () => {
     expect(fetchSpy).not.toHaveBeenCalled()
   })
 
+  it('uses po_request for both native sign-in requests with no listener', async () => {
+    await load(true, IPC_OFF)
+    const { authApi } = await import('../auth')
+    const attempt = { auth_url: 'https://issuer.example/authorize', state: 'state-one', expires_in: 300 }
+    const session = { token: 'desktop-jwt', user: { id: 'u', name: 'User', email: 'user@example.test' } }
+    const url = 'holdings.ffs.project-orchestrator:/oidc/callback?state=state-one&code=private'
+    ipc.invoke
+      .mockResolvedValueOnce({ status: 200, headers: [], body: JSON.stringify(attempt) })
+      .mockResolvedValueOnce({ status: 200, headers: [], body: JSON.stringify(session) })
+
+    await expect(authApi.beginNativeOidc(new AbortController().signal)).resolves.toEqual(attempt)
+    await expect(authApi.completeNativeOidc(url)).resolves.toEqual(session)
+
+    expect(ipc.invoke).toHaveBeenNthCalledWith(2, 'po_request', {
+      request: expect.objectContaining({ method: 'POST', path: '/auth/oidc/native/begin' }),
+    })
+    expect(ipc.invoke).toHaveBeenNthCalledWith(3, 'po_request', {
+      request: expect.objectContaining({
+        method: 'POST',
+        path: '/auth/oidc/native/complete',
+        body: JSON.stringify({ url }),
+      }),
+    })
+    expect(fetchSpy).not.toHaveBeenCalled()
+  })
+
   it('uses routes, not hosts: getApiBase/getAuthBase/wsUrl carry no localhost', async () => {
     const { env } = await load(true, IPC_OFF)
     expect(env.getApiBase()).toBe('/api')

@@ -19,6 +19,7 @@ import type {
   AuthUrlResponse,
   AuthUser,
   LoginRequest,
+  NativeOidcBeginResponse,
   RefreshTokenResponse,
   RegisterRequest,
 } from '@/types'
@@ -206,6 +207,17 @@ export const authApi = {
     withAuthCookieLock(() => authRequest<AuthTokenResponse>('/oidc/callback', {
       method: 'POST',
       body: JSON.stringify({ code, origin: getOAuthOrigin() }),
+    }, true)),
+
+  /** Start a desktop sign-in whose return is delivered by Tauri. */
+  beginNativeOidc: (signal: AbortSignal) =>
+    authRequest<NativeOidcBeginResponse>('/oidc/native/begin', { method: 'POST', signal }),
+
+  /** Complete the single-use native transaction and update the host's cookie jar. */
+  completeNativeOidc: (url: string) =>
+    withAuthCookieLock(() => authRequest<AuthTokenResponse>('/oidc/native/complete', {
+      method: 'POST',
+      body: JSON.stringify({ url }),
     }, true)),
 
   // =========================================================================

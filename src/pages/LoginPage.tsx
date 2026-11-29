@@ -1,16 +1,19 @@
-import { useEffect, useState } from 'react'
-import { useLocation, useNavigate } from 'react-router-dom'
+import { useEffect, useRef, useState } from 'react'
+import { Link, useLocation, useNavigate } from 'react-router-dom'
 import { useAtom, useAtomValue, useSetAtom } from 'jotai'
 import {
   allowRegistrationAtom,
   authModeAtom,
   authProvidersAtom,
   authProvidersLoadedAtom,
+  authTokenAtom,
+  currentUserAtom,
   isAuthenticatedAtom,
 } from '@/atoms'
-import { authApi, setAuthMode as setAuthModeService } from '@/services'
-import { isTauri, localHttpOrigin } from '@/services/env'
+import { authApi, setAuthMode as setAuthModeService, setAuthToken } from '@/services'
+import { isNativeLocal, isTauri, localHttpOrigin } from '@/services/env'
 import { consumeReturnPath, isReturnablePath, rememberReturnPath } from '@/services/authManager'
+import { waitForNativeOidcReturn } from '@/services/nativeOidc'
 import { LogIn } from 'lucide-react'
 import { Spinner, Branding, Button, textLink } from '@/components/ui'
 import { useT } from '@/i18n'
@@ -44,10 +47,19 @@ export function LoginPage() {
   const setAuthMode = useSetAtom(authModeAtom)
   const setProviders = useSetAtom(authProvidersAtom)
   const setAllowRegistration = useSetAtom(allowRegistrationAtom)
+  const setToken = useSetAtom(authTokenAtom)
+  const setUser = useSetAtom(currentUserAtom)
 
   const [showRegister, setShowRegister] = useState(false)
   const [oidcLoading, setOidcLoading] = useState(false)
   const [oidcError, setOidcError] = useState<string | null>(null)
+  const [nativePhase, setNativePhase] = useState<'waiting' | 'completing' | null>(null)
+  const nativeAttempt = useRef<AbortController | null>(null)
+
+  useEffect(() => () => {
+    nativeAttempt.current?.abort()
+    nativeAttempt.current = null
+  }, [])
 
   // ProtectedRoute hands the page it bounced from in the router state. Keep it
   // with the forced-logout memory so that every sign-in path (password form,
@@ -88,12 +100,41 @@ export function LoginPage() {
 
   const hasPassword = providers.some((p) => p.type === 'password')
   const oidcProvider = providers.find((p) => p.type === 'oidc')
+  const hasNativeOidc = isTauri && oidcProvider?.native === true && oidcProvider.needs_http !== true && isNativeLocal()
+  const needsHttpListener = isTauri && !!oidcProvider && !hasNativeOidc && localHttpOrigin() === null
+
+  const handleNativeOidcLogin = async () => {
+    if (nativeAttempt.current) return
+    const controller = new AbortController()
+    nativeAttempt.current = controller
+    setNativePhase('waiting')
+    setOidcError(null)
+    try {
+      const attempt = await authApi.beginNativeOidc(controller.signal)
+      const url = await waitForNativeOidcReturn(attempt, controller.signal)
+      controller.signal.throwIfAborted()
+      setNativePhase('completing')
+      const { token, user } = await authApi.completeNativeOidc(url)
+      if (controller.signal.aborted) return
+
+      setAuthToken(token)
+      setUser(user)
+      setToken(token)
+      // The existing auth effect returns to the page remembered before login.
+    } catch {
+      // Native/OAuth errors can carry the callback URL. Show only localised copy.
+      if (!controller.signal.aborted) setOidcError(t('auth.callback.failed'))
+    } finally {
+      if (nativeAttempt.current === controller) {
+        nativeAttempt.current = null
+        setNativePhase(null)
+      }
+    }
+  }
 
   const handleOidcLogin = async () => {
-    // Desktop with the HTTP listener OFF: the provider would send the browser back
-    // to a localhost callback that nothing answers. Say so instead of navigating.
-    if (isTauri && localHttpOrigin() === null) {
-      setOidcError(t('auth.login.desktopNoListener'))
+    if (hasNativeOidc) {
+      await handleNativeOidcLogin()
       return
     }
     setOidcLoading(true)
@@ -127,6 +168,7 @@ export function LoginPage() {
     )
   }
 
+  const oidcBusy = oidcLoading || nativePhase !== null
   const showsForm = (hasPassword && !showRegister) || (allowRegistration && showRegister)
   const lead = showRegister
     ? t('auth.login.leadRegister')
@@ -142,8 +184,12 @@ export function LoginPage() {
 
       <div className="mt-8 space-y-6">
         {/* Password login or registration form */}
-        {hasPassword && !showRegister && <PasswordLoginForm />}
-        {allowRegistration && showRegister && <RegisterForm />}
+        {showsForm && (
+          <fieldset disabled={nativePhase !== null} className="m-0 min-w-0 border-0 p-0">
+            {hasPassword && !showRegister && <PasswordLoginForm />}
+            {allowRegistration && showRegister && <RegisterForm />}
+          </fieldset>
+        )}
 
         {/* Separator when both password/register and OIDC are available */}
         {showsForm && oidcProvider && (
@@ -163,12 +209,28 @@ export function LoginPage() {
             <Button
               variant={showsForm ? 'secondary' : 'primary'}
               onClick={handleOidcLogin}
-              loading={oidcLoading}
+              loading={oidcBusy}
+              disabled={needsHttpListener}
               className="w-full"
             >
-              {!oidcLoading && <LogIn className="h-4 w-4" aria-hidden="true" />}
+              {!oidcBusy && <LogIn className="h-4 w-4" aria-hidden="true" />}
               {t('auth.login.oidc', { name: oidcProvider.name })}
             </Button>
+
+            {needsHttpListener && (
+              <div className="space-y-2 text-sm">
+                <p className="text-gray-400">{t('auth.login.desktopNoListener')}</p>
+                <Link to="/setup?from=tray" className={textLink}>
+                  {t('auth.menu.settings')}
+                </Link>
+              </div>
+            )}
+
+            {nativePhase === 'waiting' && (
+              <Button variant="ghost" className="w-full" onClick={() => nativeAttempt.current?.abort()}>
+                {t('ui.cancel')}
+              </Button>
+            )}
 
             {oidcError && (
               <StatusBanner tone="danger" title={t('auth.login.oidcFailed')} role="alert">
@@ -181,7 +243,7 @@ export function LoginPage() {
         {/* Registration toggle */}
         {allowRegistration && (
           <div className="text-center">
-            <button type="button" onClick={() => setShowRegister(!showRegister)} className={`min-h-9 px-2 text-sm ${textLink}`}>
+            <button type="button" onClick={() => setShowRegister(!showRegister)} disabled={nativePhase !== null} className={`min-h-9 px-2 text-sm ${textLink}`}>
               {showRegister ? t('auth.login.toSignIn') : t('auth.login.toRegister')}
             </button>
           </div>

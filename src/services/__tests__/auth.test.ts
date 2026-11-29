@@ -88,6 +88,7 @@ describe('authApi OAuth origin (browser / non-Tauri)', () => {
 
   it.each([
     ['OIDC callback', (api: typeof import('../auth').authApi) => api.exchangeOidcCode('code')],
+    ['native OIDC callback', (api: typeof import('../auth').authApi) => api.completeNativeOidc('app.example:/oidc/callback')],
     ['Google callback', (api: typeof import('../auth').authApi) => api.exchangeCode('code')],
     ['refresh', (api: typeof import('../auth').authApi) => api.refresh()],
   ])('does not abort the single-use %s request at the startup deadline', async (_name, call) => {
@@ -102,6 +103,24 @@ describe('authApi OAuth origin (browser / non-Tauri)', () => {
     expect((init as RequestInit).signal).toBeUndefined()
     finish({ ok: true, json: async () => ({ token: 'jwt' }) })
     await expect(pending).resolves.toEqual({ token: 'jwt' })
+  })
+
+  it('uses the shared auth transport for native begin and sends the full callback only on completion', async () => {
+    const fetchMock = vi.fn().mockResolvedValue({ ok: true, json: async () => ({}) })
+    global.fetch = fetchMock as unknown as typeof fetch
+    const { authApi } = await import('../auth')
+    const signal = new AbortController().signal
+    const url = 'holdings.example.po:/oidc/callback?code=private&state=one'
+
+    await authApi.beginNativeOidc(signal)
+    await authApi.completeNativeOidc(url)
+
+    expect(fetchMock).toHaveBeenNthCalledWith(1, '/auth/oidc/native/begin', expect.objectContaining({
+      method: 'POST', credentials: 'include', signal,
+    }))
+    expect(fetchMock).toHaveBeenNthCalledWith(2, '/auth/oidc/native/complete', expect.objectContaining({
+      method: 'POST', credentials: 'include', body: JSON.stringify({ url }),
+    }))
   })
 
   it('keeps the startup deadline for provider discovery', async () => {
