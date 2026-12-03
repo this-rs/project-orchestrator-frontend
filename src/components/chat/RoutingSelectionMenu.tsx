@@ -2,7 +2,7 @@ import { useCallback, useEffect, useId, useMemo, useRef, useState } from 'react'
 import type { MessageKey } from '@/i18n/catalog'
 import { useAtom, useAtomValue, useSetAtom } from 'jotai'
 import { Link } from 'react-router-dom'
-import { Check, ChevronDown, Minus, RefreshCw, Search } from 'lucide-react'
+import { Check, ChevronDown, Minus, Search } from 'lucide-react'
 import { Highlight } from '@/components/ui/SearchableSelect'
 import { Switch } from '@/components/ui/Switch'
 import { fold } from '@/components/ui/searchFold'
@@ -74,7 +74,7 @@ import {
   togglePick,
   type RoutingPick,
 } from '@/utils/routingSelection'
-import { ProviderModelPicker, RefreshClaudeModels, type ProviderModelMenu } from './ProviderModelPicker'
+import { ProviderModelPicker, ProviderModelsStatus, RefreshClaudeModels, type ProviderModelMenu } from './ProviderModelPicker'
 import { COMPOSER_CHIP } from './chipGeometry'
 import { providerErrorExplanation, providerErrorTitle } from '@/constants/providerErrors'
 import { VaultUnlock } from './VaultUnlock'
@@ -118,6 +118,7 @@ export function AutoSwitch({ checked, onChange, disabled = false }: { checked: b
 interface ProviderModels {
   loaded: Record<string, ProviderModel[]>
   failed: Record<string, boolean>
+  loading: Record<string, boolean>
   retry: (id: string) => void
 }
 
@@ -125,6 +126,8 @@ interface ProviderModels {
 function useProviderModels(instances: readonly ProviderInstance[], active: boolean): ProviderModels {
   const [loaded, setLoaded] = useState<Record<string, ProviderModel[]>>({})
   const [failed, setFailed] = useState<Record<string, boolean>>({})
+  const [loading, setLoading] = useState<Record<string, boolean>>({})
+  const pending = useRef(new Set<string>())
   const alive = useRef(true)
   useEffect(() => {
     alive.current = true
@@ -133,6 +136,10 @@ function useProviderModels(instances: readonly ProviderInstance[], active: boole
     }
   }, [])
   const read = useCallback((id: string, force: boolean) => {
+    if (pending.current.has(id)) return
+    pending.current.add(id)
+    setLoading((prev) => ({ ...prev, [id]: true }))
+    setFailed((prev) => ({ ...prev, [id]: false }))
     loadModelCatalog(id, force)
       .then((models) => {
         if (!alive.current) return
@@ -140,13 +147,18 @@ function useProviderModels(instances: readonly ProviderInstance[], active: boole
         setFailed((prev) => ({ ...prev, [id]: false }))
       })
       .catch(() => alive.current && setFailed((prev) => ({ ...prev, [id]: true })))
+      .finally(() => {
+        pending.current.delete(id)
+        if (alive.current) setLoading((prev) => ({ ...prev, [id]: false }))
+      })
   }, [])
   useEffect(() => {
     if (!active) return
+    // eslint-disable-next-line react-hooks/set-state-in-effect -- loading state of an external catalog fetch
     for (const p of instances) if (!isClaudeCodeProvider(p.id, p.kind)) read(p.id, false)
   }, [instances, active, read])
   const retry = useCallback((id: string) => read(id, true), [read])
-  return { loaded, failed, retry }
+  return { loaded, failed, loading, retry }
 }
 
 interface RoutingSelectionMenuProps {
@@ -274,7 +286,7 @@ function RoutingMenu({ sessionId, open, onOpenChange, onNewConversation, autoByD
 
   const instances = useMemo(() => list?.providers ?? [], [list])
   const claudeGroups = useMemo(() => groupModelsByFamily(catalog), [catalog])
-  const { loaded, failed, retry } = useProviderModels(instances, isOpen)
+  const { loaded, failed, loading, retry } = useProviderModels(instances, isOpen)
   const vaultLocked = useVaultLocked(isOpen)
 
   // A chat the user gave its own model (recorded when they tick one) is no longer PO's to decide.
@@ -662,7 +674,8 @@ function RoutingMenu({ sessionId, open, onOpenChange, onNewConversation, autoByD
                           <ModelChecklist
                             provider={p.id}
                             models={loaded[p.id] ?? p.models ?? []}
-                            loadingDone={p.id in loaded || !!failed[p.id]}
+                            loading={!!loading[p.id]}
+                            failed={!!failed[p.id]}
                             onRetry={() => retry(p.id)}
                             selection={selection}
                             aliases={hasSession ? [] : aliasesForInstance(p, list?.aliases)}
@@ -755,7 +768,8 @@ function Tick({ on }: { on: boolean }) {
 function ModelChecklist({
   provider,
   models,
-  loadingDone,
+  loading,
+  failed,
   onRetry,
   selection,
   aliases,
@@ -763,7 +777,8 @@ function ModelChecklist({
 }: {
   provider: string
   models: ProviderModel[]
-  loadingDone: boolean
+  loading: boolean
+  failed: boolean
   onRetry: () => void
   selection: readonly RoutingPick[]
   aliases: { alias: string; model: string }[]
@@ -771,24 +786,21 @@ function ModelChecklist({
 }) {
   const { t } = useT()
   const [query, setQuery] = useState('')
-  if (models.length === 0) {
-    return (
-      <div className="px-3 py-2 text-xs text-gray-500" aria-live="polite">
-        {loadingDone ? t('routing.menu.noModels') : t('routing.menu.loading')}
-        {loadingDone && (
-          <button type="button" onClick={onRetry} className={`mt-1 flex gap-1 ${BTN}`}>
-            <RefreshCw className="h-3 w-3" aria-hidden="true" />
-            {t('routing.modelTargets.retry')}
-          </button>
-        )}
-      </div>
-    )
-  }
+  const status = (
+    <ProviderModelsStatus
+      loading={loading}
+      error={failed ? t('routing.settings.errors.generic') : null}
+      empty={models.length === 0}
+      onRefresh={onRetry}
+    />
+  )
+  if (models.length === 0) return status
   const searchable = models.length > SEARCH_FROM
   const q = searchable ? fold(query.trim()) : ''
   const shown = q ? models.filter((m) => fold(`${m.id}\n${m.label ?? ''}`).includes(q)) : models
   return (
     <div>
+      {status}
       <AliasRows provider={provider} aliases={aliases} selection={selection} onChange={onChange} />
       {searchable && (
         <div className="sticky top-0 z-10 border-b border-white/[0.06] bg-surface-popover px-2 py-1.5">

@@ -4,6 +4,10 @@ import { act, fireEvent, render, screen, waitFor, within } from '@testing-librar
 import { Provider, createStore } from 'jotai'
 import { ApiError } from '@/services/api'
 import { authModeConfirmedAtom, currentUserAtom } from '@/atoms/auth'
+import { I18nContext } from '@/i18n/context'
+import { createTranslator } from '@/i18n/translate'
+import english from '@/i18n/messages/en/chatA-activity'
+import french from '@/i18n/messages/fr/chatA-activity'
 
 vi.mock('@/services/chat', () => ({ chatApi: { cancelTools: vi.fn() } }))
 import { chatApi } from '@/services/chat'
@@ -24,6 +28,33 @@ function mount(sessionId = 's1') {
 
 describe('session-wide cancellation', () => {
   beforeEach(() => vi.resetAllMocks())
+
+  it.each([
+    {
+      locale: 'en' as const,
+      messages: english,
+      explanation: 'This provider cannot stop tools independently of the response. Stopping the response interrupts the turn, but does not confirm that all tool processes have stopped.',
+    },
+    {
+      locale: 'fr' as const,
+      messages: french,
+      explanation: 'Ce fournisseur ne peut pas arrêter les outils indépendamment de la réponse. Arrêter la réponse interrompt le tour, mais ne confirme pas l’arrêt de tous les processus d’outils.',
+    },
+  ])('explains unavailable tools-only cancellation without sending a request ($locale)', ({ locale, messages, explanation }) => {
+    const translator = createTranslator(locale, { 'chatA-activity': messages })
+    render(
+      <I18nContext.Provider value={{ ...translator, requested: locale, setLocale: vi.fn() }}>
+        <Provider store={createStore()}><CancelAllTools sessionId="s1" available={false} unsupported /></Provider>
+      </I18nContext.Provider>,
+    )
+    const button = screen.getByRole('button')
+    expect(button).toBeDisabled()
+    expect(button).toHaveAccessibleDescription(explanation)
+    expect(screen.getByText(explanation)).toBeVisible()
+    fireEvent.click(button)
+    expect(screen.queryByRole('dialog')).toBeNull()
+    expect(chatApi.cancelTools).not.toHaveBeenCalled()
+  })
 
   it('asks for confirmation, describes the actual scope, then sends once for this session', async () => {
     let resolve!: (v: { capped: boolean; killed_pids: number[]; cli_pid: null }) => void
@@ -118,7 +149,7 @@ describe('session-wide cancellation', () => {
     rerender(<Provider store={store}><CancelAllTools sessionId="s1" available={false} unsupported /></Provider>)
     expect(screen.getByRole('status')).toHaveTextContent('Other owners may still act')
     expect(screen.getByRole('button', { name: 'Stop session tools, including sub-agent tools' })).toBeDisabled()
-    expect(screen.getByText('This provider cannot stop all tools in this session.')).toBeInTheDocument()
+    expect(screen.getByText(english.cancelAll.unsupported)).toBeInTheDocument()
     rerender(<Provider store={store}><CancelAllTools sessionId="s1" available /></Provider>)
     expect(screen.getByRole('status')).toHaveTextContent('Other owners may still act')
     expect(screen.queryByRole('button', { name: 'Stop session tools, including sub-agent tools' })).toBeNull()

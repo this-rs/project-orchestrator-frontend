@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState } from 'react'
+import { useCallback, useEffect, useRef, useState } from 'react'
 import { providersApi } from '@/services/providers'
 import { wizardErrorMessage } from '@/constants/providerWizard'
 import { useT } from '@/i18n'
@@ -6,11 +6,16 @@ import type { ProviderModel } from '@/types/provider'
 
 /**
  * Model catalog of saved instances (`GET /chat/providers/{id}/models`), cached
- * for the session (module memory, never storage): the role, alias and policy
- * pickers of the same instance ask once. "Refresh" bypasses the cache.
+ * for 30 seconds (module memory, never storage). A process provider can return
+ * only its configured default while discovery starts up, so even a successful
+ * non-empty response must expire. Empty lists are not cached. "Refresh" bypasses
+ * the cache; only the newest request may write it.
  */
-const cache = new Map<string, ProviderModel[]>()
-const inFlight = new Map<string, Promise<ProviderModel[]>>()
+const CATALOG_TTL_MS = 30_000
+const cache = new Map<string, { models: ProviderModel[]; readAt: number }>()
+// Keep the newest promise even after settlement: readers of a superseded request
+// must receive its successor's result (or error), including an empty catalog.
+const requests = new Map<string, { promise: Promise<ProviderModel[]>; pending: boolean }>()
 
 /** Normalize an answer that may be `[{id,…}]` or `{ models: [...] }`. */
 function toModels(raw: unknown): ProviderModel[] {
@@ -28,24 +33,40 @@ function toModels(raw: unknown): ProviderModel[] {
 }
 
 export function loadModelCatalog(providerId: string, force = false): Promise<ProviderModel[]> {
-  if (!force && cache.has(providerId)) return Promise.resolve(cache.get(providerId)!)
-  if (!force && inFlight.has(providerId)) return inFlight.get(providerId)!
-  const p = Promise.resolve()
+  const current = requests.get(providerId)
+  if (!force && current?.pending) return current.promise
+  const cached = cache.get(providerId)
+  if (!force && cached && Date.now() - cached.readAt < CATALOG_TTL_MS) return Promise.resolve(cached.models)
+  const p: Promise<ProviderModel[]> = Promise.resolve()
     .then(() => providersApi.models(providerId))
     .then((raw) => {
+      const newest = requests.get(providerId)
+      if (newest && newest.promise !== p) return newest.promise
       const models = toModels(raw)
-      cache.set(providerId, models)
+      // A late response (including one started before sign-out/clear) cannot
+      // replace a newer catalog, or erase the newer request's in-flight slot.
+      if (newest?.promise === p) {
+        if (models.length) cache.set(providerId, { models, readAt: Date.now() })
+        else cache.delete(providerId)
+      }
       return models
+    }, (error: unknown) => {
+      const newest = requests.get(providerId)
+      if (newest && newest.promise !== p) return newest.promise
+      throw error
     })
-    .finally(() => inFlight.delete(providerId))
-  inFlight.set(providerId, p)
+    .finally(() => {
+      const newest = requests.get(providerId)
+      if (newest?.promise === p) newest.pending = false
+    })
+  requests.set(providerId, { promise: p, pending: true })
   return p
 }
 
 /** Forget every cached catalog (tests, sign-out). */
 export function clearModelCatalogCache(): void {
   cache.clear()
-  inFlight.clear()
+  requests.clear()
 }
 
 export interface ModelCatalog {
@@ -61,7 +82,8 @@ export function useModelCatalog(
   enabled = true
 ): ModelCatalog {
   const { t } = useT()
-  const cached = providerId ? (cache.get(providerId) ?? null) : null
+  const cached = providerId ? (cache.get(providerId)?.models ?? null) : null
+  const latestRequest = useRef<object | null>(null)
   const [state, setState] = useState<{
     id: string | null
     models: ProviderModel[] | null
@@ -76,19 +98,20 @@ export function useModelCatalog(
 
   useEffect(() => {
     if (!providerId || !enabled) return
-    let live = true
+    const request = {}
+    latestRequest.current = request
     // eslint-disable-next-line react-hooks/set-state-in-effect -- loading flag of an external fetch
     setState((s) => ({
       id: providerId,
-      models: s.id === providerId ? s.models : (cache.get(providerId) ?? null),
+      models: s.id === providerId ? s.models : (cache.get(providerId)?.models ?? null),
       loading: true,
       error: null,
     }))
     loadModelCatalog(providerId)
-      .then((models) => live && setState({ id: providerId, models, loading: false, error: null }))
+      .then((models) => request === latestRequest.current && setState({ id: providerId, models, loading: false, error: null }))
       .catch(
         (err) =>
-          live &&
+          request === latestRequest.current &&
           setState((s) => ({
             ...s,
             id: providerId,
@@ -97,24 +120,26 @@ export function useModelCatalog(
           }))
       )
     return () => {
-      live = false
+      latestRequest.current = null
     }
   }, [providerId, enabled, t])
 
   const refresh = useCallback(() => {
-    if (!providerId) return
+    if (!providerId || !enabled) return
+    const request = {}
+    latestRequest.current = request
     setState((s) => ({ ...s, id: providerId, loading: true, error: null }))
     loadModelCatalog(providerId, true)
-      .then((models) => setState({ id: providerId, models, loading: false, error: null }))
+      .then((models) => request === latestRequest.current && setState({ id: providerId, models, loading: false, error: null }))
       .catch((err) =>
-        setState((s) => ({ ...s, id: providerId, loading: false, error: wizardErrorMessage(err, t) }))
+        request === latestRequest.current && setState((s) => ({ ...s, id: providerId, loading: false, error: wizardErrorMessage(err, t) }))
       )
-  }, [providerId, t])
+  }, [providerId, enabled, t])
 
   const sameId = state.id === (providerId ?? null)
   return {
     models: sameId ? state.models : cached,
-    loading: sameId && state.loading,
+    loading: enabled && sameId && state.loading,
     error: sameId ? state.error : null,
     refresh,
   }

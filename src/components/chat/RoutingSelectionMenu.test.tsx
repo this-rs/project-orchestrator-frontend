@@ -144,6 +144,56 @@ describe('RoutingSelectionMenu', () => {
     const tick = (provider: string, name: string | RegExp) =>
     fireEvent.click(within(screen.getByTestId(`target-provider-${provider}`)).getByRole('checkbox', { name }))
 
+  it('refreshes a partial Codex catalog without changing the model choice or duplicating a busy request', async () => {
+    let complete!: (models: { id: string }[]) => void
+    vi.mocked(providersApi.models)
+      .mockResolvedValueOnce([{ id: 'gpt-default' }])
+      .mockImplementationOnce(() => new Promise((resolve) => { complete = resolve }))
+    const store = mount('primary', {
+      prepare: (s) => {
+        s.set(providersAtom, {
+          providers: [{ id: 'codex', kind: 'codex', label: 'Codex', health: { status: 'healthy' }, models: [{ id: 'gpt-default' }] }],
+          default: { provider: 'codex', model: 'gpt-default', routed_by: 'default' },
+        })
+        s.set(chatDraftSelectionAtom, [{ provider: 'codex', model: 'gpt-default' }])
+      },
+    })
+    openMenu()
+    const section = within(screen.getByTestId('target-provider-codex'))
+    await waitFor(() => expect(providersApi.models).toHaveBeenCalledTimes(1))
+    const refresh = await section.findByRole('button', { name: 'Refresh the model list' })
+    fireEvent.click(refresh)
+    fireEvent.click(refresh)
+    await waitFor(() => expect(providersApi.models).toHaveBeenCalledTimes(2))
+    expect((refresh as HTMLButtonElement).disabled).toBe(true)
+    expect(section.getByRole('checkbox', { name: 'gpt-default' }).getAttribute('aria-checked')).toBe('true')
+    complete([{ id: 'gpt-default' }, { id: 'gpt-other' }])
+    expect(await section.findByRole('checkbox', { name: 'gpt-other' })).toBeTruthy()
+    await waitFor(() => expect((refresh as HTMLButtonElement).disabled).toBe(false))
+    expect(store.get(chatDraftSelectionAtom)).toEqual([{ provider: 'codex', model: 'gpt-default' }])
+    expect(providersApi.models).toHaveBeenCalledTimes(2)
+  })
+
+  it('keeps the last Codex models usable and says when a refresh fails', async () => {
+    vi.mocked(providersApi.models)
+      .mockResolvedValueOnce([{ id: 'gpt-default' }])
+      .mockRejectedValueOnce(new Error('offline'))
+    mount('primary', {
+      prepare: (s) => s.set(providersAtom, {
+        providers: [{ id: 'codex', kind: 'codex', label: 'Codex', health: { status: 'healthy' }, models: [{ id: 'gpt-default' }] }],
+        default: { provider: 'codex', model: 'gpt-default', routed_by: 'default' },
+      }),
+    })
+    openMenu()
+    const section = within(screen.getByTestId('target-provider-codex'))
+    fireEvent.click(section.getByRole('button', { name: /Codex/ }))
+    await waitFor(() => expect(providersApi.models).toHaveBeenCalledTimes(1))
+    fireEvent.click(await section.findByRole('button', { name: 'Refresh the model list' }))
+    expect(await section.findByRole('alert')).toBeTruthy()
+    expect(section.getByRole('checkbox', { name: 'gpt-default' })).toBeTruthy()
+    expect((section.getByRole('button', { name: 'Refresh the model list' }) as HTMLButtonElement).disabled).toBe(false)
+  })
+
   it('a new conversation: ONE menu - the Auto switch, then a section per provider, no mode tabs', () => {
     mount('primary')
     openMenu()
