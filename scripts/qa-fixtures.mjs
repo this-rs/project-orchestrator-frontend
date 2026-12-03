@@ -112,6 +112,45 @@ const traceMessages = (m, url) => {
   const limit = Number(url.searchParams.get('limit') || 50)
   return { messages: all.slice(offset, offset + limit), total_count: all.length, has_more: offset + limit < all.length, offset, limit }
 }
+/** An open native question in the main composer; long French copy exercises the mobile dock. */
+export const QUESTION_ID = 'e4c09c15-7328-4ed1-beb2-3c921d1a7396'
+const questionActivity = {
+  live: true, streaming: false, pending_permissions: 0, monitors: 0, bash_tasks: 0,
+  state: 'waiting_on_person', state_reason: { rule: 'question_open', age_ms: 900 },
+}
+const questionSession = {
+  ...session, id: QUESTION_ID, title: 'Préparer les factures du mois', provider_id: 'claude-code',
+  model: 'claude-sonnet-4-5', message_count: 2, activity: questionActivity,
+}
+const composerQuestions = [
+  {
+    header: 'Envoi des factures', question: 'Comment souhaitez-vous envoyer les factures de ce mois aux clients ?', multiSelect: false,
+    options: [
+      { label: 'Préparer les brouillons pour une dernière relecture', description: 'Générer chaque facture et son message, puis me laisser vérifier les montants, les destinataires et les mentions légales avant tout envoi.' },
+      { label: 'Envoyer automatiquement les factures déjà vérifiées', description: 'Envoyer uniquement les documents validés et conserver les autres en brouillon, avec un récapitulatif clair des actions effectuées et des exceptions à reprendre.' },
+    ],
+  },
+  {
+    header: 'Vérifications', question: 'Quelles vérifications supplémentaires faut-il inclure dans le récapitulatif ?', multiSelect: true,
+    options: [
+      { label: 'Montants, taux de TVA et mentions internationales', description: 'Comparer les totaux avec le relevé du mois et signaler les factures destinées à un client hors Union européenne qui nécessitent une mention particulière.' },
+      { label: 'Coordonnées et préférences de chaque destinataire', description: 'Confirmer l’adresse de facturation, la langue du message et les personnes à mettre en copie sans utiliser de donnée réelle dans cette démonstration.' },
+      { label: 'Archivage et suivi des relances', description: 'Vérifier que le PDF final sera archivé une seule fois et indiquer la date de la prochaine relance, sans déclencher de nouveau message au client.' },
+    ],
+  },
+]
+const questionEvents = [
+  { seq: 0, type: 'user_message', id: 'qa-question-user', content: 'Prépare les factures du mois et demande-moi les derniers choix avant l’envoi.', created_at: Date.parse(T0) / 1000 },
+  { seq: 1, type: 'assistant_text', content: 'Les factures sont prêtes. Il reste deux choix à confirmer avant de poursuivre.', created_at: Date.parse(T0) / 1000 + 1 },
+  { seq: 2, type: 'tool_use', id: 'qa-question-call', tool: 'AskUserQuestion', input: { questions: composerQuestions }, created_at: Date.parse(T0) / 1000 + 2 },
+  { seq: 3, type: 'ask_user_question', tool_call_id: 'qa-question-call', questions: composerQuestions, created_at: Date.parse(T0) / 1000 + 2.1 },
+]
+const questionMessages = (_match, url) => {
+  const offset = Number(url.searchParams.get('offset') || 0)
+  const limit = Number(url.searchParams.get('limit') || 50)
+  return { messages: questionEvents.slice(offset, offset + limit), total_count: questionEvents.length, has_more: offset + limit < questionEvents.length, offset, limit }
+}
+
 const liveAgents = { generated_at: T0, agents: [], total: 0, waiting_input: 0, streaming: 0, idle: 0 }
 const counts = { total: 6, completed: 2, in_progress: 1, blocked: 1, pending: 2, failed: 0, percentage: 33 }
 
@@ -181,6 +220,22 @@ const scenarios = {
     ['GET', /^\/auth\/providers$/, { auth_required: false, providers: [], allow_registration: false }],
     ...COMMON,
   ],
+  'chat-question': [
+    ['GET', /^\/api\/chat\/sessions\/[^/]+\/background-tasks$/, { tasks: [] }],
+    ['GET', /^\/api\/chat\/sessions\/[^/]+\/anchors$/, { session_id: QUESTION_ID, version: 0, anchors: [] }],
+    ['GET', /^\/api\/execution-places$/, []],
+    ['GET', /^\/api\/setup-status$/, { configured: true }],
+    ['GET', /^\/auth\/providers$/, { auth_required: false, providers: [], allow_registration: false }],
+    ['GET', new RegExp(`^/api/chat/sessions/${QUESTION_ID}/messages$`), questionMessages],
+    ['GET', new RegExp(`^/api/chat/sessions/${QUESTION_ID}$`), questionSession],
+    ['GET', /^\/api\/chat\/sessions$/, page([questionSession])],
+    ['GET', /^\/api\/chat\/live-activity$/, { generated_at: T0, sessions: { [QUESTION_ID]: questionActivity } }],
+    ['GET', /^\/api\/chat\/providers$/, {
+      providers: [{ id: 'claude-code', kind: 'claude_code', label: 'Claude Code', builtin: true, health: { state: 'ready' }, models: [{ id: 'claude-sonnet-4-5' }] }],
+      default_provider: 'claude-code',
+    }],
+    ...COMMON,
+  ],
   setup: [
     ['GET', /^\/api\/setup-status$/, { configured: false }],
     ['GET', /^\/auth\/providers$/, { auth_required: false, providers: [], allow_registration: false }],
@@ -222,6 +277,7 @@ export const SCREENS = [
   { slug: 'notes', label: 'Notes', route: `/workspace/${WS}/notes`, scenario: 'app' },
   { slug: 'chat-empty', label: 'Chat (empty session)', route: `/workspace/${WS}/chat/${SESSION_ID}`, scenario: 'app' },
   { slug: 'chat-trace', label: 'Conversation trace (timeline page)', route: `/workspace/${WS}/chat/${TRACE_ID}/timeline`, scenario: 'app' },
+  { slug: 'chat-question', label: 'Chat — question in the composer', route: `/workspace/${WS}/tasks?chat=${QUESTION_ID}&chatView=fullscreen`, scenario: 'chat-question' },
   { slug: 'overview', label: 'Workspace overview (timeline)', route: `/workspace/${WS}/overview`, scenario: 'app' },
   { slug: 'vector-space', label: 'Vector space', route: `/workspace/${WS}/projects/billing/intelligence/vector-space`, scenario: 'app' },
   { slug: 'setup-1', label: 'Setup — step 1', route: '/setup', scenario: 'setup' },

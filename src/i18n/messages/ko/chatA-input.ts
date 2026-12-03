@@ -2,6 +2,9 @@ import type { Translation } from '../../catalog.ts'
 
 export default {
   ask: {
+    composerTitle: "질문이 있어요",
+    composerHint: "선택지를 고르거나 아래에 답변을 입력하세요.",
+    questionCount: "질문 {index}/{total}",
     answered: "답변함:",
     placeholder: "또는 답변을 입력하세요...",
     submit: "제출",

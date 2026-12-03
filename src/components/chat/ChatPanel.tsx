@@ -43,6 +43,7 @@ import { CapabilityGapsButton, CapabilityGapsPopover } from './CapabilityGapsBut
 import { useCapabilityBannerCollapse } from './capabilityBannerCollapse'
 import { engineGaps } from '@/constants/engine'
 import { ChatInput, type PrefillPayload } from './ChatInput'
+import { currentQuestion, questionAwaitsPerson } from './sessionQuestion'
 import { CHAT_PANEL_ATTR } from './useWindowFileDrop'
 import { NeutralPlaceLabel } from './NeutralPlaceLabel'
 import { SecretRequestTray } from './SecretRequestTray'
@@ -198,24 +199,17 @@ export function ChatPanel() {
     [chat.messages, backgroundTasks, chat.isStreaming, detachedRuns.runs],
   )
   /**
-   * The question cards still awaiting an answer, as one key — the trigger for
+   * The current segment's newest question, as one key — the trigger for
    * re-reading the server's verdict on this conversation (`useSessionActivity`).
    * `null` = none, i.e. nothing to ask, no traffic. Only a card that is neither
-   * answered nor gone can be answered, so those are the only ones counted;
+   * answered nor gone can be answered; older abandoned cards never take over.
    * `metadata.submitted` is set by the server for a question answered in a
    * previous life of the page, and such a card shows its answer, not a button.
    */
-  const unansweredQuestionKey = useMemo(() => {
-    const ids: string[] = []
-    for (const message of chat.messages) {
-      for (const block of message.blocks ?? []) {
-        if (block.type === 'ask_user_question' && !block.metadata?.submitted) {
-          ids.push(String(block.metadata?.tool_call_id ?? block.id))
-        }
-      }
-    }
-    return ids.length > 0 ? ids.join(',') : null
-  }, [chat.messages])
+  const questionCandidate = useMemo(() => currentQuestion(chat.messages), [chat.messages])
+  const unansweredQuestionKey = !chat.hasNewerMessages && questionCandidate
+    ? JSON.stringify([questionCandidate.blockId, questionCandidate.requestId])
+    : null
   // What the SERVER says this conversation is doing — the only thing that makes a
   // question card actionable (`questionAwaitsPerson`). Unknown stays unknown.
   const sessionActivity = useSessionActivity(chat.sessionId ?? null, unansweredQuestionKey)
@@ -413,6 +407,9 @@ export function ChatPanel() {
         ? resumeUnsupportedText()
         : null
   const composerDisabled = (isNewConversation && !hasContext) || composerBlockedReason !== null
+  const composerQuestion = !isMirror && !chat.hasNewerMessages && questionAwaitsPerson(sessionActivity)
+    ? questionCandidate
+    : null
 
   // The whole panel takes a reference dropped from anywhere in the app; the composer inside takes it first.
   const panelDrop = useRefDropTarget()
@@ -770,7 +767,7 @@ export function ChatPanel() {
   // On desktop: sidebar is a permanent 288px column
   if (isFullscreen) {
     return (
-      <ChatSessionProvider sessionId={chat.sessionId ?? null} childSessions={detachedRuns.runs} openSession={handleViewRun} readOnlyReason={isMirror ? mirrorReadOnlyComposerText() : null} sessionActivity={sessionActivity}>
+      <ChatSessionProvider sessionId={chat.sessionId ?? null} childSessions={detachedRuns.runs} openSession={handleViewRun} readOnlyReason={isMirror ? mirrorReadOnlyComposerText() : null} sessionActivity={sessionActivity} composerQuestionId={composerQuestion?.requestId ?? null}>
       <ChatCapabilitiesProvider capabilities={capabilities}>
       {/* `data-chat-panel` marks the chat area for `useWindowFileDrop`: a file
           dropped inside it is attached to the composer, and anywhere else it is
@@ -1077,6 +1074,8 @@ export function ChatPanel() {
                       onQueue={chat.queueMessage}
                       onQueueOp={chat.queueOp}
                       onInterrupt={chat.interrupt}
+                      question={composerQuestion}
+                      onRespondInput={chat.respondInput}
                       isStreaming={chat.isStreaming}
                       disabled={composerDisabled}
                 disabledReason={composerBlockedReason}
@@ -1116,7 +1115,7 @@ export function ChatPanel() {
 
   // --- PANEL LAYOUT (non-fullscreen): toggle-based session list ---
   return (
-    <ChatSessionProvider sessionId={chat.sessionId ?? null} childSessions={detachedRuns.runs} openSession={handleViewRun} readOnlyReason={isMirror ? mirrorReadOnlyComposerText() : null} sessionActivity={sessionActivity}>
+    <ChatSessionProvider sessionId={chat.sessionId ?? null} childSessions={detachedRuns.runs} openSession={handleViewRun} readOnlyReason={isMirror ? mirrorReadOnlyComposerText() : null} sessionActivity={sessionActivity} composerQuestionId={composerQuestion?.requestId ?? null}>
     <ChatCapabilitiesProvider capabilities={capabilities}>
     <div
       ref={panelRef}
@@ -1331,6 +1330,8 @@ export function ChatPanel() {
                 onQueue={chat.queueMessage}
                 onQueueOp={chat.queueOp}
                 onInterrupt={chat.interrupt}
+                question={composerQuestion}
+                onRespondInput={chat.respondInput}
                 isStreaming={chat.isStreaming}
                 disabled={composerDisabled}
                 disabledReason={composerBlockedReason}

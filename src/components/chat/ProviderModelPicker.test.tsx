@@ -442,8 +442,14 @@ describe('ProviderModelPicker — new conversation', () => {
       }),
     })
     const menu = openTarget()
-    fireEvent.click(await menu.findByRole('button', { name: /retry/i }))
+    // Retry is also present (disabled) during the initial fetch. Wait for the
+    // actual error before clicking, rather than racing that loading button.
+    expect((await menu.findByRole('alert')).textContent).toContain('boom')
+    const retry = menu.getByRole('button', { name: /retry/i })
+    expect(retry).toHaveProperty('disabled', false)
+    fireEvent.click(retry)
     await waitFor(() => expect(menu.getByRole('button', { name: 'deepseek-chat' })).toBeTruthy())
+    expect(providersApi.models).toHaveBeenCalledTimes(2)
   })
 })
 

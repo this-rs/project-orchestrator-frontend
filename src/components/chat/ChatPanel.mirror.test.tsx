@@ -83,16 +83,24 @@ vi.mock('./ComposerDock', () => ({
   ComposerDock: ({ children }: { children: ReactNode }) => <div data-testid="dock">{children}</div>,
 }))
 // The real composer is tested on its own; here only what the panel hands it matters.
-vi.mock('./ChatInput', () => ({
-  ChatInput: (props: { disabled?: boolean; disabledReason?: string | null; activity?: { kind: string }[] }) => (
-    <div
-      data-testid="input"
-      data-disabled={String(!!props.disabled)}
-      data-reason={props.disabledReason ?? ''}
-      data-activity={(props.activity ?? []).map((a) => a.kind).join(',')}
-    />
-  ),
-}))
+vi.mock('./ChatInput', async () => {
+  const { useChatSessionActivity } = await import('./ChatSessionContext')
+  return {
+    ChatInput: (props: { disabled?: boolean; disabledReason?: string | null; activity?: { kind: string }[]; question?: { requestId: string } | null }) => {
+      const sessionActivity = useChatSessionActivity()
+      return (
+        <div
+          data-testid="input"
+          data-disabled={String(!!props.disabled)}
+          data-reason={props.disabledReason ?? ''}
+          data-activity={(props.activity ?? []).map((a) => a.kind).join(',')}
+          data-question={props.question?.requestId ?? ''}
+          data-question-rule={sessionActivity?.state_reason?.rule ?? ''}
+        />
+      )
+    },
+  }
+})
 vi.mock('./SecretRequestTray', () => ({ SecretRequestTray: () => null }))
 vi.mock('./DetachedRunsPanel', () => ({ DetachedRunsPanel: () => null }))
 vi.mock('./SessionList', () => ({ SessionList: () => null }))
@@ -184,6 +192,41 @@ describe('a read-only mirror of a Claude Code sub-agent', () => {
     expect(input().getAttribute('data-reason')).toBe(mirrorReadOnlyComposerText())
     expect(mirrorReadOnlyComposerText()).toMatch(/Read-only/)
     expect(screen.getByTestId('mirror-readonly-banner')).toHaveTextContent('Read-only mirror of a Claude Code sub-agent')
+  })
+
+  it.each(['open', 'fullscreen'] as const)('%s: even a live open question never takes over a mirror composer', async (mode) => {
+    getLiveActivity.mockResolvedValue({
+      generated_at: '',
+      sessions: {
+        'child-1': {
+          live: true, streaming: false, pending_permissions: 0, monitors: 0, bash_tasks: 0,
+          state: 'waiting_on_person', state_reason: { rule: 'question_open', age_ms: 700 },
+        },
+      },
+    })
+    const store = renderPanel({
+      mode,
+      prepare: (s) => {
+        onClaudeCode('claude_code')(s)
+        chatStub.messages = [{
+          id: 'm1', role: 'assistant', timestamp: new Date(0),
+          blocks: [{
+            id: 'question-block', type: 'ask_user_question', content: '',
+            metadata: {
+              tool_call_id: 'mirror-question',
+              questions: [{ question: 'Which disk?', header: 'Disk', multiSelect: false, options: [{ label: 'sda' }] }],
+            },
+          }],
+        }]
+      },
+    })
+    await ready(store)
+    // Observe the positive verdict, not merely the initial unknown state.
+    await waitFor(() => expect(input()).toHaveAttribute('data-question-rule', 'question_open'))
+    expect(input()).toHaveAttribute('data-question', '')
+    expect(input()).toHaveAttribute('data-disabled', 'true')
+    expect(chatStub.respondInput).not.toHaveBeenCalled()
+    expect(chatStub.sendMessage).not.toHaveBeenCalled()
   })
 
   it('a mirror value this client does not know yet is still read-only', async () => {

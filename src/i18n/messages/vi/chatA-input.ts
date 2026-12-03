@@ -2,6 +2,9 @@ import type { Translation } from '../../catalog.ts'
 
 export default {
   ask: {
+    composerTitle: "Có câu hỏi dành cho bạn",
+    composerHint: "Chọn một phương án hoặc viết câu trả lời bên dưới.",
+    questionCount: "Câu hỏi {index} trên {total}",
     answered: "Đã trả lời:",
     placeholder: "Hoặc nhập câu trả lời của bạn...",
     submit: "Gửi",

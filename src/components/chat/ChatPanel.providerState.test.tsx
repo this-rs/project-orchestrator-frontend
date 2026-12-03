@@ -90,11 +90,13 @@ vi.mock('./ComposerDock', () => ({
 }))
 // The real composer is tested on its own; here only what the panel hands it matters.
 vi.mock('./ChatInput', () => ({
-  ChatInput: (props: { disabled?: boolean; disabledReason?: string | null; activity?: { kind: string }[] }) => (
+  ChatInput: (props: { disabled?: boolean; disabledReason?: string | null; activity?: { kind: string }[]; question?: { requestId: string } | null; onRespondInput?: (id: string, text: string) => boolean | void }) => (
     <div
       data-testid="input"
       data-disabled={String(!!props.disabled)}
       data-reason={props.disabledReason ?? ''}
+      data-question={props.question?.requestId ?? ''}
+      onClick={() => props.question && props.onRespondInput?.(props.question.requestId, 'sda')}
       data-activity={(props.activity ?? []).map((a) => a.kind).join(',')}
     />
   ),
@@ -164,7 +166,7 @@ const ready = (store: Store) => waitFor(() => expect(store.get(providersLoadStat
 
 beforeEach(() => {
   vi.clearAllMocks()
-  Object.assign(chatStub, { sessionId: null, isSending: false, isStreaming: false, isCompacting: false, messages: [] })
+  Object.assign(chatStub, { sessionId: null, isSending: false, isStreaming: false, isCompacting: false, messages: [], hasNewerMessages: false })
   listProviders.mockResolvedValue(listOf(instance('claude-code'), instance('local-llama')))
   getLiveActivity.mockResolvedValue({ generated_at: '', sessions: {} })
   window.matchMedia = ((q: string) => ({
@@ -504,16 +506,8 @@ describe('the docked header keeps its room for the title', () => {
   })
 })
 
-/**
- * A question in the transcript is a CARD, never a gate on the composer.
- *
- * The two rules that must hold together: the card is only answerable while the
- * server says a person is waited on for it (`questionAwaitsPerson`), and while
- * it sits there — open or expired — the user can always type and send an
- * ordinary message. Making the composer wait for an answer would strand a
- * conversation whose question died with its turn (session cadfa92b).
- */
-describe('a question in the transcript never blocks the composer', () => {
+/** Only a genuinely open question takes over the composer; stale cards never do. */
+describe('questions are answered by the main composer', () => {
   const questionMessage = {
     id: 'm1',
     role: 'assistant',
@@ -543,9 +537,10 @@ describe('a question in the transcript never blocks the composer', () => {
     await waitFor(() => expect(getLiveActivity).toHaveBeenCalled())
     expect(input().getAttribute('data-disabled')).toBe('false')
     expect(input().getAttribute('data-reason')).toBe('')
+    expect(input().getAttribute('data-question')).toBe('')
   })
 
-  it('the composer is open while the question is genuinely open too', async () => {
+  const awaitingQuestion = () => {
     getLiveActivity.mockResolvedValue({
       generated_at: '',
       sessions: {
@@ -560,7 +555,12 @@ describe('a question in the transcript never blocks the composer', () => {
         },
       },
     })
+  }
+
+  it.each(['open', 'fullscreen'] as const)('%s: the current question and response transport go to the composer', async (mode) => {
+    awaitingQuestion()
     const store = renderPanel({
+      mode,
       prepare: (s) => {
         onLlama(FULL)(s)
         chatStub.messages = [questionMessage] as unknown[]
@@ -568,6 +568,29 @@ describe('a question in the transcript never blocks the composer', () => {
     })
     await ready(store)
     await waitFor(() => expect(getLiveActivity).toHaveBeenCalled())
+    await waitFor(() => expect(input().getAttribute('data-question')).toBe('q1'))
+    expect(input().getAttribute('data-disabled')).toBe('false')
+    fireEvent.click(input())
+    expect(chatStub.respondInput).toHaveBeenCalledWith('q1', 'sda')
+    expect(chatStub.sendMessage).not.toHaveBeenCalled()
+  })
+
+  it.each(['history', 'answered', 'new user message'] as const)('%s never resurrects a question despite a stale positive verdict', async (boundary) => {
+    awaitingQuestion()
+    const store = renderPanel({
+      prepare: (s) => {
+        onLlama(FULL)(s)
+        chatStub.messages = [questionMessage]
+        if (boundary === 'history') chatStub.hasNewerMessages = true
+        if (boundary === 'answered') chatStub.messages = [questionMessage, {
+          ...questionMessage, id: 'm2', blocks: [{ ...questionMessage.blocks[0], id: 'b2', metadata: { ...questionMessage.blocks[0].metadata, tool_call_id: 'q2', submitted: true } }],
+        }]
+        if (boundary === 'new user message') chatStub.messages = [questionMessage, { id: 'user', role: 'user', blocks: [] }]
+      },
+    })
+    await ready(store)
+    expect(input().getAttribute('data-question')).toBe('')
     expect(input().getAttribute('data-disabled')).toBe('false')
   })
+
 })

@@ -25,9 +25,38 @@
  * Deliberately NOT considered: `pending_permissions > 0`, `monitors > 0`, a
  * streaming turn. None of them says anything about this question's tool call.
  */
-import type { SessionActivity } from '@/types'
+import type { ChatMessage, ContentBlock, SessionActivity } from '@/types'
+import { normalizeQuestions, type ComposerQuestion } from './questionResponse'
 
 /** The one verdict that makes a question card answerable. */
 export function questionAwaitsPerson(activity?: SessionActivity | null): boolean {
-  return activity?.state === 'waiting_on_person' && activity?.state_reason?.rule === 'question_open'
+  return activity?.live === true && activity.state === 'waiting_on_person' && activity.state_reason?.rule === 'question_open'
+}
+
+/**
+ * The newest question of the current segment, NOT the newest unanswered one
+ * in all history. Once the latest question is answered, an older abandoned
+ * question must never take its place. The server verdict is checked separately.
+ */
+export function currentQuestion(messages: readonly ChatMessage[]): ComposerQuestion | null {
+  for (let m = messages.length - 1; m >= 0; m--) {
+    const message = messages[m]
+    if (message.role === 'user') return null
+    const blocks = message.blocks ?? []
+    for (let b = blocks.length - 1; b >= 0; b--) {
+      const block = blocks[b]
+      if (block.type === 'session_closed' || block.type === 'result_error' || block.type === 'result_max_turns') return null
+      if (block.type === 'ask_user_question') return readQuestion(block)
+    }
+  }
+  return null
+}
+
+function readQuestion(block: ContentBlock): ComposerQuestion | null {
+  if (block.metadata?.submitted) return null
+  const requestId = block.metadata?.tool_call_id || block.id
+  if (typeof requestId !== 'string' || !requestId.trim() || !block.id) return null
+  const questions = normalizeQuestions(block.metadata?.questions)
+  if (!questions.length) return null
+  return { blockId: block.id, requestId, questions }
 }

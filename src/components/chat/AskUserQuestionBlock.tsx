@@ -1,9 +1,10 @@
 import { useState, useCallback, useMemo } from 'react'
-import type { ContentBlock, AskUserQuestion } from '@/types'
+import type { ContentBlock } from '@/types'
 import { Check, Clock } from 'lucide-react'
 import { useT } from '@/i18n'
-import { useChatSessionActivity } from './ChatSessionContext'
+import { useChatComposerQuestionId, useChatSessionActivity } from './ChatSessionContext'
 import { questionAwaitsPerson } from './sessionQuestion'
+import { normalizeQuestions } from './questionResponse'
 
 interface AskUserQuestionBlockProps {
   block: ContentBlock
@@ -22,8 +23,10 @@ export function AskUserQuestionBlock({ block, onRespond, disabled }: AskUserQues
    * nothing was said, and the conversation looked broken.
    */
   const sessionActivity = useChatSessionActivity()
-  const awaitsPerson = questionAwaitsPerson(sessionActivity)
-  const questions = useMemo(() => (block.metadata?.questions as AskUserQuestion[]) || [], [block.metadata?.questions])
+  const composerQuestionId = useChatComposerQuestionId()
+  const inComposer = composerQuestionId !== undefined
+  const awaitsPerson = !inComposer && questionAwaitsPerson(sessionActivity)
+  const questions = useMemo(() => normalizeQuestions(block.metadata?.questions), [block.metadata?.questions])
 
   // Initialize from persisted metadata (survives page reload / history replay)
   const persistedSubmitted = !!block.metadata?.submitted
@@ -31,7 +34,8 @@ export function AskUserQuestionBlock({ block, onRespond, disabled }: AskUserQues
 
   const [selections, setSelections] = useState<Map<number, Set<number>>>(() => new Map())
   const [freeText, setFreeText] = useState('')
-  const [submitted, setSubmitted] = useState(persistedSubmitted)
+  const [locallySubmitted, setSubmitted] = useState(false)
+  const submitted = persistedSubmitted || locallySubmitted
   const [sendFailed, setSendFailed] = useState(false)
 
   const toggleOption = useCallback((questionIndex: number, optionIndex: number, multiSelect: boolean) => {
@@ -104,6 +108,11 @@ export function AskUserQuestionBlock({ block, onRespond, disabled }: AskUserQues
   // Check if at least one option is selected or free text is provided
   const hasSelection = Array.from(selections.values()).some((set) => set.size > 0) || freeText.trim().length > 0
   const isDisabled = disabled || submitted
+
+  // The pending question has exactly one form, inside the composer. History
+  // becomes visible again once respondInput stamps its persisted answer.
+  const requestId = (block.metadata?.tool_call_id as string) || block.id
+  if (!submitted && composerQuestionId === requestId) return null
 
   if (questions.length === 0) {
     // Fallback to content
@@ -188,7 +197,7 @@ export function AskUserQuestionBlock({ block, onRespond, disabled }: AskUserQues
    * not): the card is expired, and says so. `disabled` — a read-only mirror —
    * keeps its own rendering below, where the reason is printed under the card.
    */
-  if (!disabled && !submitted && !awaitsPerson) {
+  if (!submitted && ((!disabled && !awaitsPerson) || inComposer)) {
     return (
       <div className="my-2 rounded-lg bg-white/[0.02] border border-white/[0.06] p-3 space-y-3" data-testid="ask-question-expired">
         {questions.map((q, qIndex) => (
@@ -228,10 +237,10 @@ export function AskUserQuestionBlock({ block, onRespond, disabled }: AskUserQues
           </div>
         ))}
 
-        <p className="text-xs text-gray-500 flex items-center gap-1.5">
+        {!disabled && <p className="text-xs text-gray-500 flex items-center gap-1.5">
           <Clock className="w-3 h-3 shrink-0" />
           {t('chatA-input.ask.expired')}
-        </p>
+        </p>}
       </div>
     )
   }

@@ -1,4 +1,4 @@
-import { memo, useState, useRef, useCallback, useEffect, useId, useMemo } from 'react'
+import { memo, useState, useRef, useCallback, useEffect, useLayoutEffect, useId, useMemo } from 'react'
 import { useAtom, useAtomValue, useStore } from 'jotai'
 import { chatAttachmentDeferredSendAtom, chatAttachmentsAtom, chatDraftInputAtom, chatDraftWorkspaceAtom, chatSelectedProjectAtom, chatSessionPermissionOverrideAtom, chatPermissionConfigAtom, chatMessageQueuesAtom, newConversationDraftKey, chatProviderTargetAtom, chatSessionToolPolicyAtom, chatSessionCapabilitiesAtom, chatSessionImagesCauseAtom, refsEnabledAtom, chatRefLabelsAtom, chatTimelineOpenAtom } from '@/atoms'
 import { chatApi } from '@/services/chat'
@@ -35,6 +35,9 @@ import { Attachments } from './Attachments'
 import { useWindowFileDrop } from './useWindowFileDrop'
 import { retainFiles, withFile, type AttachmentFiles } from './attachmentFiles'
 import { sendNowShortcut } from './sendNowShortcut'
+import { QuestionComposer } from './QuestionComposer'
+import type { ComposerQuestion } from './questionResponse'
+import { useQuestionAnswer } from './useQuestionAnswer'
 import { RefDropOverlay, useRefDropTarget } from '@/refs/source/useRefDropTarget'
 import { ReferenceChip } from './ReferenceChip'
 import { COMPOSER_CHIP, DRAFT_REFS_LIST } from './chipGeometry'
@@ -103,6 +106,9 @@ interface ChatInputProps {
   /** Edit, drop, move to the front or send now one queued message (`useChat.queueOp`). */
   onQueueOp: (action: QueueOp) => void
   onInterrupt: () => void
+  /** The conversation's one currently answerable question; its answer is not a user message draft. */
+  question?: ComposerQuestion | null
+  onRespondInput?: (requestId: string, response: string) => boolean | void
   isStreaming: boolean
   disabled?: boolean
   /** Current session ID (null = new conversation) */
@@ -150,9 +156,13 @@ const IMAGES_REFUSED_KEYS: Readonly<Record<ImagesCause, MessageKey>> = {
 /** A stable "nothing runs", so an absent prop does not re-render the bar. */
 const NO_ACTIVITY: ReadonlyArray<RunningItem> = []
 
-export const ChatInput = memo(function ChatInput({ onSend, onQueue, onQueueOp, onInterrupt, isStreaming, disabled, disabledReason, sessionId, onChangePermissionMode, onChangeModel, onNewConversation, prefill, activity = NO_ACTIVITY, runActions, work, workspaceSlug, onVaultUnlocked }: ChatInputProps) {
+export const ChatInput = memo(function ChatInput({ onSend, onQueue, onQueueOp, onInterrupt, isStreaming, disabled, disabledReason, sessionId, onChangePermissionMode, onChangeModel, onNewConversation, prefill, activity = NO_ACTIVITY, runActions, work, workspaceSlug, onVaultUnlocked, question, onRespondInput }: ChatInputProps) {
   const canCancelAll = useChatCapabilities().tool_cancel
-  const [value, setValue] = useAtom(chatDraftInputAtom)
+  const [draftValue, setDraftValue] = useAtom(chatDraftInputAtom)
+  const answering = !!question
+  const answer = useQuestionAnswer(question, sessionId, onRespondInput)
+  const value = answering ? answer.text : draftValue
+  const setValue = answering ? answer.setText : setDraftValue
   const isMobile = useIsMobile()
   const hasWork = useMemo(() => deriveWorkInProgress(work) != null, [work])
   const textareaRef = useRef<HTMLTextAreaElement>(null)
@@ -167,6 +177,7 @@ export const ChatInput = memo(function ChatInput({ onSend, onQueue, onQueueOp, o
   const refListId = useId()
   const disabledHelpId = useId()
   const sendNowHintId = useId()
+  const questionPromptId = useId()
   // Whether the model in front of the composer takes images. Read at add time
   // through the store too (see `addFiles`), this value drives nothing else.
   const acceptsImages = useAtomValue(chatSessionCapabilitiesAtom).images
@@ -197,9 +208,19 @@ export const ChatInput = memo(function ChatInput({ onSend, onQueue, onQueueOp, o
 
   // --- Attachments ---
   const store = useStore()
+  // Upload completions retain the callback from before a question/session change.
+  // Read this committed mode at dispatch time, not that callback's old props.
+  const messageMode = useRef({ sessionId, answering })
+  useLayoutEffect(() => {
+    messageMode.current = { sessionId, answering }
+    // Keep the draft and uploads, but revoke its old held-send intent: an answer
+    // must not cause an invisible ordinary message to leave behind it.
+    if (answering) store.set(chatAttachmentDeferredSendAtom, false)
+  }, [sessionId, answering, store])
 
   // --- References (# and @) --- off unless the server announced refs_v1: the composer is then exactly what it was.
-  const refsEnabled = useAtomValue(refsEnabledAtom)
+  const refsAvailable = useAtomValue(refsEnabledAtom)
+  const refsEnabled = refsAvailable && !answering
   const [refLabels, setRefLabels] = useAtom(chatRefLabelsAtom)
   const [caret, setCaret] = useState(0)
   // Between compositionstart and compositionend (IME) the text is provisional: no trigger, no key handling.
@@ -363,10 +384,11 @@ export const ChatInput = memo(function ChatInput({ onSend, onQueue, onQueueOp, o
   // Prefill textarea when a quick action is triggered
   useEffect(() => {
     if (!prefill) return
-    // eslint-disable-next-line react-hooks/set-state-in-effect -- sync prefill from parent prop
-    setValue(prefill.text)
+    setDraftValue(prefill.text)
+    if (messageMode.current.answering) return
     // Focus and position cursor after React re-renders the new value
     requestAnimationFrame(() => {
+      if (messageMode.current.answering) return
       const el = textareaRef.current
       if (!el) return
       // preventScroll: on iOS the default focus behavior scrolls/pans the
@@ -378,7 +400,7 @@ export const ChatInput = memo(function ChatInput({ onSend, onQueue, onQueueOp, o
         : prefill.text.length
       el.setSelectionRange(cursorPos, cursorPos)
     })
-  }, [prefill])
+  }, [prefill, setDraftValue])
 
   // Close dropdowns on outside click
   useEffect(() => {
@@ -450,16 +472,17 @@ export const ChatInput = memo(function ChatInput({ onSend, onQueue, onQueueOp, o
   /** Dispatch for real. Only ever called with a list where nothing is in flight. */
   const dispatchSend = useCallback(
     (text: string, list: Attachment[]) => {
+      if (messageMode.current.answering || messageMode.current.sessionId !== sessionId) return
       const refs = refsOf(text)
       if (refs.length > 0) onSend(text, readyDocumentIds(list), refs)
       else onSend(text, readyDocumentIds(list))
-      setValue('')
+      setDraftValue('')
       setRefLabels({})
       store.set(chatAttachmentsAtom, [])
       store.set(chatAttachmentDeferredSendAtom, false)
       uploadsRef.current.clear()
     },
-    [onSend, setValue, setRefLabels, refsOf, store],
+    [onSend, setDraftValue, setRefLabels, refsOf, store, sessionId],
   )
 
   /**
@@ -475,6 +498,7 @@ export const ChatInput = memo(function ChatInput({ onSend, onQueue, onQueueOp, o
    */
   const enqueueOrDispatch = useCallback(
     (text: string, list: Attachment[]) => {
+      if (messageMode.current.answering || messageMode.current.sessionId !== sessionId) return
       if (!shouldEnqueue({ isStreaming })) {
         dispatchSend(text, list)
         return
@@ -485,12 +509,12 @@ export const ChatInput = memo(function ChatInput({ onSend, onQueue, onQueueOp, o
       setRefLabels({})
       // The queued message took the composer's contents with it — text,
       // attachments and any held send: it starts clean for the next one.
-      setValue('')
+      setDraftValue('')
       store.set(chatAttachmentsAtom, [])
       store.set(chatAttachmentDeferredSendAtom, false)
       uploadsRef.current.clear()
     },
-    [isStreaming, dispatchSend, onQueue, setValue, setRefLabels, refsOf, store],
+    [isStreaming, dispatchSend, onQueue, setDraftValue, setRefLabels, refsOf, store, sessionId],
   )
 
   /**
@@ -500,6 +524,7 @@ export const ChatInput = memo(function ChatInput({ onSend, onQueue, onQueueOp, o
    */
   const settleDeferredSend = useCallback(
     (list: Attachment[]) => {
+      if (messageMode.current.answering || messageMode.current.sessionId !== sessionId) return
       const held = store.get(chatAttachmentDeferredSendAtom)
       if (!held) return
       const outcome = resolveDeferred(summarize(list))
@@ -515,7 +540,7 @@ export const ChatInput = memo(function ChatInput({ onSend, onQueue, onQueueOp, o
       if (held === 'direct') dispatchSend(text, list)
       else enqueueOrDispatch(text, list)
     },
-    [store, enqueueOrDispatch, dispatchSend],
+    [store, enqueueOrDispatch, dispatchSend, sessionId],
   )
 
   /**
@@ -525,6 +550,7 @@ export const ChatInput = memo(function ChatInput({ onSend, onQueue, onQueueOp, o
    */
   const addFiles = useCallback(
     (files: File[]) => {
+      if (messageMode.current.answering || messageMode.current.sessionId !== sessionId) return
       // A model that takes no images: an image is turned away HERE, with the
       // reason on screen, instead of being uploaded and silently ignored by
       // the model. Any other document goes through.
@@ -720,6 +746,11 @@ export const ChatInput = memo(function ChatInput({ onSend, onQueue, onQueueOp, o
    * a direct send held for a file still leaves directly.
    */
   const handleSend = (direct = false) => {
+    if (disabled) return
+    if (answering) {
+      answer.submit()
+      return
+    }
     const text = value.trim()
     // A restored draft may hold more tokens than a message may carry: never send a state the wire cannot say.
     if (refsEnabled && countRefTokens(text) > MAX_REFS_PER_MESSAGE) {
@@ -784,7 +815,7 @@ export const ChatInput = memo(function ChatInput({ onSend, onQueue, onQueueOp, o
    */
   const handleQueueSendNow = useCallback((id: string) => onQueueOp({ op: 'send_now', id }), [onQueueOp])
 
-  const action = deriveInputAction({
+  const action = answering ? (disabled || !answer.canSubmit ? 'idle' : 'send') : deriveInputAction({
     hasText: value.trim().length > 0,
     isStreaming,
     isStopping,
@@ -797,7 +828,7 @@ export const ChatInput = memo(function ChatInput({ onSend, onQueue, onQueueOp, o
   // a response is streaming and there is something to send (Enter would queue it).
   // Not on mobile, where the return key inserts a newline.
   const shortcut = sendNowShortcut()
-  const showSendNowHint = !isMobile && isStreaming && !disabled && value.trim().length > 0
+  const showSendNowHint = !answering && !isMobile && isStreaming && !disabled && value.trim().length > 0
 
   /** Put the caret back in the textarea (the focus never left it, except after a chip's remove button). */
   const restoreCaret = (pos: number) => {
@@ -942,13 +973,25 @@ export const ChatInput = memo(function ChatInput({ onSend, onQueue, onQueueOp, o
       // The composer is the drop target rather than the whole panel: it is
       // where the attachments then appear, so the drop lands where the result
       // shows up instead of somewhere up in the transcript.
-      onDragEnter={(e) => { handleDragEnter(e); refDrop.zoneProps.onDragEnter(e) }}
-      onDragOver={(e) => { handleDragOver(e); refDrop.zoneProps.onDragOver(e) }}
-      onDragLeave={(e) => { handleDragLeave(e); refDrop.zoneProps.onDragLeave(e) }}
-      onDrop={(e) => { handleDrop(e); refDrop.zoneProps.onDrop(e) }}
+      onDragEnter={(e) => {
+        if (answering) { e.preventDefault(); e.stopPropagation(); return }
+        handleDragEnter(e); refDrop.zoneProps.onDragEnter(e)
+      }}
+      onDragOver={(e) => {
+        if (answering) { e.preventDefault(); e.stopPropagation(); return }
+        handleDragOver(e); refDrop.zoneProps.onDragOver(e)
+      }}
+      onDragLeave={(e) => {
+        if (answering) { e.preventDefault(); e.stopPropagation(); return }
+        handleDragLeave(e); refDrop.zoneProps.onDragLeave(e)
+      }}
+      onDrop={(e) => {
+        if (answering) { e.preventDefault(); e.stopPropagation(); return }
+        handleDrop(e); refDrop.zoneProps.onDrop(e)
+      }}
     >
-      {refDrop.over && <RefDropOverlay />}
-      {isDraggingFiles && (
+      {!answering && refDrop.over && <RefDropOverlay />}
+      {!answering && isDraggingFiles && (
         <div className="absolute inset-0 z-30 flex items-center justify-center rounded-lg border-2 border-dashed border-indigo-400/60 bg-[#14161a]/90 pointer-events-none">
           <span className="flex items-center gap-1.5 text-xs text-indigo-300">
             <Paperclip className="w-3.5 h-3.5" />
@@ -983,13 +1026,13 @@ export const ChatInput = memo(function ChatInput({ onSend, onQueue, onQueueOp, o
       {/* Attachment thumbnails — directly above the textarea, part of the
           message being composed (unlike the queue bar, which floats over the
           conversation because those messages are not being composed any more). */}
-      <Attachments
+      {!answering && <Attachments
         attachments={attachments}
         onRemove={handleRemoveAttachment}
         pendingSend={deferredSend}
         files={attachmentFiles}
-      />
-      {refusedImages.length > 0 && (
+      />}
+      {!answering && refusedImages.length > 0 && (
         <p
           role="alert"
           data-testid="images-refused"
@@ -1041,6 +1084,13 @@ export const ChatInput = memo(function ChatInput({ onSend, onQueue, onQueueOp, o
           disabled ? 'opacity-50' : ''
         }${refsEnabled ? ' relative' : ''}`}
       >
+        {/* Remains mounted so a new prompt is announced even when focus stays
+            in the same textarea. Selecting an option does not change it. */}
+        <p id={questionPromptId} role={answering ? 'status' : undefined} aria-live="polite" aria-atomic="true" className="sr-only">
+          {question ? `${t('chatA-input.ask.composerTitle')}: ${question.questions.map((item) => item.question).join('\n')}` : ''}
+        </p>
+        {question && <QuestionComposer question={question} selections={answer.selections} onToggle={answer.toggle} disabled={disabled || answer.submitted} />}
+        {answering && answer.sendFailed && <p role="alert" className="px-3 pb-2 text-xs text-red-400">{t('chatA-input.ask.notSent')}</p>}
         {pickerOpen && (
           <RefPicker
             listId={refListId}
@@ -1111,6 +1161,7 @@ export const ChatInput = memo(function ChatInput({ onSend, onQueue, onQueueOp, o
           ref={fileInputRef}
           type="file"
           multiple
+          disabled={disabled || answering}
           onChange={handleFilesPicked}
           className="hidden"
           // No `accept`: the backend takes all formats and answers 415 for the
@@ -1160,10 +1211,11 @@ export const ChatInput = memo(function ChatInput({ onSend, onQueue, onQueueOp, o
               }
             : {})}
           onPaste={handlePaste}
-          disabled={disabled}
-          aria-describedby={[disabled && disabledReason ? disabledHelpId : null, showSendNowHint ? sendNowHintId : null].filter(Boolean).join(' ') || undefined}
+          disabled={disabled || (answering && answer.submitted)}
+          aria-label={answering ? t('chatA-input.ask.placeholder') : undefined}
+          aria-describedby={[answering ? questionPromptId : null, disabled && disabledReason ? disabledHelpId : null, showSendNowHint ? sendNowHintId : null].filter(Boolean).join(' ') || undefined}
           // Desktop only: on mobile the return key inserts a newline and sends nothing.
-          aria-keyshortcuts={isMobile ? undefined : shortcut.aria}
+          aria-keyshortcuts={isMobile ? undefined : answering ? 'Enter' : shortcut.aria}
           rows={2}
           // On mobile the return key inserts a newline (sending is via the button);
           // on desktop it submits, so hint the soft keyboard accordingly.
@@ -1176,7 +1228,7 @@ export const ChatInput = memo(function ChatInput({ onSend, onQueue, onQueueOp, o
           data-chat-composer="true"
           data-1p-ignore="true"
           data-lpignore="true"
-          placeholder={t('chatA-input.composer.placeholder')}
+          placeholder={t(answering ? 'chatA-input.ask.placeholder' : 'chatA-input.composer.placeholder')}
           className="block w-full resize-none bg-transparent border-0 px-2 pt-1.5 pb-1 text-sm text-gray-200 placeholder-gray-600 focus:outline-none"
         />
 
@@ -1189,7 +1241,7 @@ export const ChatInput = memo(function ChatInput({ onSend, onQueue, onQueueOp, o
         {/* Controls row. `relative` makes it the model picker's containing
             block on mobile, so the picker spans the composer's width. */}
         <div className="relative flex items-center gap-1.5 pt-0.5" data-testid="composer-controls">
-          <button
+          {!answering && <button
             onClick={() => fileInputRef.current?.click()}
             disabled={disabled}
             aria-label={t('chatA-input.composer.attach')}
@@ -1197,14 +1249,14 @@ export const ChatInput = memo(function ChatInput({ onSend, onQueue, onQueueOp, o
             className="shrink-0 w-8 h-8 flex items-center justify-center rounded-lg text-gray-500 hover:text-gray-200 hover:bg-white/[0.06] transition-colors disabled:opacity-30"
           >
             <Paperclip className="w-4 h-4" />
-          </button>
+          </button>}
           {/* The chips (mode, then provider and model) share ONE flexible group
               on ONE line: the target chip is the one that truncates, the mode
               chip keeps its size, attach and send keep their place at both ends.
               The group used to wrap onto a second line when the row was too
               narrow, which doubled the height of the composer for the same
               information. */}
-          <div data-testid="composer-chips" className="flex min-w-0 flex-1 flex-nowrap items-center gap-1.5">
+          {!answering && <div data-testid="composer-chips" className="flex min-w-0 flex-1 flex-nowrap items-center gap-1.5">
           {/* Permission mode selector */}
           <div className="flex shrink-0 items-center gap-1.5" ref={dropdownRef}>
             <div className="relative">
@@ -1275,7 +1327,7 @@ export const ChatInput = memo(function ChatInput({ onSend, onQueue, onQueueOp, o
               onNewConversation={onNewConversation}
             />
           </div>
-          </div>
+          </div>}
 
           <div className="ml-auto flex shrink-0 items-center gap-2">
             {/* Timeline strip toggle */}
@@ -1297,8 +1349,8 @@ export const ChatInput = memo(function ChatInput({ onSend, onQueue, onQueueOp, o
           <button
             onClick={action === 'stop' ? handleStop : () => handleSend()}
             disabled={action === 'idle' || action === 'stopping' || action === 'waiting'}
-            aria-label={describeAction(action, sendDecision, t)}
-            title={describeAction(action, sendDecision, t)}
+            aria-label={answering ? t('chatA-input.ask.submit') : describeAction(action, sendDecision, t)}
+            title={answering ? t('chatA-input.ask.submit') : describeAction(action, sendDecision, t)}
             data-action={action}
             className={`shrink-0 w-8 h-8 flex items-center justify-center rounded-lg transition-colors ${
               action === 'stop'

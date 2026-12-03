@@ -1,5 +1,8 @@
 export default {
   ask: {
+    composerTitle: 'Question for you',
+    composerHint: 'Choose an option, or write your answer below.',
+    questionCount: 'Question {index} of {total}',
     answered: 'Answered:',
     placeholder: 'Or type your answer...',
     submit: 'Submit',
