@@ -465,6 +465,32 @@ interface ProviderModelListProps {
   onSelect: (modelId: string) => void
 }
 
+/** The catalog can be partial, so refreshing must not depend on it being empty. */
+export function ProviderModelsStatus({ loading, error, empty, onRefresh }: {
+  loading: boolean
+  error?: string | null
+  empty: boolean
+  onRefresh: () => void
+}) {
+  const { t } = useT()
+  return (
+    <div className="px-3 py-1.5 text-xs text-gray-500" aria-live="polite">
+      {error && <p role="alert" className="text-amber-300">{t('routing.menu.modelsUnavailable', { error })}</p>}
+      {empty && !error && <p>{t(loading ? 'routing.menu.loading' : 'routing.menu.noModels')}</p>}
+      <button
+        type="button"
+        onClick={onRefresh}
+        disabled={loading}
+        aria-label={t(empty ? 'routing.modelTargets.retry' : 'routing.menu.refreshModelsAria')}
+        className="mt-1 inline-flex min-h-6 items-center gap-1 rounded text-indigo-300 underline underline-offset-2 hover:text-indigo-200 disabled:text-gray-600 disabled:no-underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-indigo-400 pointer-coarse:min-h-11"
+      >
+        <RefreshCw className={`h-3 w-3 ${loading ? 'animate-spin' : ''}`} aria-hidden="true" />
+        {t(loading ? 'routing.menu.refreshing' : empty ? 'routing.modelTargets.retry' : 'routing.menu.refreshModels')}
+      </button>
+    </div>
+  )
+}
+
 /**
  * Models of a non-Claude instance: a flat list, each under the name its
  * provider gives it. No families, no version track — those are a reading of
@@ -477,27 +503,8 @@ function ProviderModelList({ instance, activeModelId, onSelect }: ProviderModelL
   const catalog = useModelCatalog(instance?.id)
   const models = catalog.models && catalog.models.length > 0 ? catalog.models : (instance?.models ?? [])
   const [query, setQuery] = useState('')
-  if (models.length === 0) {
-    return (
-      <div className="px-3 py-2 text-xs text-gray-500" aria-live="polite">
-        {catalog.loading ? (
-          'Loading models…'
-        ) : (
-          <>
-            <p>{catalog.error ? `Could not load the models: ${catalog.error}` : 'No models listed for this provider'}</p>
-            <button
-              type="button"
-              onClick={catalog.refresh}
-              className="mt-1 inline-flex items-center gap-1 text-indigo-300 hover:text-indigo-200 underline underline-offset-2"
-            >
-              <RefreshCw className="h-3 w-3" aria-hidden="true" />
-              Retry
-            </button>
-          </>
-        )}
-      </div>
-    )
-  }
+  const status = <ProviderModelsStatus loading={catalog.loading} error={catalog.error} empty={models.length === 0} onRefresh={catalog.refresh} />
+  if (models.length === 0) return status
   // A short list stays a plain group of buttons; a long one gets a search
   // field (the same matching as the settings combobox: id and label, case and
   // accents ignored).
@@ -506,6 +513,7 @@ function ProviderModelList({ instance, activeModelId, onSelect }: ProviderModelL
   const shown = q ? models.filter((m) => fold(`${m.id}\n${m.label ?? ''}`).includes(q)) : models
   return (
     <div>
+      {status}
       {searchable && (
         <div className="sticky top-0 z-10 border-b border-white/[0.06] bg-surface-popover px-2 py-1.5">
           <div className="relative">

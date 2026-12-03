@@ -327,7 +327,7 @@ describe('ProviderModelPicker — new conversation', () => {
   it('lists the aliases of the instance first, then its models, under a "Default model" row', () => {
     const { store } = mount({ prepare: withProviders() })
     const menu = openTarget()
-    const names = section('local-llama').getAllByRole('button').slice(1).map((b) => b.textContent)
+    const names = section('local-llama').getAllByRole('button').filter((b) => b.getAttribute('aria-label') !== 'Refresh the model list').slice(1).map((b) => b.textContent)
     // `fast` from the alias table, `deep` declared by a model; `utility` belongs to another instance.
     expect(names).toEqual([defaultModelLabel(), 'fastQwen Coder 7B', 'deepqwen2.5-coder-32b', 'qwen2.5-coder-32b', 'Qwen Coder 7B'])
 
@@ -368,6 +368,45 @@ describe('ProviderModelPicker — new conversation', () => {
     })
     expect(targetChip().textContent).toContain('Auto')
     expect(await openTarget().findByText('No models listed for this provider')).toBeTruthy()
+  })
+
+  it('refreshes a partial Codex catalog and keeps its existing model available while busy', async () => {
+    let complete!: (models: { id: string }[]) => void
+    vi.mocked(providersApi.models)
+      .mockResolvedValueOnce([{ id: 'gpt-default' }])
+      .mockImplementationOnce(() => new Promise((resolve) => { complete = resolve }))
+    mount({ prepare: withProviders({
+      providers: [{ id: 'codex', kind: 'codex', label: 'Codex', health: { status: 'healthy' }, models: [{ id: 'gpt-default' }] }],
+      default: { provider: 'codex', model: 'gpt-default', routed_by: 'default' },
+    }) })
+    const menu = openTarget()
+    await waitFor(() => expect(providersApi.models).toHaveBeenCalledTimes(1))
+    const refresh = await menu.findByRole('button', { name: 'Refresh the model list' })
+    fireEvent.click(refresh)
+    fireEvent.click(refresh)
+    await waitFor(() => expect(providersApi.models).toHaveBeenCalledTimes(2))
+    expect((refresh as HTMLButtonElement).disabled).toBe(true)
+    expect(menu.getByRole('button', { name: 'gpt-default' })).toBeTruthy()
+    complete([{ id: 'gpt-default' }, { id: 'gpt-other' }])
+    expect(await menu.findByRole('button', { name: 'gpt-other' })).toBeTruthy()
+    await waitFor(() => expect((refresh as HTMLButtonElement).disabled).toBe(false))
+    expect(providersApi.models).toHaveBeenCalledTimes(2)
+  })
+
+  it('shows a refresh failure while keeping the last Codex models usable', async () => {
+    vi.mocked(providersApi.models)
+      .mockResolvedValueOnce([{ id: 'gpt-default' }])
+      .mockRejectedValueOnce(new Error('offline'))
+    mount({ prepare: withProviders({
+      providers: [{ id: 'codex', kind: 'codex', label: 'Codex', health: { status: 'healthy' }, models: [{ id: 'gpt-default' }] }],
+      default: { provider: 'codex', model: 'gpt-default', routed_by: 'default' },
+    }) })
+    const menu = openTarget()
+    await waitFor(() => expect(providersApi.models).toHaveBeenCalledTimes(1))
+    fireEvent.click(await menu.findByRole('button', { name: 'Refresh the model list' }))
+    expect(await menu.findByRole('alert')).toBeTruthy()
+    expect(menu.getByRole('button', { name: 'gpt-default' })).toBeTruthy()
+    expect((menu.getByRole('button', { name: 'Refresh the model list' }) as HTMLButtonElement).disabled).toBe(false)
   })
 
   it("lists the provider's own models, not only the one stored with the instance", async () => {
