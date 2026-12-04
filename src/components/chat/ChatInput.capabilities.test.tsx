@@ -12,7 +12,7 @@ import { chatSessionCapabilitiesSnapshotAtom, chatSessionEngineAtom, chatSession
 const IMAGES_UNSUPPORTED_TEXT = 'This model does not accept images.'
 import { ChatInput } from './ChatInput'
 import { ChatCapabilitiesProvider } from './ChatSessionContext'
-import { CLAUDE_CODE_CAPABILITIES } from '@/types/provider'
+import { CLAUDE_CODE_CAPABILITIES, MINIMAL_CAPABILITIES, normalizeCapabilities } from '@/types/provider'
 
 vi.mock('@/hooks', () => ({ useIsMobile: () => false }))
 vi.mock('@/services/chat', () => ({
@@ -170,10 +170,14 @@ describe('session-wide cancellation in the real composer', () => {
     expect(chatApi.cancelTools).toHaveBeenCalledWith('s1', expect.any(Function), expect.any(AbortSignal))
     await waitFor(() => expect(screen.getByRole('status').textContent).toContain('does not guarantee processes stopped'))
   })
-  it.each([true, false])('reflects tool_cancel=%s without sending on opening or when unsupported', (supported) => {
+  it.each([
+    { label: 'true', capabilities: CLAUDE_CODE_CAPABILITIES, supported: true },
+    { label: 'false', capabilities: { ...CLAUDE_CODE_CAPABILITIES, tool_cancel: false }, supported: false },
+    { label: 'unknown', capabilities: normalizeCapabilities({}, MINIMAL_CAPABILITIES), supported: false },
+  ])('reflects tool_cancel=$label without sending on opening or when unavailable', ({ capabilities, supported }) => {
     const store = createStore()
     const onInterrupt = vi.fn()
-    render(<Provider store={store}><ChatCapabilitiesProvider capabilities={{ ...CLAUDE_CODE_CAPABILITIES, tool_cancel: supported }}><ChatInput onSend={vi.fn()} onQueue={() => {}} onQueueOp={() => {}} onInterrupt={onInterrupt} isStreaming={false} sessionId="s1" /></ChatCapabilitiesProvider></Provider>)
+    render(<Provider store={store}><ChatCapabilitiesProvider capabilities={capabilities}><ChatInput onSend={vi.fn()} onQueue={() => {}} onQueueOp={() => {}} onInterrupt={onInterrupt} isStreaming={false} sessionId="s1" /></ChatCapabilitiesProvider></Provider>)
     const button = screen.getByRole('button', { name: 'Stop session tools, including sub-agent tools' }) as HTMLButtonElement
     expect(button.disabled).toBe(!supported)
     if (supported) {
@@ -181,9 +185,14 @@ describe('session-wide cancellation in the real composer', () => {
       expect(screen.getByText(/Sub-agents’ tool processes can also be affected when they are descendants/)).toBeTruthy()
       expect(screen.getByRole('button', { name: 'Send interruption to session and sub-agent tools' })).toBeTruthy()
     } else {
-      const explanation = 'This provider cannot stop tools independently of the response. Stopping the response interrupts the turn, but does not confirm that all tool processes have stopped.'
+      const explanation = 'Stopping tools without interrupting the turn is not offered in this conversation through Project Orchestrator. This does not establish an intrinsic limitation of the model or provider. Stopping the response interrupts the turn, without confirming that all tool processes have stopped.'
+      const description = document.getElementById(button.getAttribute('aria-describedby')!)?.textContent ?? ''
+      expect(description).not.toMatch(/This (?:provider|model) cannot|(?:provider|model) does not support/i)
+      expect(description).toContain('in this conversation through Project Orchestrator')
+      expect(description).toContain('does not establish an intrinsic limitation')
+      expect(description).toContain('without confirming that all tool processes have stopped')
       expect(screen.getByText(explanation)).toBeTruthy()
-      expect(document.getElementById(button.getAttribute('aria-describedby')!)?.textContent).toBe(explanation)
+      expect(description).toBe(explanation)
       fireEvent.click(button)
       expect(screen.queryByRole('button', { name: 'Send interruption to session and sub-agent tools' })).toBeNull()
     }

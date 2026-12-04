@@ -38,7 +38,7 @@ export default {
     capped: "One owner reported a rate limit. Other owners may still act; check the session before trying again.",
     uncertain: 'The outcome is unknown. The signal may still be sent; check the session before trying again.',
     refused: "A refusal was received from an engine.",
-    unsupported: "This provider cannot stop tools independently of the response. Stopping the response interrupts the turn, but does not confirm that all tool processes have stopped.",
+    unsupported: "Stopping tools without interrupting the turn is not offered in this conversation through Project Orchestrator. This does not establish an intrinsic limitation of the model or provider. Stopping the response interrupts the turn, without confirming that all tool processes have stopped.",
     ownerUnreachable: "Owner unreachable; no stop was confirmed. Check the session activity.",
     identityChanged: "No request was sent because the authenticated identity could not be verified. Check your session and sign in again if needed.",
     reset: 'I checked this session — allow another request',
