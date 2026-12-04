@@ -136,7 +136,12 @@ export function ChatPanel() {
   // What this conversation cannot do (the capability banner). The reader can put the banner away as an
   // amber icon in the header (on a phone: an amber count on the ⋯ menu button, the header has no room
   // for one more button beside the title); a feature missing for the first time brings it back once.
-  const gapItems = useMemo(() => engineGaps(engine.degraded, declaredCapabilities), [engine.degraded, declaredCapabilities])
+  // The same `kind` the banner gets: the folded icon / popover must not call our own
+  // image refusal a limit of the model either (nexus CODEX-WIRE until an adapter carries images).
+  const gapItems = useMemo(
+    () => engineGaps(engine.degraded, declaredCapabilities, sessionProvider?.kind ?? null),
+    [engine.degraded, declaredCapabilities, sessionProvider?.kind],
+  )
   const gapIds = useMemo(() => gapItems.map((g) => g.id), [gapItems])
   const bannerFold = useCapabilityBannerCollapse(gapIds)
   const gapsIconRef = useRef<HTMLButtonElement>(null)
