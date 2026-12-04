@@ -338,6 +338,10 @@ export interface StoredInstance {
   default_model: string | null
   /** The context window the operator DECLARED, in tokens. `null` = unknown. */
   context_window: number | null
+  /** A declaration, never a measurement. `null` = nothing claimed. */
+  vision: boolean | null
+  /** Explicit probe opt-in. Absent on older servers means disabled. */
+  vision_probe: boolean
   cost_source: ReturnType<typeof toCostBasis>
   credential_ref: string | null
   host: string | null
@@ -362,6 +366,8 @@ export function normalizeStoredInstance(raw: unknown, id: ProviderId): StoredIns
     origin: str(r.origin) ?? str(r.endpoint_origin) ?? null,
     default_model: str(r.default_model) ?? null,
     context_window: typeof r.context_window === 'number' ? r.context_window : null,
+    vision: typeof r.vision === 'boolean' ? r.vision : null,
+    vision_probe: r.vision_probe === true,
     cost_source: toCostBasis(r.cost_source),
     credential_ref: str(r.credential_ref) ?? str(r.credential) ?? null,
     host: str(r.host) ?? null,

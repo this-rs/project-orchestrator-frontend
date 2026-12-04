@@ -528,7 +528,6 @@ function EditForm({
             <div className="min-w-0">
               <Select
                 label={t('providerAdmin.form.vision')}
-                help={t('providerAdmin.form.visionHelp')}
                 value={declaredVision}
                 onChange={(v) => {
                   setDeclaredVision(v as '' | 'true' | 'false')
@@ -541,11 +540,11 @@ function EditForm({
                   { value: 'false', label: t('providerAdmin.form.visionNo') },
                 ]}
               />
+              <FieldNote id={`${uid}-vision`} help={t('providerAdmin.form.visionHelp')} />
             </div>
             <div className="min-w-0">
               <Select
                 label={t('providerAdmin.form.visionProbe')}
-                help={t('providerAdmin.form.visionProbeHelp')}
                 value={visionProbe ? 'true' : 'false'}
                 onChange={(v) => {
                   setVisionProbe(v === 'true')
@@ -557,6 +556,7 @@ function EditForm({
                   { value: 'true', label: t('providerAdmin.form.visionProbeOn') },
                 ]}
               />
+              <FieldNote id={`${uid}-vision-probe`} help={t('providerAdmin.form.visionProbeHelp')} />
             </div>
           </>
         )}
