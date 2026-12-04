@@ -404,4 +404,24 @@ describe('ProviderInstanceForm — Claude Code distant (SSH)', () => {
     const listbox = document.getElementById(trigger.getAttribute('aria-controls')!)!
     expect(within(listbox).getAllByRole('option', { hidden: true }).map((o) => o.textContent)).toEqual(['Vault key'])
   })
+
+  it('declares vision and opts into the probe as a declaration, never a measurement', async () => {
+    await mount()
+    pick('Declared vision', 'Every model reads images')
+    pick('Measure vision by a one-pixel probe', 'On')
+    fireEvent.click(screen.getByRole('button', { name: 'Save' }))
+    await waitFor(() => expect(onSaved).toHaveBeenCalled())
+    const body = update.mock.calls[0][1] as Record<string, unknown>
+    expect(body.vision).toBe(true)
+    expect(body.vision_probe).toBe(true)
+  })
+
+  it('leaves vision and the probe alone when the form did not touch them', async () => {
+    await mount()
+    fireEvent.click(screen.getByRole('button', { name: 'Save' }))
+    await waitFor(() => expect(onSaved).toHaveBeenCalled())
+    const body = update.mock.calls[0][1] as Record<string, unknown>
+    expect(body).not.toHaveProperty('vision')
+    expect(body).not.toHaveProperty('vision_probe')
+  })
 })

@@ -140,6 +140,15 @@ function EditForm({
     typeof stored?.context_window === 'number' ? String(stored.context_window) : ''
   )
   const [windowTouched, setWindowTouched] = useState(false)
+  // Vision is a TRI-STATE declaration ('' = nothing claimed, 'true'/'false' = declared),
+  // never a measurement: the provenance stays `configured`, and `null` clears it.
+  const [declaredVision, setDeclaredVision] = useState<'' | 'true' | 'false'>(
+    stored?.vision == null ? '' : stored.vision ? 'true' : 'false'
+  )
+  const [visionTouched, setVisionTouched] = useState(false)
+  // The probe is an explicit opt-in to ONE one-pixel request per model, off by default.
+  const [visionProbe, setVisionProbe] = useState(stored?.vision_probe ?? false)
+  const [visionProbeTouched, setVisionProbeTouched] = useState(false)
   const [cost, setCost] = useState<CostBasis>(
     stored?.cost_source ?? instance.cost_source ?? 'unknown'
   )
@@ -285,6 +294,10 @@ function EditForm({
     // The declared window: sent only when touched. Empty = `null`, which CLEARS
     // it (back to unknown); an empty string is not a number the backend accepts.
     if (windowTouched) p.context_window = declaredWindow.trim() === '' ? null : Number(declaredWindow.trim())
+    // Vision: sent only when touched. Empty = `null` (clears the declaration);
+    // the boolean is a declaration, never a measurement.
+    if (visionTouched) p.vision = declaredVision === '' ? null : declaredVision === 'true'
+    if (visionProbeTouched) p.vision_probe = visionProbe
     return p
   }
 
@@ -506,6 +519,39 @@ function EditForm({
               }}
             />
           </FormField>
+        </div>
+        <div className="min-w-0">
+          <Select
+            label={t('providerAdmin.form.vision')}
+            help={t('providerAdmin.form.visionHelp')}
+            value={declaredVision}
+            onChange={(v) => {
+              setDeclaredVision(v as '' | 'true' | 'false')
+              setVisionTouched(true)
+              edited()
+            }}
+            options={[
+              { value: '', label: t('providerAdmin.form.visionUnknown') },
+              { value: 'true', label: t('providerAdmin.form.visionYes') },
+              { value: 'false', label: t('providerAdmin.form.visionNo') },
+            ]}
+          />
+        </div>
+        <div className="min-w-0">
+          <Select
+            label={t('providerAdmin.form.visionProbe')}
+            help={t('providerAdmin.form.visionProbeHelp')}
+            value={visionProbe ? 'true' : 'false'}
+            onChange={(v) => {
+              setVisionProbe(v === 'true')
+              setVisionProbeTouched(true)
+              edited()
+            }}
+            options={[
+              { value: 'false', label: t('providerAdmin.form.visionProbeOff') },
+              { value: 'true', label: t('providerAdmin.form.visionProbeOn') },
+            ]}
+          />
         </div>
         <div className="min-w-0">
           <Select
