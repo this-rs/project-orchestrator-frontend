@@ -262,3 +262,56 @@ describe('hooks fallback scope', () => {
     expect(banner).not.toContain('PO runs skills at turn start')
   })
 })
+
+describe('EngineBanner — per-point hook support', () => {
+  it('renders the partial lifecycle support with interpolated point lists and no braces', () => {
+    render(
+      <EngineBanner
+        degraded={['hooks', 'hooks_fallback']}
+        declared={{
+          hooks: 'none',
+          hook_points: {
+            session_start: true,
+            user_prompt_submit: true,
+            before_stop: false,
+            before_subagent_stop: false,
+            notification: true,
+          },
+        }}
+      />,
+    )
+
+    const banner = screen.getByTestId('engine-banner')
+    const points = banner.querySelector('[data-feature="hooks_points"]')
+    expect(points?.textContent).toBe(
+      'Hook points the engine applies: session_start, user_prompt_submit, notification; not ported: before_tool, after_tool, before_compaction, before_stop, before_subagent_stop',
+    )
+    expect(banner.textContent).not.toMatch(/[{}]/)
+  })
+
+  it('renders no banner when all eight hook points are served and the stale context gap is filtered', () => {
+    const { container } = render(
+      <EngineBanner
+        degraded={['context_window']}
+        declared={{
+          hooks: 'in_protocol',
+          hook_points: {
+            session_start: true,
+            user_prompt_submit: true,
+            before_stop: true,
+            before_subagent_stop: true,
+            notification: true,
+          },
+          images: true,
+          tools: true,
+          resume: true,
+          per_session_mcp: true,
+          context_window: { value: 200000, source: 'reported' },
+        }}
+      />,
+    )
+
+    expect(screen.queryByTestId('engine-banner')).toBeNull()
+    expect(container.innerHTML).toBe('')
+  })
+})
