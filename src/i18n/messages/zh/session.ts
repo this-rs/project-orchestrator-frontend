@@ -69,6 +69,7 @@ export default {
   harness: {
     hooks: "尚不支持逐工具同步钩子；PO 可在轮次前后使用替代流程",
     hooks_fallback: "PO 在轮次开始时激活技能，在轮次结束后提供重定向，而非在每个工具前后同步执行",
+    hook_points: "引擎应用的钩子点：{{served}}；尚未移植：{{missing}}",
     message_queue: "回合进行中发送的消息会被拒绝，而不是排队",
     auto_continue: "自动继续尚不可用",
     retry: "失败的回合尚不会自动重试",

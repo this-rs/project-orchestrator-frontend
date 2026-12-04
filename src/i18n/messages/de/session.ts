@@ -69,6 +69,7 @@ export default {
   harness: {
     hooks: "Synchrone Hooks pro Werkzeug sind nicht verfügbar; PO kann einen Ersatzablauf um den Turn verwenden",
     hooks_fallback: "PO aktiviert Skills zu Turn-Beginn und Umleitungen danach, nicht synchron vor und nach jedem Werkzeug",
+    hook_points: "Vom Motor angewandte Hook-Punkte: {{served}}; nicht portiert: {{missing}}",
     message_queue: "Eine während eines Zugs gesendete Nachricht wird abgelehnt statt eingereiht",
     auto_continue: "Automatisches Fortsetzen ist noch nicht verfügbar",
     retry: "Fehlgeschlagene Züge werden noch nicht automatisch wiederholt",

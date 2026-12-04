@@ -69,6 +69,7 @@ export default {
   harness: {
     hooks: "Les hooks synchrones par outil ne sont pas disponibles ; PO peut appliquer un repli autour du tour",
     hooks_fallback: "PO active les skills au début du tour et les redirections après le tour, pas de façon synchrone autour de chaque outil",
+    hook_points: "Points de hook que le moteur applique : {{served}} ; non portés : {{missing}}",
     message_queue: "Un message envoyé pendant un tour est refusé au lieu d’être mis en file",
     auto_continue: "La poursuite automatique n’est pas encore disponible",
     retry: "Les tours en échec ne sont pas encore relancés automatiquement",

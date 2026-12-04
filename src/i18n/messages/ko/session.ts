@@ -69,6 +69,7 @@ export default {
   harness: {
     hooks: "도구별 동기 훅은 사용할 수 없습니다. PO는 턴 전후에 대체 처리를 사용할 수 있습니다",
     hooks_fallback: "PO는 턴 시작 시 스킬을 활성화하고 종료 후 리디렉션을 수행하며, 각 도구 전후에 동기 실행하지는 않습니다",
+    hook_points: "엔진이 적용하는 훅 지점: {{served}}, 이식되지 않음: {{missing}}",
     message_queue: "턴 진행 중에 보낸 메시지는 대기열에 들어가지 않고 거부됩니다",
     auto_continue: "자동 계속은 아직 사용할 수 없습니다",
     retry: "실패한 턴은 아직 자동으로 재시도되지 않습니다",

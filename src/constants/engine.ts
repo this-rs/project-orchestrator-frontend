@@ -25,7 +25,7 @@
 // A capability that is present yields nothing at all.
 
 import type { MessageKey } from '@/i18n'
-import type { ProviderCapabilities, ProviderKind } from '@/types/provider'
+import { HOOK_POINTS, type HookPoint, type ProviderCapabilities, type ProviderKind } from '@/types/provider'
 import type { EffectiveCapability } from '@/types/chat'
 
 export type DegradationCause = 'harness' | 'installation' | 'model' | 'unprobed' | 'routing'
@@ -34,6 +34,9 @@ export interface Degradation {
   /** Feature id (`message_queue`, `images`, `context_window`…). */
   id: string
   cause: DegradationCause
+  /** For `hooks_points`: the points the engine applies and the ones it does not, as
+   *  technical identifiers (the sentence around them is translated). */
+  points?: { served: string; missing: string }
 }
 
 /** Capabilities as the last `system_init` declared them (raw: any key may be absent). */
@@ -68,6 +71,9 @@ export const CAUSE_ORDER: readonly DegradationCause[] = ['installation', 'harnes
  * Routing facts are kept distinct: known vision refusals, an unbuilt pool, or
  * candidates excluded by other constraints. Unavailability is not a vision refusal.
  */
+/** The per-point hook line: what the engine applies and what it does not. */
+export const HOOK_POINTS_ENTRY = 'hooks_points'
+
 export const ROUTING_IMAGES = 'routing_images'
 export const IMAGES_POOL_UNBUILT = 'images_pool_unbuilt'
 
@@ -167,6 +173,35 @@ function contextWindowUnprobed(declared: DeclaredCapabilities | null | undefined
  * Sorts what a session cannot do by cause. `degraded` is the engine's list,
  * `declared` the capabilities of the same `system_init`.
  */
+/**
+ * The eight hook points as the raw `system_init` declares them. The three loop points follow
+ * `hooks`; the five lifecycle ones come from `hook_points`, absent ⇒ `hooks` (the old global
+ * meaning). `null` when the engine declares no `hook_points`: the `hooks`/`hooks_fallback`
+ * labels then say everything, and no per-point line is invented.
+ */
+function declaredHookPoints(declared?: DeclaredCapabilities | null): { served: string; missing: string } | null {
+  const raw = declared?.hook_points
+  if (!raw || typeof raw !== 'object') return null
+  const hp = raw as Record<string, unknown>
+  const loop = declared?.hooks === 'in_protocol'
+  const support: Record<HookPoint, boolean> = {
+    before_tool: loop,
+    after_tool: loop,
+    before_compaction: loop,
+    session_start: typeof hp.session_start === 'boolean' ? hp.session_start : loop,
+    user_prompt_submit: typeof hp.user_prompt_submit === 'boolean' ? hp.user_prompt_submit : loop,
+    before_stop: typeof hp.before_stop === 'boolean' ? hp.before_stop : loop,
+    before_subagent_stop: typeof hp.before_subagent_stop === 'boolean' ? hp.before_subagent_stop : loop,
+    notification: typeof hp.notification === 'boolean' ? hp.notification : loop,
+  }
+  const served = HOOK_POINTS.filter((point) => support[point])
+  if (served.length === 0) return null
+  return {
+    served: served.join(', '),
+    missing: HOOK_POINTS.filter((point) => !support[point]).join(', '),
+  }
+}
+
 export function classifyDegradations(
   degraded: readonly string[],
   declared?: DeclaredCapabilities | null,
@@ -222,9 +257,13 @@ export function classifyDegradations(
   if (declared?.tools === false && !found.has('tools')) found.set('tools', 'model')
   if (contextWindowUnprobed(declared) && !found.has('context_window')) found.set('context_window', 'unprobed')
 
-  return [...found]
-    .map(([id, cause]) => ({ id, cause }))
-    .sort((a, b) => CAUSE_ORDER.indexOf(a.cause) - CAUSE_ORDER.indexOf(b.cause))
+  const items: Degradation[] = [...found].map(([id, cause]) => ({ id, cause }))
+  // A provider that declares per-point support gets its OWN line, next to `hooks` and
+  // `hooks_fallback`: which points it applies, which it does not. Absent ⇒ no line (the old
+  // global meaning is already said by those two labels).
+  const points = declaredHookPoints(declared)
+  if (points) items.push({ id: HOOK_POINTS_ENTRY, cause: 'harness', points })
+  return items.sort((a, b) => CAUSE_ORDER.indexOf(a.cause) - CAUSE_ORDER.indexOf(b.cause))
 }
 
 /**
@@ -242,6 +281,7 @@ export function engineGaps(
 const HARNESS_KEYS: Readonly<Record<string, MessageKey>> = {
   hooks: 'session.harness.hooks',
   hooks_fallback: 'session.harness.hooks_fallback',
+  [HOOK_POINTS_ENTRY]: 'session.harness.hook_points',
   message_queue: 'session.harness.message_queue',
   auto_continue: 'session.harness.auto_continue',
   retry: 'session.harness.retry',
@@ -283,6 +323,12 @@ export function humanizeFeature(id: string): string {
 export function degradationMessage(item: Degradation): { key: MessageKey; vars?: Record<string, string> } {
   if (item.cause === 'unprobed') return { key: UNPROBED_KEYS[item.id] ?? 'session.unprobed.context_window' }
   if (item.id === IMAGES_POOL_UNAVAILABLE) return { key: 'session.routing.images_pool_unavailable' }
+  if (item.id === HOOK_POINTS_ENTRY) {
+    return {
+      key: 'session.harness.hook_points',
+      vars: { served: item.points?.served ?? '', missing: item.points?.missing ?? '' },
+    }
+  }
   const keys = item.cause === 'model' ? MODEL_KEYS : item.cause === 'installation' ? INSTALLATION_KEYS : HARNESS_KEYS
   const known = keys[item.id]
   if (known) return { key: known }
