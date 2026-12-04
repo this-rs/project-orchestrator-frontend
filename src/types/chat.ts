@@ -382,6 +382,17 @@ export interface EffectiveCapabilities {
   images: EffectiveCapability
 }
 
+/** Read-only draft routing choices. No identity, permissions, snapshots, or secrets from callers. */
+export interface PreviewEffectiveCapabilitiesRequest {
+  project_slug?: string
+  provider_id: string
+  model: string
+  explicit_model: boolean
+  provider_imposed: boolean
+  routing_mode?: ConversationRoutingMode
+  routing_pool?: { provider: string; model: string }[]
+}
+
 /** Where a chat session runs (`execution_place` of the API). Absent on the wire = `project`. */
 export const EXECUTION_PLACES = ['project', 'neutral'] as const
 export type ExecutionPlace = (typeof EXECUTION_PLACES)[number]

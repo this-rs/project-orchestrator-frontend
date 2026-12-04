@@ -26,6 +26,8 @@ export default {
     auto: 'اختار PO',
   },
   rejection: {
+    quota_exhausted: 'نفدت حصة الحساب',
+    quota_exhausted_model: 'نفدت حصة النموذج',
     not_allowed: 'غير مسموح لهذا المشروع',
     unhealthy: 'غير سليم',
     no_tools: 'لا يستطيع استدعاء الأدوات',

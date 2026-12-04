@@ -26,6 +26,8 @@ export default {
     auto: 'PO가 선택함',
   },
   rejection: {
+    quota_exhausted: '계정 할당량 소진',
+    quota_exhausted_model: '모델 할당량 소진',
     not_allowed: '이 프로젝트에서 허용되지 않음',
     unhealthy: '비정상',
     no_tools: '도구를 호출할 수 없음',

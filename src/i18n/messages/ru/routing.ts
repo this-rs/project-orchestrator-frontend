@@ -26,6 +26,8 @@ export default {
     auto: 'PO выбрал',
   },
   rejection: {
+    quota_exhausted: 'Квота аккаунта исчерпана',
+    quota_exhausted_model: 'Квота модели исчерпана',
     not_allowed: 'Не разрешён для этого проекта',
     unhealthy: 'Неисправен',
     no_tools: 'Не умеет вызывать инструменты',

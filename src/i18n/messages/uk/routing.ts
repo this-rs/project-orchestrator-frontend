@@ -26,6 +26,8 @@ export default {
     auto: 'PO обрав',
   },
   rejection: {
+    quota_exhausted: 'Квоту облікового запису вичерпано',
+    quota_exhausted_model: 'Квоту моделі вичерпано',
     not_allowed: 'Не дозволено для цього проєкту',
     unhealthy: 'Несправний',
     no_tools: 'Не вміє викликати інструменти',

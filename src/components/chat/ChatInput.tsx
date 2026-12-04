@@ -1,6 +1,6 @@
 import { memo, useState, useRef, useCallback, useEffect, useLayoutEffect, useId, useMemo } from 'react'
 import { useAtom, useAtomValue, useStore } from 'jotai'
-import { chatAttachmentDeferredSendAtom, chatAttachmentsAtom, chatDraftInputAtom, chatDraftWorkspaceAtom, chatSelectedProjectAtom, chatSessionPermissionOverrideAtom, chatPermissionConfigAtom, chatMessageQueuesAtom, newConversationDraftKey, chatProviderTargetAtom, chatSessionToolPolicyAtom, chatSessionCapabilitiesAtom, chatSessionImagesCauseAtom, refsEnabledAtom, chatRefLabelsAtom, chatTimelineOpenAtom } from '@/atoms'
+import { chatAttachmentDeferredSendAtom, chatAttachmentsAtom, chatDraftInputAtom, chatDraftWorkspaceAtom, chatSelectedProjectAtom, chatSessionPermissionOverrideAtom, chatPermissionConfigAtom, chatMessageQueuesAtom, newConversationDraftKey, chatProviderTargetAtom, chatSessionToolPolicyAtom, chatSessionCapabilitiesAtom, chatSessionImagesCauseAtom, chatComposerEffectiveCapabilitiesAtom, refsEnabledAtom, chatRefLabelsAtom, chatTimelineOpenAtom } from '@/atoms'
 import { chatApi } from '@/services/chat'
 import { documentsApi } from '@/services/documents'
 import { ApiError } from '@/services/api'
@@ -51,6 +51,7 @@ import { MAX_REFS_PER_MESSAGE, type ChatReference, type RefKind } from '@/refs/t
 import type { RefSearchItem } from '@/refs/refsApi'
 import { findRefTokens, refToken } from '@/utils/messageRefs'
 import { useT, type MessageKey } from '@/i18n'
+import { routingRejectionLabel } from '@/constants/routing'
 import { VaultWaitBanner } from './VaultWaitBanner'
 import { ModelWaitBanner } from './ModelWaitBanner'
 import type { ImagesCause } from '@/atoms/providers'
@@ -185,6 +186,7 @@ export const ChatInput = memo(function ChatInput({ onSend, onQueue, onQueueOp, o
   const acceptsImages = useAtomValue(chatSessionCapabilitiesAtom).images
   // Why not: the model's own limit, or the agent engine not carrying images yet.
   const imagesCause = useAtomValue(chatSessionImagesCauseAtom)
+  const imageRejections = useAtomValue(chatComposerEffectiveCapabilitiesAtom)?.images.unavailable_reasons ?? []
   const { t } = useT()
   /**
    * Images turned away because the model takes none — said next to the
@@ -1034,13 +1036,14 @@ export const ChatInput = memo(function ChatInput({ onSend, onQueue, onQueueOp, o
         pendingSend={deferredSend}
         files={attachmentFiles}
       />}
-      {!answering && refusedImages.length > 0 && (
+      {!answering && !acceptsImages && refusedImages.length > 0 && (
         <p
           role="alert"
           data-testid="images-refused"
           className={`rounded-lg border border-amber-500/30 ${panelGlass.warning} px-2.5 py-1.5 text-[11px] text-amber-200`}
         >
           {t(IMAGES_REFUSED_KEYS[imagesCause ?? 'model'], { names: refusedImages.join(', ') })}
+          {imageRejections.length > 0 && <span> {imageRejections.map((reason) => routingRejectionLabel(t, reason)).join('; ')}</span>}
         </p>
       )}
       {trustDowngraded && !sessionId && (

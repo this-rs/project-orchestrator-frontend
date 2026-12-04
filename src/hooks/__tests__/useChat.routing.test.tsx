@@ -46,6 +46,11 @@ vi.mock('@/services', () => {
     },
   }
 })
+vi.mock('@/services/chat', () => ({ chatApi: {
+  getSession: vi.fn().mockResolvedValue({ cwd: '/tmp' }),
+  previewEffectiveCapabilities: vi.fn().mockResolvedValue({ images: { value: true, source: 'routing_pool', cause: 'pool_has_it', via: [{ provider: 'local-llama', model: 'qwen' }] } }),
+} }))
+
 vi.mock('@/services/routing', () => ({ routingApi: { get: vi.fn(), getProject: vi.fn() } }))
 
 import { chatApi } from '@/services'
@@ -253,4 +258,25 @@ describe('useChat.createSession — routing mode', () => {
     await send(r)
     expect(r.store.get(chatSessionRoutingAtom)?.routing_mode).toBe('primary')
   })
+})
+
+// Pins the actual useChat mount, not merely an isolated invocation of the new hook.
+it('an authenticated human draft reads prospective facts before opening any session', async () => {
+  const { authModeAtom, authModeConfirmedAtom, authTokenAtom, currentUserAtom, chatComposerEffectiveCapabilitiesAtom } = await import('@/atoms')
+  const { chatApi: previewApi } = await import('@/services/chat')
+  vi.mocked(previewApi.previewEffectiveCapabilities).mockClear()
+  vi.mocked(chatApi.createSession).mockClear()
+  const r = setup('full')
+  act(() => {
+    r.store.set(authModeAtom, 'required')
+    r.store.set(authModeConfirmedAtom, true)
+    r.store.set(authTokenAtom, `x.${btoa(JSON.stringify({ sub: 'person', exp: 4_000_000_000 }))}.sig`)
+    r.store.set(currentUserAtom, { id: 'person', email: 'person@example.test', name: 'Person' })
+    // The prospective current pair must be an actual named default, never guessed from Auto.
+    r.store.set(providersAtom, { ...PROVIDERS, default: { provider: 'local-llama', model: 'qwen', routed_by: 'default' } })
+  })
+  await waitFor(() => expect(previewApi.previewEffectiveCapabilities).toHaveBeenCalledTimes(1))
+  expect(previewApi.previewEffectiveCapabilities).toHaveBeenCalledWith({ provider_id: 'local-llama', model: 'qwen', routing_mode: 'full', explicit_model: false, provider_imposed: false }, expect.any(Function), expect.any(AbortSignal))
+  expect(r.store.get(chatComposerEffectiveCapabilitiesAtom)?.images.value).toBe(true)
+  expect(chatApi.createSession).not.toHaveBeenCalled()
 })

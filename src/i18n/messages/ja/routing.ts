@@ -26,6 +26,8 @@ export default {
     auto: 'PO が選択',
   },
   rejection: {
+    quota_exhausted: 'アカウントの利用枠を使い切りました',
+    quota_exhausted_model: 'モデルの利用枠を使い切りました',
     not_allowed: 'このプロジェクトでは許可されていません',
     unhealthy: '異常',
     no_tools: 'ツールを呼び出せません',

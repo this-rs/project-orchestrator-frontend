@@ -26,6 +26,8 @@ export default {
     auto: 'PO đã chọn',
   },
   rejection: {
+    quota_exhausted: 'Đã hết hạn mức tài khoản',
+    quota_exhausted_model: 'Đã hết hạn mức mô hình',
     not_allowed: 'Không được phép cho dự án này',
     unhealthy: 'Không ổn định',
     no_tools: 'Không gọi được công cụ',

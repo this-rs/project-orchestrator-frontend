@@ -26,6 +26,8 @@ export default {
     auto: 'PO a choisi',
   },
   rejection: {
+    quota_exhausted: 'Quota du compte épuisé',
+    quota_exhausted_model: 'Quota du modèle épuisé',
     not_allowed: 'Non autorisé pour ce projet',
     unhealthy: 'Hors service',
     no_tools: 'Ne sait pas appeler d\'outils',

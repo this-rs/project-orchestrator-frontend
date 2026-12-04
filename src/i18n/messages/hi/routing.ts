@@ -26,6 +26,8 @@ export default {
     auto: 'PO ने चुना',
   },
   rejection: {
+    quota_exhausted: 'खाते का कोटा समाप्त',
+    quota_exhausted_model: 'मॉडल का कोटा समाप्त',
     not_allowed: 'इस प्रोजेक्ट के लिए अनुमत नहीं',
     unhealthy: 'अस्वस्थ',
     no_tools: 'टूल नहीं बुला सकता',

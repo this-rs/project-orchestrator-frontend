@@ -1,4 +1,4 @@
-import { atom } from 'jotai'
+import { atom, type Getter } from 'jotai'
 import { atomWithStorage, createJSONStorage } from 'jotai/utils'
 import { ApiError } from '@/services/api'
 import { providersApi } from '@/services/providers'
@@ -22,9 +22,11 @@ import {
 import { routingApi } from '@/services/routing'
 import { conversationModeOfServer, type ConversationRoutingMode, type LearningStage, type RoutingSettingsResponse } from '@/types/routing'
 import { pickModelResolver } from '@/constants/providers'
-import { modeOf, type RoutingPick } from '@/utils/routingSelection'
+import { distinctModels, modeOf, type RoutingPick } from '@/utils/routingSelection'
 import { chatDraftWorkspaceAtom, newConversationDraftKey, chatPermissionConfigAtom, chatSelectedProjectAtom, chatSessionIdAtom, chatSessionModelAtom } from './chat'
-import type { EffectiveCapabilities } from '@/types/chat'
+import type { EffectiveCapabilities, PreviewEffectiveCapabilitiesRequest } from '@/types/chat'
+import { authModeAtom, authModeConfirmedAtom, authTokenAtom, currentUserAtom } from './auth'
+import { isHumanPreviewToken } from '@/utils/effectiveCapabilities'
 import { imagesLimitation, withEffectiveImages } from '@/constants/engine'
 
 /**
@@ -512,8 +514,8 @@ export const chatSessionCapabilitiesAtom = atom<ProviderCapabilities>((get) => {
     instance?.models.find((m) => m.id === model)?.capabilities?.images !== undefined
   // Routing only widens the winning snapshot/model/instance layer. A negative lower
   // catalogue layer or routing pool must never take away a positive session snapshot.
-  const effective = get(chatSessionEffectiveCapabilitiesAtom)?.images
-  if (effective?.source === 'routing_pool' && effective.value) return { ...merged, images: true }
+  const effective = get(chatComposerEffectiveCapabilitiesAtom)?.images
+  if (effective?.value && (effective.source === 'routing_pool' || !get(chatSessionIdAtom))) return { ...merged, images: true }
   if (!declared && merged.images && get(chatSessionEngineAtom).engine === 'agent') return { ...merged, images: false }
   return merged
 })
@@ -531,9 +533,65 @@ export const chatSessionImagesCauseAtom = atom((get) => {
   }
   return imagesLimitation(
     { ...declared, images: false },
-    get(chatSessionEffectiveCapabilitiesAtom),
+    get(chatComposerEffectiveCapabilitiesAtom),
     get(chatSessionProviderAtom)?.kind ?? instance?.kind,
   ) ?? 'unprobed'
+})
+
+/** The first opening and its prospective read MUST project the same menu choices. */
+export function draftOpeningChoice(get: Getter, slug: string) {
+  const chosenMode = get(chatDraftRoutingModeAtom)
+  const settings = get(routingSettingsAtom(slug)).settings
+  const mode = chosenMode ?? conversationModeOfServer(settings?.mode, get(chatPermissionConfigAtom)?.default_model)
+  const explicit = chosenMode ? chosenMode !== 'full' : settings ? get(chatForcedTargetAtom) : mode === 'primary'
+  const resolve = pickModelResolver(get(providersAtom))
+  const pool = chosenMode === 'mixed'
+    ? distinctModels(get(chatDraftSelectionAtom), resolve).map((pick) => ({ provider: pick.provider, model: resolve(pick) }))
+    : null
+  const picked = usablePickedProvider(get(providersAtom), get(chatSelectedProviderAtom))
+  const provider = explicit && picked && get(providersLoadStateAtom) !== 'unsupported' && get(providersAtom)?.providers.some((p) => p.id === picked) ? picked : undefined
+  return { chosenMode, mode, explicit, pool, provider }
+}
+
+export interface DraftPreviewScope {
+  request: PreviewEffectiveCapabilitiesRequest
+  workspace: string | null
+  userId: string
+}
+
+/** A memoized identity by reference: changing ANY draft/auth dependency invalidates old facts
+ * synchronously, before React's effect cleanup. No token is copied into a cache key or payload. */
+export const chatDraftPreviewScopeAtom = atom<DraftPreviewScope | null>((get) => {
+  if (get(chatSessionIdAtom) || get(authModeAtom) !== 'required' || !get(authModeConfirmedAtom)) return null
+  const userId = get(currentUserAtom)?.id
+  if (!userId || !isHumanPreviewToken(get(authTokenAtom), userId)) return null
+  const slug = get(chatRoutingSlugAtom)
+  const choice = draftOpeningChoice(get, slug)
+  const provider = choice.provider ?? get(chatTargetProviderIdAtom)
+  const selectedModel = choice.explicit ? get(chatSessionModelAtom) : null
+  const rawModel = selectedModel ?? get(chatDefaultModelAtom)
+  // The backend must name a real current pair; do not guess an id from Auto or an empty list.
+  if (!provider || !rawModel || rawModel === 'auto') return null
+  const model = pickModelResolver(get(providersAtom))({ provider, model: rawModel })
+  return {
+    workspace: get(chatDraftWorkspaceAtom), userId,
+    request: {
+      ...(slug ? { project_slug: slug } : {}), provider_id: provider, model,
+      explicit_model: !!selectedModel && selectedModel !== 'auto',
+      provider_imposed: choice.provider !== undefined,
+      routing_mode: choice.mode,
+      ...(choice.pool && choice.pool.length > 1 ? { routing_pool: choice.pool } : {}),
+    },
+  }
+})
+
+export const chatDraftEffectiveCapabilitiesStateAtom = atom<{ scope: DraftPreviewScope; capabilities: EffectiveCapabilities | null } | null>(null)
+
+/** Existing sessions always win. Draft results belong to ONE exact live draft/auth scope. */
+export const chatComposerEffectiveCapabilitiesAtom = atom<EffectiveCapabilities | null>((get) => {
+  if (get(chatSessionIdAtom)) return get(chatSessionEffectiveCapabilitiesAtom)
+  const state = get(chatDraftEffectiveCapabilitiesStateAtom)
+  return state?.scope === get(chatDraftPreviewScopeAtom) ? state?.capabilities ?? null : null
 })
 
 /**
