@@ -424,4 +424,45 @@ describe('ProviderInstanceForm — Claude Code distant (SSH)', () => {
     expect(body).not.toHaveProperty('vision')
     expect(body).not.toHaveProperty('vision_probe')
   })
+
+  it('does not offer vision controls outside openai_compatible (the backend refuses them)', async () => {
+    const kinds = ['anthropic', 'codex', 'acp', 'claude_code_remote'] as const
+    for (const kind of kinds) {
+      const id = `x-${kind}`
+      get.mockImplementation(async () => stored({ ...DEEPSEEK, id, kind } as ProviderInstance))
+      const utils = await mount({ ...DEEPSEEK, id, kind } as ProviderInstance)
+      expect(screen.queryByRole('combobox', { name: 'Declared vision' })).toBeNull()
+      expect(screen.queryByRole('combobox', { name: 'Measure vision by a one-pixel probe' })).toBeNull()
+      utils.unmount()
+    }
+  })
+
+  it('clearing a declared vision sends null, never a false claim', async () => {
+    await mount()
+    pick('Declared vision', 'Every model reads images')
+    pick('Declared vision', 'Not declared (unknown)')
+    fireEvent.click(screen.getByRole('button', { name: 'Save' }))
+    await waitFor(() => expect(onSaved).toHaveBeenCalled())
+    const body = update.mock.calls[0][1] as Record<string, unknown>
+    expect(body.vision).toBeNull()
+  })
+
+  it('declaring no vision sends false (a known negative), never a silent unknown', async () => {
+    await mount()
+    pick('Declared vision', 'No model reads images')
+    fireEvent.click(screen.getByRole('button', { name: 'Save' }))
+    await waitFor(() => expect(onSaved).toHaveBeenCalled())
+    const body = update.mock.calls[0][1] as Record<string, unknown>
+    expect(body.vision).toBe(false)
+  })
+
+  it('turning the probe on then off sends false, not a lingering opt-in', async () => {
+    await mount()
+    pick('Measure vision by a one-pixel probe', 'On')
+    pick('Measure vision by a one-pixel probe', 'Off')
+    fireEvent.click(screen.getByRole('button', { name: 'Save' }))
+    await waitFor(() => expect(onSaved).toHaveBeenCalled())
+    const body = update.mock.calls[0][1] as Record<string, unknown>
+    expect(body.vision_probe).toBe(false)
+  })
 })

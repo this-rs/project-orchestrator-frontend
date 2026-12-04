@@ -129,6 +129,9 @@ function EditForm({
   const process = isProcessKind(kind)
   const acp = kind === 'acp'
   const isRemote = kind === REMOTE_KIND
+  // Vision and the probe ride `EndpointQuirks` of the `openai_compatible` endpoint only: the
+  // backend refuses them elsewhere, so the form must neither show nor send them there.
+  const isOpenAiCompatible = kind === 'openai_compatible'
   /** The full URL is unknown (no read route): an empty field then means "unchanged", not "none". */
   const urlUnknown = !process && !savedUrl
   const [label, setLabel] = useState(stored?.label ?? instance.label ?? '')
@@ -294,10 +297,10 @@ function EditForm({
     // The declared window: sent only when touched. Empty = `null`, which CLEARS
     // it (back to unknown); an empty string is not a number the backend accepts.
     if (windowTouched) p.context_window = declaredWindow.trim() === '' ? null : Number(declaredWindow.trim())
-    // Vision: sent only when touched. Empty = `null` (clears the declaration);
-    // the boolean is a declaration, never a measurement.
-    if (visionTouched) p.vision = declaredVision === '' ? null : declaredVision === 'true'
-    if (visionProbeTouched) p.vision_probe = visionProbe
+    // Vision: sent only when touched AND the kind supports it (openai_compatible). Empty =
+    // `null` (clears the declaration); the boolean is a declaration, never a measurement.
+    if (isOpenAiCompatible && visionTouched) p.vision = declaredVision === '' ? null : declaredVision === 'true'
+    if (isOpenAiCompatible && visionProbeTouched) p.vision_probe = visionProbe
     return p
   }
 
@@ -520,39 +523,43 @@ function EditForm({
             />
           </FormField>
         </div>
-        <div className="min-w-0">
-          <Select
-            label={t('providerAdmin.form.vision')}
-            help={t('providerAdmin.form.visionHelp')}
-            value={declaredVision}
-            onChange={(v) => {
-              setDeclaredVision(v as '' | 'true' | 'false')
-              setVisionTouched(true)
-              edited()
-            }}
-            options={[
-              { value: '', label: t('providerAdmin.form.visionUnknown') },
-              { value: 'true', label: t('providerAdmin.form.visionYes') },
-              { value: 'false', label: t('providerAdmin.form.visionNo') },
-            ]}
-          />
-        </div>
-        <div className="min-w-0">
-          <Select
-            label={t('providerAdmin.form.visionProbe')}
-            help={t('providerAdmin.form.visionProbeHelp')}
-            value={visionProbe ? 'true' : 'false'}
-            onChange={(v) => {
-              setVisionProbe(v === 'true')
-              setVisionProbeTouched(true)
-              edited()
-            }}
-            options={[
-              { value: 'false', label: t('providerAdmin.form.visionProbeOff') },
-              { value: 'true', label: t('providerAdmin.form.visionProbeOn') },
-            ]}
-          />
-        </div>
+        {isOpenAiCompatible && (
+          <>
+            <div className="min-w-0">
+              <Select
+                label={t('providerAdmin.form.vision')}
+                help={t('providerAdmin.form.visionHelp')}
+                value={declaredVision}
+                onChange={(v) => {
+                  setDeclaredVision(v as '' | 'true' | 'false')
+                  setVisionTouched(true)
+                  edited()
+                }}
+                options={[
+                  { value: '', label: t('providerAdmin.form.visionUnknown') },
+                  { value: 'true', label: t('providerAdmin.form.visionYes') },
+                  { value: 'false', label: t('providerAdmin.form.visionNo') },
+                ]}
+              />
+            </div>
+            <div className="min-w-0">
+              <Select
+                label={t('providerAdmin.form.visionProbe')}
+                help={t('providerAdmin.form.visionProbeHelp')}
+                value={visionProbe ? 'true' : 'false'}
+                onChange={(v) => {
+                  setVisionProbe(v === 'true')
+                  setVisionProbeTouched(true)
+                  edited()
+                }}
+                options={[
+                  { value: 'false', label: t('providerAdmin.form.visionProbeOff') },
+                  { value: 'true', label: t('providerAdmin.form.visionProbeOn') },
+                ]}
+              />
+            </div>
+          </>
+        )}
         <div className="min-w-0">
           <Select
             label={t('providerAdmin.form.keyRef')}
