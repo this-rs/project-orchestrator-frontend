@@ -169,9 +169,12 @@ describe('the frames replay in the reducers', () => {
     for (const init of inits.filter((e) => 'capabilities' in e)) {
       const rt = readSystemInitRuntime(init)
       expect(rt.provider?.id).toBeTruthy()
-      // The historical target fixtures carry 18 required fields. Image evidence is additive;
-      // old persisted frames remain valid and must normalise it to unknown, not inherit it.
-      const carriedKeys = CAPABILITY_KEYS.filter((key) => key !== 'images_source' || key in rt.capabilities!)
+      // The historical target fixtures carry 18 required fields. Image evidence and the
+      // per-point hook capability are additive; old persisted frames remain valid and must
+      // not be required to carry either.
+      const carriedKeys = CAPABILITY_KEYS.filter(
+        (key) => (key === 'images_source' || key === 'hook_points' ? key in rt.capabilities! : true),
+      )
       expect(Object.keys(rt.capabilities!).sort()).toEqual([...carriedKeys].sort())
       // Every carried value is understood: normalising over the floor keeps none of the floor's defaults by accident.
       const caps = normalizeCapabilities(rt.capabilities, MINIMAL_CAPABILITIES)

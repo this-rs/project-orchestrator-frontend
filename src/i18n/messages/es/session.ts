@@ -69,7 +69,7 @@ export default {
   harness: {
     hooks: "Los hooks síncronos por herramienta no están disponibles; PO puede usar un mecanismo alternativo alrededor del turno",
     hooks_fallback: "PO activa los skills al inicio del turno y las redirecciones después, no de forma síncrona alrededor de cada herramienta",
-    hook_points: "Puntos de hook que aplica el motor: {{served}}; no portados: {{missing}}",
+    hook_points: "Puntos de hook que aplica el motor: {served}; no portados: {missing}",
     message_queue: "Un mensaje enviado durante un turno se rechaza en lugar de ponerse en cola",
     auto_continue: "La continuación automática aún no está disponible",
     retry: "Los turnos fallidos aún no se reintentan automáticamente",

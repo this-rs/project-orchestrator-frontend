@@ -176,6 +176,33 @@ export const HOOK_POINTS: readonly HookPoint[] = [
 ]
 
 /**
+ * The one normalisation of `hook_points`, shared by the normalizer and the banner: absent
+ * (`undefined`/`null`) ⇒ `undefined` (the old global meaning, derived from `hooks`); a value
+ * that is not an object (a string, an array…) ⇒ all `false`, conservative — nothing is trusted
+ * from a declaration that is not a shape; an object ⇒ each sub-field is a boolean or `false`.
+ */
+export function normalizeHookPoints(raw: unknown): HookPoints | undefined {
+  if (raw === undefined || raw === null) return undefined
+  if (typeof raw !== 'object' || Array.isArray(raw)) {
+    return {
+      session_start: false,
+      user_prompt_submit: false,
+      before_stop: false,
+      before_subagent_stop: false,
+      notification: false,
+    }
+  }
+  const hp = raw as Record<string, unknown>
+  return {
+    session_start: typeof hp.session_start === 'boolean' ? hp.session_start : false,
+    user_prompt_submit: typeof hp.user_prompt_submit === 'boolean' ? hp.user_prompt_submit : false,
+    before_stop: typeof hp.before_stop === 'boolean' ? hp.before_stop : false,
+    before_subagent_stop: typeof hp.before_subagent_stop === 'boolean' ? hp.before_subagent_stop : false,
+    notification: typeof hp.notification === 'boolean' ? hp.notification : false,
+  }
+}
+
+/**
  * What the UI shows per point, all EIGHT of them. The SDK's `hook_points` only carries the
  * five lifecycle ones; the three loop points are governed by `hooks` (`in_protocol` ⇒ the
  * provider calls them). When `hook_points` is absent, the five fall back to `hooks` — the old
@@ -413,18 +440,10 @@ export function normalizeCapabilities(
   }
   out.sandbox = oneOf<SandboxLevel>(r.sandbox, ['none', 'workspace', 'full']) ?? out.sandbox
   out.hooks = oneOf<HooksSupport>(r.hooks, ['in_protocol', 'command', 'none']) ?? out.hooks
-  // Known booleans only, and never fabricated when the field is absent: an absent
-  // `hook_points` keeps `undefined` (derived from `hooks`), never a made-up `false`.
-  if (r.hook_points !== undefined && typeof r.hook_points === 'object' && r.hook_points !== null) {
-    const hp = r.hook_points as Record<string, unknown>
-    out.hook_points = {
-      session_start: typeof hp.session_start === 'boolean' ? hp.session_start : false,
-      user_prompt_submit: typeof hp.user_prompt_submit === 'boolean' ? hp.user_prompt_submit : false,
-      before_stop: typeof hp.before_stop === 'boolean' ? hp.before_stop : false,
-      before_subagent_stop: typeof hp.before_subagent_stop === 'boolean' ? hp.before_subagent_stop : false,
-      notification: typeof hp.notification === 'boolean' ? hp.notification : false,
-    }
-  }
+  // Always recomputed from the snapshot, never inherited from the base: a snapshot that
+  // declares `hooks` WITHOUT `hook_points` means the old global meaning, so a base value (a
+  // catalogue's, for instance) must not leak into this session.
+  out.hook_points = normalizeHookPoints(r.hook_points)
   out.subagents = oneOf<SubagentsSupport>(r.subagents, ['nested', 'separate_thread', 'none']) ?? out.subagents
   out.cost = toCostBasis(r.cost) ?? out.cost
   // Do not inherit a previous model's evidence when the wire supplies a new image gate.

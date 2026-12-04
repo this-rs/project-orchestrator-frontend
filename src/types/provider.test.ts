@@ -188,6 +188,20 @@ describe('capabilities', () => {
     expect(Object.values(hookPointSupport(MINIMAL_CAPABILITIES)).every((v) => v === false)).toBe(true)
   })
 
+  it('treats a malformed hook_points as all-false, and never inherits a base value', () => {
+    // A wrong-typed declaration (string, array) is present but untrustable: all false.
+    expect(normalizeCapabilities({ hooks: 'none', hook_points: 'yes' }, MINIMAL_CAPABILITIES).hook_points).toEqual({
+      session_start: false, user_prompt_submit: false, before_stop: false, before_subagent_stop: false, notification: false,
+    })
+    expect(normalizeCapabilities({ hooks: 'none', hook_points: ['session_start'] }, MINIMAL_CAPABILITIES).hook_points).toEqual({
+      session_start: false, user_prompt_submit: false, before_stop: false, before_subagent_stop: false, notification: false,
+    })
+    // A snapshot that declares `hooks` WITHOUT `hook_points` means the old global meaning:
+    // a base's hook_points (a catalogue's) must not leak into the session.
+    const catalogueBase = { ...MINIMAL_CAPABILITIES, hook_points: { session_start: true, user_prompt_submit: true, before_stop: false, before_subagent_stop: false, notification: true } }
+    expect(normalizeCapabilities({ hooks: 'none' }, catalogueBase).hook_points).toBeUndefined()
+  })
+
   it('reads the context window, and keeps "unknown" as null (never an implicit size)', () => {
     expect(normalizeCapabilities({ context_window: { value: 32768, source: 'probed' } }).context_window).toEqual({ value: 32768, source: 'probed' })
     expect(normalizeCapabilities({ context_window: null }, { ...CLAUDE_CODE_CAPABILITIES, context_window: { value: 1, source: 'assumed' } }).context_window).toBeNull()

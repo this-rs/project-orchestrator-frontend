@@ -25,7 +25,7 @@
 // A capability that is present yields nothing at all.
 
 import type { MessageKey } from '@/i18n'
-import { HOOK_POINTS, type HookPoint, type ProviderCapabilities, type ProviderKind } from '@/types/provider'
+import { HOOK_POINTS, normalizeHookPoints, type HookPoint, type ProviderCapabilities, type ProviderKind } from '@/types/provider'
 import type { EffectiveCapability } from '@/types/chat'
 
 export type DegradationCause = 'harness' | 'installation' | 'model' | 'unprobed' | 'routing'
@@ -180,26 +180,26 @@ function contextWindowUnprobed(declared: DeclaredCapabilities | null | undefined
  * labels then say everything, and no per-point line is invented.
  */
 function declaredHookPoints(declared?: DeclaredCapabilities | null): { served: string; missing: string } | null {
-  const raw = declared?.hook_points
-  if (!raw || typeof raw !== 'object') return null
-  const hp = raw as Record<string, unknown>
+  const np = normalizeHookPoints(declared?.hook_points)
   const loop = declared?.hooks === 'in_protocol'
   const support: Record<HookPoint, boolean> = {
     before_tool: loop,
     after_tool: loop,
     before_compaction: loop,
-    session_start: typeof hp.session_start === 'boolean' ? hp.session_start : loop,
-    user_prompt_submit: typeof hp.user_prompt_submit === 'boolean' ? hp.user_prompt_submit : loop,
-    before_stop: typeof hp.before_stop === 'boolean' ? hp.before_stop : loop,
-    before_subagent_stop: typeof hp.before_subagent_stop === 'boolean' ? hp.before_subagent_stop : loop,
-    notification: typeof hp.notification === 'boolean' ? hp.notification : loop,
+    // A declared-but-malformed `hook_points` is `false`, never `loop`: only an ABSENT field
+    // falls back to the old global meaning.
+    session_start: np?.session_start ?? loop,
+    user_prompt_submit: np?.user_prompt_submit ?? loop,
+    before_stop: np?.before_stop ?? loop,
+    before_subagent_stop: np?.before_subagent_stop ?? loop,
+    notification: np?.notification ?? loop,
   }
   const served = HOOK_POINTS.filter((point) => support[point])
-  if (served.length === 0) return null
-  return {
-    served: served.join(', '),
-    missing: HOOK_POINTS.filter((point) => !support[point]).join(', '),
-  }
+  const missing = HOOK_POINTS.filter((point) => !support[point])
+  // No line when nothing is served (the hooks labels say it) nor when nothing is missing
+  // (everything is served: there is no "not ported" to report).
+  if (served.length === 0 || missing.length === 0) return null
+  return { served: served.join(', '), missing: missing.join(', ') }
 }
 
 export function classifyDegradations(
