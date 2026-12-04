@@ -53,6 +53,10 @@ export default {
       heading: "Grenzen dieses Modells oder Anbieters",
       note: "So wie der Anbieter sie für dieses Modell angibt.",
     },
+    routing: {
+      heading: "Bildroute nicht verfügbar",
+      note: "Routing-Beschränkungen, keine gemessene Einschränkung der Bildverarbeitung des Modells.",
+    },
     unprobed: {
       heading: "Noch nicht gemessen",
       note: "Unbekannt heißt nicht fehlend.",
@@ -63,7 +67,8 @@ export default {
     resume_after_restart: "Diese Unterhaltung wird nach einem Serverneustart nicht fortgesetzt: Das Verzeichnis der nativen Unterhaltungen liegt in einem Git-Repository (oft ein versioniertes Home-Verzeichnis), daher wird sie im Speicher gehalten statt dort geschrieben, wo ein Commit sie veröffentlichen könnte. Verschieben Sie das Datenverzeichnis des Servers aus diesem Repository.",
   },
   harness: {
-    hooks: "Hooks (Skills, Umleitungen nach Tools) laufen noch nicht",
+    hooks: "Synchrone Hooks pro Werkzeug sind nicht verfügbar; PO kann einen Ersatzablauf um den Turn verwenden",
+    hooks_fallback: "PO aktiviert Skills zu Turn-Beginn und Umleitungen danach, nicht synchron vor und nach jedem Werkzeug",
     message_queue: "Eine während eines Zugs gesendete Nachricht wird abgelehnt statt eingereiht",
     auto_continue: "Automatisches Fortsetzen ist noch nicht verfügbar",
     retry: "Fehlgeschlagene Züge werden noch nicht automatisch wiederholt",
@@ -71,10 +76,13 @@ export default {
     nats: "Live-Ereignisse zwischen Sitzungen (NATS) sind noch nicht angebunden",
     enrichment: "Die Anreicherung von Nachrichten mit Entitäten ist noch nicht angebunden",
     images: "Bilder werden noch nicht an das Modell übergeben",
-    images_wire: "Bilder werden noch nicht an diesen Provider übergeben: das Modell selbst wurde nie gefragt",
+    images_adapter: "Bilder werden noch nicht an diesen Provider übergeben: das Modell selbst wurde nie gefragt",
     tools: "Tools werden noch nicht an das Modell übergeben",
     subagents: "Die Aktivität von Sub-Agenten wird nicht angezeigt, und der Host bietet keinen Ersatz durch Kind-Sitzungen",
     unknown: "{feature}: noch nicht verfügbar",
+  },
+  routing: {
+    images_pool_unavailable: "Keine Bildroute ist derzeit verfügbar: Zugriff, Kontingent, Kontext oder andere Routing-Regeln können Kandidaten ausschließen",
   },
   model: {
     images: "Dieses Modell akzeptiert keine Bilder",
@@ -83,10 +91,13 @@ export default {
     project_orchestrator_tools: "Dieser Anbieter kann die Tools von Project Orchestrator nicht tragen (kein MCP-Server pro Sitzung)",
   },
   unprobed: {
+    images: "Die Bildunterstützung dieses Modells/Anbieters wurde nicht festgestellt",
     context_window: "Kontextfenster noch nicht geprüft: Das heißt nicht, dass dem Modell ein langer Kontext fehlt",
     compaction: "Das Kontextfenster des Modells ist unbekannt, daher findet keine automatische Verdichtung statt",
   },
   images: {
+    unprobed: "Die Bildunterstützung dieses Modells/Anbieters wurde nicht festgestellt. Nicht angehängt: {names}.",
+    routing_unavailable: "Aufgrund der Routing-Regeln ist derzeit keine Bildroute verfügbar. Nicht angehängt: {names}.",
     model: "Dieses Modell akzeptiert keine Bilder. Nicht angehängt: {names}.",
     harness: "Die Agent-Engine von Project Orchestrator übergibt noch keine Bilder an das Modell. Nicht angehängt: {names}.",
   },

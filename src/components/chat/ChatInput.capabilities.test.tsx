@@ -36,7 +36,7 @@ function setup(options: { images?: boolean; disabled?: boolean; disabledReason?:
   if (options.agentEngine) store.set(chatSessionEngineAtom, { engine: 'agent', degraded: ['message_queue'] })
   if (options.images !== undefined) {
     store.set(chatSessionProviderAtom, { id: 'local-llama', kind: 'openai_compatible' })
-    store.set(chatSessionCapabilitiesSnapshotAtom, { images: options.images })
+    store.set(chatSessionCapabilitiesSnapshotAtom, { images: options.images, images_source: 'configured' })
   }
   const utils = render(
     <Provider store={store}>
@@ -75,7 +75,7 @@ describe('images refused: whose limit it is', () => {
     fireEvent.change(fileInput, { target: { files: [png] } })
     expect(uploadMock).not.toHaveBeenCalled()
     const notice = screen.getByRole('alert').textContent ?? ''
-    expect(notice).toMatch(/agent engine does not pass images to the model yet/)
+    expect(notice).toMatch(/Image support has not been established/)
     expect(notice).not.toContain(IMAGES_UNSUPPORTED_TEXT)
     expect(notice).toContain('shot.png')
   })

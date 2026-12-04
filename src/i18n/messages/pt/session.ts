@@ -53,6 +53,10 @@ export default {
       heading: "Limites deste modelo ou provedor",
       note: "Conforme o provedor os declara para este modelo.",
     },
+    routing: {
+      heading: "Rota de imagens indisponível",
+      note: "Restrições de roteamento, não uma limitação visual medida do modelo.",
+    },
     unprobed: {
       heading: "Ainda não medido",
       note: "Desconhecido não significa ausente.",
@@ -63,7 +67,8 @@ export default {
     resume_after_restart: "Esta conversa não será retomada após reiniciar o servidor: a pasta das conversas nativas está dentro de um repositório git (muitas vezes uma pasta pessoal versionada), por isso fica em memória em vez de ser gravada onde um commit poderia publicá-la. Mova a pasta de dados do servidor para fora desse repositório.",
   },
   harness: {
-    hooks: "Os hooks (skills, redirecionamentos após ferramenta) ainda não são executados",
+    hooks: "Os hooks síncronos por ferramenta não estão disponíveis; o PO pode usar uma alternativa ao redor do turno",
+    hooks_fallback: "O PO ativa os skills no início do turno e os redirecionamentos depois, não de forma síncrona em cada ferramenta",
     message_queue: "Uma mensagem enviada durante um turno é recusada em vez de entrar na fila",
     auto_continue: "A continuação automática ainda não está disponível",
     retry: "Turnos com falha ainda não são repetidos automaticamente",
@@ -71,10 +76,13 @@ export default {
     nats: "Os eventos ao vivo entre sessões (NATS) ainda não estão conectados",
     enrichment: "O enriquecimento de mensagens com entidades ainda não está conectado",
     images: "As imagens ainda não são enviadas ao modelo",
-    images_wire: "As imagens ainda não são enviadas a este provider: o modelo em si nunca foi questionado",
+    images_adapter: "As imagens ainda não são enviadas a este provider: o modelo em si nunca foi questionado",
     tools: "As ferramentas ainda não são enviadas ao modelo",
     subagents: "A atividade dos subagentes não é mostrada, e o host não oferece sessões filhas como alternativa",
     unknown: "{feature}: ainda não disponível",
+  },
+  routing: {
+    images_pool_unavailable: "Nenhuma rota de imagens está disponível: acesso, cota, contexto ou outras restrições podem excluir candidatos",
   },
   model: {
     images: "Este modelo não aceita imagens",
@@ -83,10 +91,13 @@ export default {
     project_orchestrator_tools: "Este provedor não pode receber as ferramentas do Project Orchestrator (sem servidor MCP por sessão)",
   },
   unprobed: {
+    images: "O suporte a imagens deste modelo/provedor não foi estabelecido",
     context_window: "Janela de contexto ainda não sondada: isso não significa que o modelo não tenha contexto longo",
     compaction: "A janela de contexto do modelo é desconhecida, então não há compactação automática",
   },
   images: {
+    unprobed: "O suporte a imagens deste modelo/provedor não foi estabelecido. Não anexado: {names}.",
+    routing_unavailable: "Nenhuma rota de imagens está disponível devido às restrições de roteamento. Não anexado: {names}.",
     model: "Este modelo não aceita imagens. Não anexado: {names}.",
     harness: "O motor de agente do Project Orchestrator ainda não envia imagens ao modelo. Não anexado: {names}.",
   },

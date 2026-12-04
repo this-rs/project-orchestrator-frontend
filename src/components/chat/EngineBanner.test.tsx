@@ -5,7 +5,7 @@ import { EngineBanner } from './EngineBanner'
 
 /** The DeepSeek session of 09/10/2026: engine gaps, images refused by the model, context window probed. */
 const DEEPSEEK_DEGRADED = ['message_queue', 'auto_continue', 'nats', 'enrichment', 'images']
-const DEEPSEEK_CAPS = { images: false, tools: true, resume: true, context_window: { value: 131072, source: 'probed' } }
+const DEEPSEEK_CAPS = { images: false, images_source: 'probed', tools: true, resume: true, context_window: { value: 131072, source: 'probed' } }
 
 describe('classifyDegradations', () => {
   it('sorts the DeepSeek list into engine gaps and one model limit', () => {
@@ -23,7 +23,7 @@ describe('classifyDegradations', () => {
   })
 
   it('a capability the model declares present is the engine’s gap, never the model’s', () => {
-    expect(classifyDegradations(['images'], { images: true })).toEqual([{ id: 'images', cause: 'harness' }])
+    expect(classifyDegradations(['images'], { images: true })).toEqual([{ id: 'images_adapter', cause: 'harness' }])
   })
 
   it('an unknown context window is "not probed yet", a known one says nothing', () => {
@@ -90,7 +90,7 @@ describe('EngineBanner', () => {
   })
 
   it('each cause is named in words with its own heading, never by colour alone', () => {
-    render(<EngineBanner degraded={['hooks', 'images']} declared={{ images: false, context_window: null }} />)
+    render(<EngineBanner degraded={['hooks', 'images']} declared={{ images: false, images_source: 'configured', context_window: null }} />)
     for (const cause of ['harness', 'model', 'unprobed']) {
       const section = screen.getByTestId(`engine-banner-${cause}`)
       expect(section.getAttribute('aria-label')).toBeTruthy()
@@ -101,7 +101,7 @@ describe('EngineBanner', () => {
   it('keeps an unknown id visible, as an engine gap', () => {
     render(<EngineBanner degraded={['hooks', 'brand_new_thing']} />)
     const harness = screen.getByTestId('engine-banner-harness')
-    expect(harness.textContent).toMatch(/Hooks .* do not run yet/)
+    expect(harness.textContent).toMatch(/Synchronous per-tool hooks are unavailable/)
     expect(harness.textContent).toMatch(/brand new thing: not available yet/)
   })
 
@@ -209,17 +209,17 @@ describe('classifyDegradations — an adapter that refuses images itself', () =>
   it('Codex and ACP: the images are OUR gap, the model was never asked', () => {
     expect(classifyDegradations(['hooks', 'images'], { images: false }, 'codex')).toEqual([
       { id: 'hooks', cause: 'harness' },
-      { id: 'images_wire', cause: 'harness' },
+      { id: 'images_adapter', cause: 'harness' },
     ])
-    expect(classifyDegradations(['images'], { images: false }, 'acp')).toEqual([{ id: 'images_wire', cause: 'harness' }])
+    expect(classifyDegradations(['images'], { images: false }, 'acp')).toEqual([{ id: 'images_adapter', cause: 'harness' }])
   })
 
   it('a provider that was really asked keeps the model’s limit', () => {
-    expect(classifyDegradations(['images'], { images: false }, 'openai_compatible')).toEqual([{ id: 'images', cause: 'model' }])
-    // No kind on the wire (an older backend): unchanged, exactly as before this parameter existed.
-    expect(classifyDegradations(['images'], { images: false })).toEqual([{ id: 'images', cause: 'model' }])
+    expect(classifyDegradations(['images'], { images: false, images_source: 'probed' }, 'openai_compatible')).toEqual([{ id: 'images', cause: 'model' }])
+    // No provenance on an older backend: unknown is not a model refusal.
+    expect(classifyDegradations(['images'], { images: false })).toEqual([{ id: 'images_unprobed', cause: 'unprobed' }])
     // An unknown kind is not a text-only wire: nothing is claimed of it.
-    expect(classifyDegradations(['images'], { images: false }, 'some-new-kind')).toEqual([{ id: 'images', cause: 'model' }])
+    expect(classifyDegradations(['images'], { images: false }, 'some-new-kind')).toEqual([{ id: 'images_unprobed', cause: 'unprobed' }])
   })
 
   it('the model group never repeats the images once they are ours', () => {
@@ -243,5 +243,22 @@ describe('EngineBanner — a Codex session and its images', () => {
     expect(harness.textContent).toMatch(/the model itself was never asked/)
     expect(harness.textContent).not.toMatch(/This model does not accept images/)
     expect(screen.queryByTestId('engine-banner-model')).toBeNull()
+  })
+})
+
+
+describe('hooks fallback scope', () => {
+  it('says the around-turn fallback runs, without promising per-tool synchronism', () => {
+    render(<EngineBanner degraded={['hooks_fallback']} />)
+    const banner = screen.getByTestId('engine-banner').textContent ?? ''
+    expect(banner).toContain('PO runs skills at turn start and redirects after the turn')
+    expect(banner).toContain('not synchronously around each tool')
+    expect(banner).not.toContain('do not run yet')
+  })
+  it('does not infer an active fallback from hooks alone (runner or old server)', () => {
+    render(<EngineBanner degraded={['hooks']} />)
+    const banner = screen.getByTestId('engine-banner').textContent ?? ''
+    expect(banner).toContain('may use a fallback around the turn')
+    expect(banner).not.toContain('PO runs skills at turn start')
   })
 })

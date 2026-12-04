@@ -1,10 +1,10 @@
 // ============================================================================
-// ENGINE — why a feature is missing from a session, in four honest causes
+// ENGINE — why a feature is missing from a session, with explicit causes
 // ============================================================================
 //
 // With `CHAT_PROVIDER_PATH=agent` the session runs on the nexus engine. The
 // server lists what is missing in `system_init.degraded_features`; the session's
-// `capabilities` say what the model itself can do. Those are different stories
+// `capabilities` and their evidence say what the session can do. Those are different stories
 // and the interface must not mix them up:
 //
 // - `harness`  — Project Orchestrator's engine has not ported it yet (message
@@ -28,7 +28,7 @@ import type { MessageKey } from '@/i18n'
 import type { ProviderCapabilities, ProviderKind } from '@/types/provider'
 import type { EffectiveCapability } from '@/types/chat'
 
-export type DegradationCause = 'harness' | 'installation' | 'model' | 'unprobed'
+export type DegradationCause = 'harness' | 'installation' | 'model' | 'unprobed' | 'routing'
 
 export interface Degradation {
   /** Feature id (`message_queue`, `images`, `context_window`…). */
@@ -40,7 +40,7 @@ export interface Degradation {
 export type DeclaredCapabilities = Partial<Record<keyof ProviderCapabilities, unknown>>
 
 /** Features the engine itself carries (or not yet): never a limit of the model. */
-export const HARNESS_FEATURES: readonly string[] = ['message_queue', 'auto_continue', 'nats', 'enrichment', 'hooks', 'retry']
+export const HARNESS_FEATURES: readonly string[] = ['message_queue', 'auto_continue', 'nats', 'enrichment', 'hooks', 'hooks_fallback', 'retry']
 
 /**
  * Features missing because of the server installation, not of the engine or the
@@ -62,69 +62,78 @@ const CAPABILITY_OF: Readonly<Record<string, keyof ProviderCapabilities>> = {
   project_orchestrator_tools: 'per_session_mcp',
 }
 
-export const CAUSE_ORDER: readonly DegradationCause[] = ['installation', 'harness', 'model', 'unprobed']
+export const CAUSE_ORDER: readonly DegradationCause[] = ['installation', 'harness', 'routing', 'model', 'unprobed']
 
 /**
- * F-R4 — what the routing candidates make of `images`, as degraded ids (cause `model`: a limit of
- * the models within reach, never our engine's gap):
- * - `routing_images` — PO routes and none of its candidates reads images;
- * - `images_pool_unbuilt` — PO routes but its pool is not built yet: the opening model's limit
- *   stands, said with its cause (not probed is not absent).
+ * Routing facts are kept distinct: known vision refusals, an unbuilt pool, or
+ * candidates excluded by other constraints. Unavailability is not a vision refusal.
  */
 export const ROUTING_IMAGES = 'routing_images'
 export const IMAGES_POOL_UNBUILT = 'images_pool_unbuilt'
-const ROUTING_FEATURES: readonly string[] = [ROUTING_IMAGES, IMAGES_POOL_UNBUILT]
 
-/**
- * Kinds whose `images` is refused by OUR adapter before any model call: the Codex
- * app-server wire carries text only (nexus `providers/codex/mod.rs` and `wire.rs`,
- * `images: no (A12)`), and the ACP adapter refuses them "whatever
- * `promptCapabilities.image` says" (nexus `providers/acp/mod.rs`). Both hard-code
- * `images: false`, so that `false` — and the `images` entry the engine derives from
- * it — says nothing of the model: the model was never asked.
- * A kind leaves this list the day its adapter carries images AND measures them
- * (nexus CODEX-WIRE); until then the banner must not call it a limit of the model.
- */
-export const WIRE_WITHOUT_IMAGES: readonly ProviderKind[] = ['codex', 'acp']
+/** Why images are unavailable. Shared by the banner and composer; never enables the gate. */
+export type ImagesCause = 'model' | 'harness' | 'unprobed' | 'routing' | 'routing_unprobed' | 'routing_unavailable'
 
-/** The id that replaces `images` for a kind of [`WIRE_WITHOUT_IMAGES`]: our gap, never the model's. */
-export const IMAGES_WIRE_NOT_PORTED = 'images_wire'
+export const IMAGES_ADAPTER = 'images_adapter'
+export const IMAGES_UNPROBED = 'images_unprobed'
+export const IMAGES_POOL_UNAVAILABLE = 'images_pool_unavailable'
 
-/** Whether this kind's adapter refuses images itself, whatever the model can do. */
-export function wireLacksImages(kind: ProviderKind | null | undefined): boolean {
-  return !!kind && WIRE_WITHOUT_IMAGES.includes(kind)
-}
-
-/** The effective `images` fact of a session (`ChatSession.effective_capabilities.images`), as far as this module needs it. */
+/** The effective image fact, as far as the diagnostics need it. */
 export interface EffectiveImagesFact {
   images: Pick<EffectiveCapability, 'value' | 'source' | 'cause'>
 }
 
 /**
- * The engine's list and the declared capabilities, with `images` read from the routing candidates
- * when PO routes (F-R4, decision 11cefdb2). The banner then never says "this model does not accept
- * images" when PO can route the turn to a model that does:
- * - routing pool, a candidate reads images → no `images` line at all;
- * - routing pool, none does → `routing_images` (the pool's limit, honestly said);
- * - snapshot because the pool is not built → `images_pool_unbuilt` in place of the model's line;
- * - otherwise (no routing, no router, the model reads images) → unchanged.
- * A "no" only ever replaces a "no": it applies when the model itself is said not to read images
- * (`images` in the engine's list, or declared `false`) — never narrows a capability.
- * Returns the very same arrays/objects when nothing changes.
+ * A capability is operational; its source says who established it. A negative bool alone
+ * is NOT proof that the model refuses images. Older Codex/ACP adapters did hard-code it,
+ * so retain that legacy explanation only when no source was sent. New adapters are read
+ * solely from their evidence, not from their kind.
  */
+export function imagesLimitation(
+  declared: DeclaredCapabilities | null | undefined,
+  effective?: EffectiveImagesFact | null,
+  kind?: ProviderKind | null,
+  engineMissing = false,
+): ImagesCause | null {
+  const images = effective?.images
+  // Routing only widens the session's capability; a negative pool never overrides a yes.
+  if (declared?.images === true && !engineMissing) return null
+  if (images?.source === 'routing_pool' && images.value) return null
+  if (declared?.images !== false && !engineMissing) return null
+  if (declared?.images === true) return 'harness'
+  const source = declared?.images_source
+  if (source === 'adapter' || (source === undefined && (kind === 'codex' || kind === 'acp'))) return 'harness'
+  if (images?.cause === 'pool_unavailable') return 'routing_unavailable'
+  if (images?.cause === 'pool_unbuilt') return 'routing_unprobed'
+  if (!['catalog', 'reported', 'configured', 'probed'].includes(String(source))) return 'unprobed'
+  if (images?.source === 'routing_pool' && images.cause === 'pool_lacks_it') return 'routing'
+  return 'model'
+}
+
+const IMAGES_DEGRADATIONS: Readonly<Record<ImagesCause, Degradation>> = {
+  model: { id: 'images', cause: 'model' },
+  harness: { id: IMAGES_ADAPTER, cause: 'harness' },
+  unprobed: { id: IMAGES_UNPROBED, cause: 'unprobed' },
+  routing: { id: ROUTING_IMAGES, cause: 'model' },
+  routing_unprobed: { id: IMAGES_POOL_UNBUILT, cause: 'unprobed' },
+  routing_unavailable: { id: IMAGES_POOL_UNAVAILABLE, cause: 'routing' },
+}
+const IMAGE_IDS = ['images', ...Object.values(IMAGES_DEGRADATIONS).map(({ id }) => id)]
+
+/** Classifies the same image fact for the banner that the composer reads. */
 export function withEffectiveImages(
   degraded: readonly string[],
   declared: DeclaredCapabilities | null | undefined,
   effective: EffectiveImagesFact | null | undefined,
+  kind?: ProviderKind | null,
 ): { degraded: readonly string[]; declared: DeclaredCapabilities | null | undefined } {
-  const images = effective?.images
-  if (!images) return { degraded, declared }
-  const lacking = images.source === 'routing_pool' ? (images.value ? null : ROUTING_IMAGES) : images.cause === 'pool_unbuilt' && !images.value ? IMAGES_POOL_UNBUILT : undefined
-  if (lacking === undefined) return { degraded, declared }
-  if (lacking && !degraded.includes('images') && declared?.images !== false) return { degraded, declared }
-  // `images` declared present so the declared limit adds no line of its own: the effective fact speaks.
-  const rest = degraded.filter((id) => id !== 'images' && id !== ROUTING_IMAGES && id !== IMAGES_POOL_UNBUILT)
-  return { degraded: lacking ? [...rest, lacking] : rest, declared: { ...(declared ?? {}), images: true } }
+  if (!degraded.includes('images') && declared?.images !== false) return { degraded, declared }
+  const reason = imagesLimitation(declared, effective, kind, degraded.includes('images'))
+  const id = reason ? IMAGES_DEGRADATIONS[reason].id : null
+  if (id === 'images') return { degraded, declared }
+  const rest = degraded.filter((feature) => !IMAGE_IDS.includes(feature))
+  // Evidence reclassifies an existing banner; declared limits alone must not open one.
+  return { degraded: id && degraded.length > 0 ? [...rest, id] : rest, declared: { ...(declared ?? {}), images: true } }
 }
 
 /** A positive context window size is declared. */
@@ -170,15 +179,17 @@ export function classifyDegradations(
       if (!contextWindowKnown(declared)) found.set(id, 'unprobed')
       continue
     }
-    if (id === 'images' && wireLacksImages(kind)) {
-      // This adapter refuses images itself: `images: false` is OUR declaration, not a
-      // measurement of the model — the model was never asked (see WIRE_WITHOUT_IMAGES).
-      found.set(IMAGES_WIRE_NOT_PORTED, 'harness')
+    if (id === 'images') {
+      const reason = imagesLimitation(declared, null, kind, true)
+      if (reason) {
+        const item = IMAGES_DEGRADATIONS[reason]
+        found.set(item.id, item.cause)
+      }
       continue
     }
-    if (ROUTING_FEATURES.includes(id)) {
-      // What the models within PO's reach cannot do (F-R4): a limit, not our gap.
-      found.set(id, 'model')
+    const imageFact = Object.values(IMAGES_DEGRADATIONS).find((item) => item.id === id)
+    if (imageFact) {
+      found.set(id, imageFact.cause)
       continue
     }
     if (INSTALLATION_FEATURES.includes(id)) {
@@ -201,7 +212,13 @@ export function classifyDegradations(
     found.set(id, 'harness')
   }
   // Real limits the capabilities declare, even if the engine did not list them.
-  if (declared?.images === false && !found.has('images') && !wireLacksImages(kind)) found.set('images', 'model')
+  if (declared?.images === false && !degraded.includes('images')) {
+    const reason = imagesLimitation(declared, null, kind)
+    if (reason) {
+      const item = IMAGES_DEGRADATIONS[reason]
+      found.set(item.id, item.cause)
+    }
+  }
   if (declared?.tools === false && !found.has('tools')) found.set('tools', 'model')
   if (contextWindowUnprobed(declared) && !found.has('context_window')) found.set('context_window', 'unprobed')
 
@@ -224,6 +241,7 @@ export function engineGaps(
 
 const HARNESS_KEYS: Readonly<Record<string, MessageKey>> = {
   hooks: 'session.harness.hooks',
+  hooks_fallback: 'session.harness.hooks_fallback',
   message_queue: 'session.harness.message_queue',
   auto_continue: 'session.harness.auto_continue',
   retry: 'session.harness.retry',
@@ -231,7 +249,7 @@ const HARNESS_KEYS: Readonly<Record<string, MessageKey>> = {
   nats: 'session.harness.nats',
   enrichment: 'session.harness.enrichment',
   images: 'session.harness.images',
-  [IMAGES_WIRE_NOT_PORTED]: 'session.harness.images_wire',
+  [IMAGES_ADAPTER]: 'session.harness.images_adapter',
   tools: 'session.harness.tools',
   subagents: 'session.harness.subagents',
 }
@@ -247,10 +265,11 @@ const MODEL_KEYS: Readonly<Record<string, MessageKey>> = {
   compaction: 'session.model.compaction',
   project_orchestrator_tools: 'session.model.project_orchestrator_tools',
   [ROUTING_IMAGES]: 'routing.capabilities.banner.poolLacksImages',
-  [IMAGES_POOL_UNBUILT]: 'routing.capabilities.banner.imagesPoolUnbuilt',
 }
 
 const UNPROBED_KEYS: Readonly<Record<string, MessageKey>> = {
+  [IMAGES_UNPROBED]: 'session.unprobed.images',
+  [IMAGES_POOL_UNBUILT]: 'routing.capabilities.banner.imagesPoolUnbuilt',
   context_window: 'session.unprobed.context_window',
   compaction: 'session.unprobed.compaction',
 }
@@ -263,6 +282,7 @@ export function humanizeFeature(id: string): string {
 /** The sentence of one item, as an i18n key and its variables. */
 export function degradationMessage(item: Degradation): { key: MessageKey; vars?: Record<string, string> } {
   if (item.cause === 'unprobed') return { key: UNPROBED_KEYS[item.id] ?? 'session.unprobed.context_window' }
+  if (item.id === IMAGES_POOL_UNAVAILABLE) return { key: 'session.routing.images_pool_unavailable' }
   const keys = item.cause === 'model' ? MODEL_KEYS : item.cause === 'installation' ? INSTALLATION_KEYS : HARNESS_KEYS
   const known = keys[item.id]
   if (known) return { key: known }
@@ -271,6 +291,7 @@ export function degradationMessage(item: Degradation): { key: MessageKey; vars?:
 
 /** Heading and note of each cause. */
 export const CAUSE_KEYS: Readonly<Record<DegradationCause, { heading: MessageKey; note: MessageKey }>> = {
+  routing: { heading: 'session.degradation.routing.heading', note: 'session.degradation.routing.note' },
   installation: { heading: 'session.degradation.installation.heading', note: 'session.degradation.installation.note' },
   harness: { heading: 'session.degradation.harness.heading', note: 'session.degradation.harness.note' },
   model: { heading: 'session.degradation.model.heading', note: 'session.degradation.model.note' },

@@ -87,7 +87,7 @@ describe('capabilities', () => {
   it('lists every field of the contract exactly once', () => {
     expect([...CAPABILITY_KEYS].sort()).toEqual(Object.keys(CLAUDE_CODE_CAPABILITIES).sort())
     expect(Object.keys(MINIMAL_CAPABILITIES).sort()).toEqual(Object.keys(CLAUDE_CODE_CAPABILITIES).sort())
-    expect(CAPABILITY_KEYS).toHaveLength(18)
+    expect(CAPABILITY_KEYS).toHaveLength(19)
   })
 
   it('gives the full Claude profile when nothing is declared', () => {
@@ -218,5 +218,20 @@ describe('small readers', () => {
     expect(providerKindLabel(undefined)).toBe('Claude Code')
     expect(providerKindLabel('openai_compatible')).toBe('OpenAI-compatible')
     expect(providerKindLabel('martian')).toBe('martian')
+  })
+})
+
+
+describe('image evidence', () => {
+  it.each(['unknown', 'adapter', 'catalog', 'reported', 'configured', 'probed'] as const)('preserves %s without changing the image gate', (source) => {
+    const caps = normalizeCapabilities({ images: false, images_source: source })
+    expect(caps.images).toBe(false)
+    expect(caps.images_source).toBe(source)
+  })
+  it('does not inherit evidence from a previous model or invent it for an old server', () => {
+    const base = { ...CLAUDE_CODE_CAPABILITIES, images_source: 'probed' as const }
+    expect(normalizeCapabilities({ images: false }, base).images_source).toBe('unknown')
+    expect(normalizeCapabilities({ images: false, images_source: 'future-source' }, base).images_source).toBe('unknown')
+    expect(normalizeCapabilities(null, base).images_source).toBe('probed')
   })
 })

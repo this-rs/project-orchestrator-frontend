@@ -149,6 +149,8 @@ const NO_REFUSED_IMAGES: string[] = []
 const IMAGES_REFUSED_KEYS: Readonly<Record<ImagesCause, MessageKey>> = {
   model: 'session.images.model',
   harness: 'session.images.harness',
+  unprobed: 'session.images.unprobed',
+  routing_unavailable: 'session.images.routing_unavailable',
   routing: 'routing.capabilities.composer.poolLacksImages',
   routing_unprobed: 'routing.capabilities.composer.imagesPoolUnbuilt',
 }

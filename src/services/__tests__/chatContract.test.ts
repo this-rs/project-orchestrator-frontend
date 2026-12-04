@@ -162,20 +162,24 @@ describe('the frames replay in the reducers', () => {
     expect(readSystemInitRuntime(legacy).capabilities).toBeNull()
   })
 
-  it.runIf(target !== null)('reads every target system_init frame: all 18 capability fields when carried', () => {
+  it.runIf(target !== null)('reads historical system_init capabilities and additive image evidence when carried', () => {
     const inits = target!.events.filter((e) => e.type === 'system_init')
     expect(inits.length).toBeGreaterThanOrEqual(2)
 
     for (const init of inits.filter((e) => 'capabilities' in e)) {
       const rt = readSystemInitRuntime(init)
       expect(rt.provider?.id).toBeTruthy()
-      expect(Object.keys(rt.capabilities!).sort()).toEqual([...CAPABILITY_KEYS].sort())
+      // The historical target fixtures carry 18 required fields. Image evidence is additive;
+      // old persisted frames remain valid and must normalise it to unknown, not inherit it.
+      const carriedKeys = CAPABILITY_KEYS.filter((key) => key !== 'images_source' || key in rt.capabilities!)
+      expect(Object.keys(rt.capabilities!).sort()).toEqual([...carriedKeys].sort())
       // Every carried value is understood: normalising over the floor keeps none of the floor's defaults by accident.
       const caps = normalizeCapabilities(rt.capabilities, MINIMAL_CAPABILITIES)
-      for (const key of CAPABILITY_KEYS) {
+      for (const key of carriedKeys) {
         const sent = (rt.capabilities as Record<string, unknown>)[key]
         expect(caps[key], key).toEqual(sent)
       }
+      expect(caps.images_source).toBe(rt.capabilities!.images_source ?? 'unknown')
       expect(Array.isArray(caps.permission_scopes)).toBe(true)
       expect(['none', 'workspace', 'full']).toContain(caps.sandbox)
     }

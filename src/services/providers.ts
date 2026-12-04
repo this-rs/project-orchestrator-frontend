@@ -11,6 +11,8 @@ import type {
 } from '@/types/providerSettings'
 import {
   CLAUDE_CODE_PROVIDER_ID,
+  IMAGES_SOURCES,
+  type ImagesSource,
   readProviderError,
   toCostBasis,
   type ModelAlias,
@@ -59,7 +61,10 @@ export const providersApi = {
 
   /** Model catalog of one instance. */
   models: (id: ProviderId) =>
-    api.get<ProviderModel[]>(`/chat/providers/${encodeURIComponent(id)}/models`),
+    api.get<unknown>(`/chat/providers/${encodeURIComponent(id)}/models`).then((raw) => {
+      const entries = Array.isArray(raw) ? raw : obj(raw)?.models
+      return Array.isArray(entries) ? entries.map(normalizeProviderModel).filter((model): model is ProviderModel => model !== null) : []
+    }),
 
   // ---- Settings (routes the backend is adding; shapes in types/providerSettings.ts) ----
   // Every mutation needs a HUMAN token server-side: an agent's token gets a 403.
@@ -245,7 +250,8 @@ export function normalizeProviderHealth(raw: unknown, providerId?: ProviderId): 
   }
 }
 
-function normalizeModel(raw: unknown): ProviderModel | null {
+export function normalizeProviderModel(raw: unknown): ProviderModel | null {
+  if (typeof raw === 'string') return { id: raw }
   const m = obj(raw)
   const id = m ? str(m.id) : undefined
   if (!m || !id) return null
@@ -253,10 +259,34 @@ function normalizeModel(raw: unknown): ProviderModel | null {
   const alias = str(m.alias)
   if (alias && !aliases.includes(alias)) aliases.push(alias)
   const model: ProviderModel = { id }
-  const label = str(m.label)
+  const label = str(m.label) ?? str(m.display_name)
   if (label) model.label = label
   if (obj(m.capabilities)) model.capabilities = m.capabilities as ProviderModel['capabilities']
   if (aliases.length > 0) model.aliases = aliases
+  const displayName = str(m.display_name)
+  if (displayName) model.display_name = displayName
+  const source = typeof m.images_source === 'string' && IMAGES_SOURCES.includes(m.images_source as ImagesSource)
+    ? m.images_source as ImagesSource : undefined
+  if (source) model.images_source = source
+  const capabilities = { ...model.capabilities }
+  for (const [field, capability] of [['supports_images', 'images'], ['supports_tools', 'tools'], ['supports_thinking', 'thinking']] as const) {
+    if (typeof m[field] === 'boolean') {
+      model[field] = m[field]
+      capabilities[capability] = m[field]
+    } else if (m[field] === null) model[field] = null
+  }
+  if (source) capabilities.images_source = source
+  if (m.context_window === null) model.context_window = null
+  const window = obj(m.context_window)
+  if (window && typeof window.value === 'number' && window.value > 0 && typeof window.source === 'string') {
+    model.context_window = { value: window.value, source: window.source }
+    capabilities.context_window = model.context_window
+  }
+  if (m.input_modalities === null) model.input_modalities = null
+  else if (Array.isArray(m.input_modalities)) model.input_modalities = m.input_modalities.filter((value): value is string => typeof value === 'string')
+  if (typeof m.is_default === 'boolean') model.is_default = m.is_default
+  if (m.pricing === null || obj(m.pricing)) model.pricing = m.pricing as ProviderModel['pricing']
+  if (Object.keys(capabilities).length > 0) model.capabilities = capabilities
   return model
 }
 
@@ -264,7 +294,7 @@ function normalizeInstance(raw: unknown): ProviderInstance | null {
   const p = obj(raw)
   const id = p ? str(p.id) : undefined
   if (!p || !id) return null
-  const models = Array.isArray(p.models) ? p.models.map(normalizeModel).filter((m): m is ProviderModel => m !== null) : []
+  const models = Array.isArray(p.models) ? p.models.map(normalizeProviderModel).filter((m): m is ProviderModel => m !== null) : []
   const credential = str(p.credential) ?? str(p.credential_ref)
   const instance: ProviderInstance = {
     id,

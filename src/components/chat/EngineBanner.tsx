@@ -16,6 +16,7 @@ import { focusRing } from '@/components/ui/classes'
 
 const CAUSE_ICONS: Readonly<Record<DegradationCause, LucideIcon>> = {
   installation: PackageX,
+  routing: CircleSlash,
   harness: Wrench,
   model: CircleSlash,
   unprobed: CircleHelp,
@@ -26,10 +27,10 @@ const CAUSE_ICONS: Readonly<Record<DegradationCause, LucideIcon>> = {
  * cannot provide: the user learns it before missing them, not after — and
  * learns WHY. What this installation lacks (and how to fix it), what Project
  * Orchestrator has not ported yet, what the model really cannot do, and what is
- * simply not measured yet are four separate groups, each named in words (never by colour alone).
+ * simply not measured yet are separate groups, each named in words (never by colour alone).
  *
- * `kind` matters for one of them: an adapter that refuses images before any model call
- * (Codex, ACP) says nothing of the model, so its `images` is our gap, not a limit.
+ * Evidence identifies an adapter refusal without blaming the model. The kind is only
+ * a compatibility fallback for old Codex/ACP snapshots that carried no evidence.
  *
  * With `onCollapse`, the banner offers to put itself away: it then lives as an amber icon in the
  * chat header (`CapabilityGapsButton`), which opens the same list on demand.
