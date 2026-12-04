@@ -152,6 +152,50 @@ export interface ContextWindow {
   source: string
 }
 
+/** One point of `SessionHooks`, as the UI names it (the SDK's `HookPoint`). */
+export type HookPoint =
+  | 'before_tool'
+  | 'after_tool'
+  | 'before_compaction'
+  | 'session_start'
+  | 'user_prompt_submit'
+  | 'before_stop'
+  | 'before_subagent_stop'
+  | 'notification'
+
+/** Every point, in the SDK's order: the three of the tool/compaction loop first. */
+export const HOOK_POINTS: readonly HookPoint[] = [
+  'before_tool',
+  'after_tool',
+  'before_compaction',
+  'session_start',
+  'user_prompt_submit',
+  'before_stop',
+  'before_subagent_stop',
+  'notification',
+]
+
+/**
+ * What the UI shows per point, all EIGHT of them. The SDK's `hook_points` only carries the
+ * five lifecycle ones; the three loop points are governed by `hooks` (`in_protocol` ⇒ the
+ * provider calls them). When `hook_points` is absent, the five fall back to `hooks` — the old
+ * global meaning — so nothing is lost and nothing is invented.
+ */
+export function hookPointSupport(caps: ProviderCapabilities): Readonly<Record<HookPoint, boolean>> {
+  const loop = caps.hooks === 'in_protocol'
+  const lifecycle = caps.hook_points
+  return {
+    before_tool: loop,
+    after_tool: loop,
+    before_compaction: loop,
+    session_start: lifecycle?.session_start ?? loop,
+    user_prompt_submit: lifecycle?.user_prompt_submit ?? loop,
+    before_stop: lifecycle?.before_stop ?? loop,
+    before_subagent_stop: lifecycle?.before_subagent_stop ?? loop,
+    notification: lifecycle?.notification ?? loop,
+  }
+}
+
 /** The lifecycle points of `SessionHooks` a provider serves outside its loop. */
 export interface HookPoints {
   /** Called once, before the first turn. */

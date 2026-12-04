@@ -17,6 +17,7 @@ import {
   hasSandbox,
   supportsScope,
   isClaudeCodeProvider,
+  hookPointSupport,
   normalizeCapabilities,
   providerKindLabel,
   toCostBasis,
@@ -151,6 +152,40 @@ describe('capabilities', () => {
     })
     // Absent stays absent: the UI derives it from `hooks`, it does not invent a value.
     expect(normalizeCapabilities({ hooks: 'none' }, MINIMAL_CAPABILITIES).hook_points).toBeUndefined()
+  })
+
+  it('shows all EIGHT hook points, and an absent hook_points keeps the old global meaning', () => {
+    // Claude Code: loop hooks in protocol, no hook_points field ⇒ every point served.
+    const cc = hookPointSupport(CLAUDE_CODE_CAPABILITIES)
+    expect(cc).toEqual({
+      before_tool: true,
+      after_tool: true,
+      before_compaction: true,
+      session_start: true,
+      user_prompt_submit: true,
+      before_stop: true,
+      before_subagent_stop: true,
+      notification: true,
+    })
+    // Codex/ACP-like: no loop hook, three lifecycle points declared ⇒ the three loop
+    // points are NOT lost (they stay false) and the two stops stay false.
+    const codex = hookPointSupport({
+      ...MINIMAL_CAPABILITIES,
+      hooks: 'none',
+      hook_points: { session_start: true, user_prompt_submit: true, before_stop: false, before_subagent_stop: false, notification: true },
+    })
+    expect(codex).toEqual({
+      before_tool: false,
+      after_tool: false,
+      before_compaction: false,
+      session_start: true,
+      user_prompt_submit: true,
+      before_stop: false,
+      before_subagent_stop: false,
+      notification: true,
+    })
+    // Nothing declared, nothing invented.
+    expect(Object.values(hookPointSupport(MINIMAL_CAPABILITIES)).every((v) => v === false)).toBe(true)
   })
 
   it('reads the context window, and keeps "unknown" as null (never an implicit size)', () => {
