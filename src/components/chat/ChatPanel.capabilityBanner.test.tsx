@@ -22,7 +22,7 @@ import {
   chatWorkspaceHasProjectsAtom,
 } from '@/atoms'
 import type { Project } from '@/types'
-import type { ProvidersResponse } from '@/types/provider'
+import type { ImagesSource, ProvidersResponse } from '@/types/provider'
 import { CAPABILITY_BANNER_COLLAPSED_KEY } from './capabilityBannerCollapse'
 
 const chatStub = {
@@ -103,7 +103,7 @@ import { ChatPanel } from './ChatPanel'
 
 const CAPS = { images: false, tools: true, resume: true, interactive_permissions: true, context_window: { value: 131072, source: 'probed' } }
 
-function renderPanel({ mode = 'open', degraded, kind }: { mode?: 'open' | 'fullscreen'; degraded: string[]; kind?: 'codex' | 'acp' | 'openai_compatible' }) {
+function renderPanel({ mode = 'open', degraded, kind, imagesSource = 'probed' }: { mode?: 'open' | 'fullscreen'; degraded: string[]; kind?: 'codex' | 'acp' | 'openai_compatible'; imagesSource?: ImagesSource }) {
   const store = createStore()
   store.set(chatPanelModeAtom, mode)
   store.set(chatWorkspaceHasProjectsAtom, true)
@@ -111,7 +111,7 @@ function renderPanel({ mode = 'open', degraded, kind }: { mode?: 'open' | 'fulls
   store.set(chatSelectedProjectAtom, { id: 'p1', slug: 'demo', name: 'Demo', root_path: '/repo' } as unknown as Project)
   chatStub.sessionId = 's1'
   store.set(chatSessionIdAtom, 's1')
-  store.set(chatSessionCapabilitiesSnapshotAtom, CAPS as never)
+  store.set(chatSessionCapabilitiesSnapshotAtom, { ...CAPS, images_source: imagesSource } as never)
   store.set(chatSessionEngineAtom, { engine: 'agent', degraded })
   const utils = render(
     <Provider store={store}>
@@ -372,8 +372,8 @@ describe('capability banner — collapse into a header icon', () => {
 // Folded surface: the collapsed icon / popover must say the same thing as the banner (measured 04/12/2026)
 // ---------------------------------------------------------------------------
 describe('capability banner — the folded icon says the same thing about images as the banner', () => {
-  it('a Codex session: the folded popover says OUR wire lacks images, not that the model refuses them', () => {
-    renderPanel({ degraded: ['images'], kind: 'codex' })
+  it('a Codex adapter refusal: the folded popover says OUR wire lacks images, not that the model refuses them', () => {
+    renderPanel({ degraded: ['images'], kind: 'codex', imagesSource: 'adapter' })
     // The banner (before collapsing) already says it is our gap.
     expect(screen.getByTestId('engine-banner-harness')).toBeTruthy()
     expect(screen.queryByTestId('engine-banner-model')).toBeNull()
@@ -395,6 +395,17 @@ describe('capability banner — the folded icon says the same thing about images
     fireEvent.click(button)
     const popover = screen.getByRole('dialog')
     expect(within(popover).getByTestId('engine-banner-model')).toBeTruthy()
+    expect(within(popover).queryByTestId('engine-banner-harness')).toBeNull()
+  })
+
+  it.each(['codex', 'acp', 'openai_compatible'] as const)('%s: unknown evidence stays unknown in the folded surface', (kind) => {
+    renderPanel({ degraded: ['images'], kind, imagesSource: 'unknown' })
+    expect(screen.getByTestId('engine-banner-unprobed')).toBeTruthy()
+    collapse()
+    fireEvent.click(icon()!)
+    const popover = screen.getByRole('dialog')
+    expect(within(popover).getByTestId('engine-banner-unprobed')).toBeTruthy()
+    expect(within(popover).queryByTestId('engine-banner-model')).toBeNull()
     expect(within(popover).queryByTestId('engine-banner-harness')).toBeNull()
   })
 })

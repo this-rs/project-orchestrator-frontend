@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { classifyDegradations, imagesLimitation, withEffectiveImages } from './engine'
+import { classifyDegradations, engineGaps, imagesLimitation, withEffectiveImages } from './engine'
 
 const knownSources = ['catalog', 'reported', 'configured', 'probed'] as const
 
@@ -18,5 +18,15 @@ describe.each(['codex', 'acp', 'openai_compatible', 'anthropic'] as const)('%s i
       images: { value: false, source: 'snapshot', cause: 'pool_unbuilt' },
     }, kind)
     expect(classifyDegradations(facts.degraded, facts.declared, kind)).toEqual([{ id: 'images_pool_unbuilt', cause: 'unprobed' }])
+  })
+  it('does not open a banner from image evidence alone when the engine names no gap', () => {
+    for (const images_source of ['unknown', 'adapter', ...knownSources] as const) {
+      const declared = { images: false, images_source }
+      const facts = withEffectiveImages([], declared, null, kind)
+      expect(facts.degraded).toEqual([])
+      expect(engineGaps(facts.degraded, facts.declared, kind)).toEqual([])
+      // Suppressing an unopened banner does not make the composer accept images.
+      expect(imagesLimitation(declared, null, kind)).not.toBeNull()
+    }
   })
 })

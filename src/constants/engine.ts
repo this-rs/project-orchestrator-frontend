@@ -132,7 +132,8 @@ export function withEffectiveImages(
   const id = reason ? IMAGES_DEGRADATIONS[reason].id : null
   if (id === 'images') return { degraded, declared }
   const rest = degraded.filter((feature) => !IMAGE_IDS.includes(feature))
-  return { degraded: id ? [...rest, id] : rest, declared: { ...(declared ?? {}), images: true } }
+  // Evidence reclassifies an existing banner; declared limits alone must not open one.
+  return { degraded: id && degraded.length > 0 ? [...rest, id] : rest, declared: { ...(declared ?? {}), images: true } }
 }
 
 /** A positive context window size is declared. */
