@@ -87,7 +87,7 @@ describe('capabilities', () => {
   it('lists every field of the contract exactly once', () => {
     expect([...CAPABILITY_KEYS].sort()).toEqual(Object.keys(CLAUDE_CODE_CAPABILITIES).sort())
     expect(Object.keys(MINIMAL_CAPABILITIES).sort()).toEqual(Object.keys(CLAUDE_CODE_CAPABILITIES).sort())
-    expect(CAPABILITY_KEYS).toHaveLength(19)
+    expect(CAPABILITY_KEYS).toHaveLength(20)
   })
 
   it('gives the full Claude profile when nothing is declared', () => {
@@ -135,6 +135,22 @@ describe('capabilities', () => {
   it('ignores a field of the wrong type rather than coercing it', () => {
     const caps = normalizeCapabilities({ images: 'yes', hooks: 7, cost: 'gratis', context_window: 'big', sandbox: true, permission_scopes: 'all' }, MINIMAL_CAPABILITIES)
     expect(caps).toEqual(MINIMAL_CAPABILITIES)
+  })
+
+  it('reads hook_points as known booleans and never fabricates an absent field', () => {
+    const caps = normalizeCapabilities(
+      { hooks: 'none', hook_points: { session_start: true, user_prompt_submit: true, notification: true, before_stop: 'yes', bogus: 1 } },
+      MINIMAL_CAPABILITIES,
+    )
+    expect(caps.hook_points).toEqual({
+      session_start: true,
+      user_prompt_submit: true,
+      before_stop: false, // 'yes' is not a boolean: conservative
+      before_subagent_stop: false,
+      notification: true,
+    })
+    // Absent stays absent: the UI derives it from `hooks`, it does not invent a value.
+    expect(normalizeCapabilities({ hooks: 'none' }, MINIMAL_CAPABILITIES).hook_points).toBeUndefined()
   })
 
   it('reads the context window, and keeps "unknown" as null (never an implicit size)', () => {

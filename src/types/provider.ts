@@ -152,6 +152,20 @@ export interface ContextWindow {
   source: string
 }
 
+/** The lifecycle points of `SessionHooks` a provider serves outside its loop. */
+export interface HookPoints {
+  /** Called once, before the first turn. */
+  session_start: boolean
+  /** Called before the prompt reaches the model; a block sends no request. */
+  user_prompt_submit: boolean
+  /** Called at the end of a turn. Not ported by Codex/ACP: named, never served. */
+  before_stop: boolean
+  /** Called at the end of a sub-agent's turn. */
+  before_subagent_stop: boolean
+  /** Called (never awaited) when a call waits for a person. */
+  notification: boolean
+}
+
 /**
  * What a (provider, model) pair can do. PER MODEL, frozen on the session when
  * it opens. Each absent capability has a visible fallback in the interface —
@@ -169,6 +183,10 @@ export interface ProviderCapabilities {
   /** MCP servers can be attached per session. */
   per_session_mcp: boolean
   hooks: HooksSupport
+  /** The lifecycle points of `SessionHooks` the provider serves OUTSIDE its
+   *  tool/compaction loop (the boundaries it composes: before the first turn, before
+   *  the request, when a call waits for a person). Absent ⇒ derived from `hooks`. */
+  hook_points?: HookPoints
   subagents: SubagentsSupport
   /** The provider announces context compaction (start + boundary). */
   compaction_signal: boolean
@@ -207,6 +225,7 @@ export const CLAUDE_CODE_CAPABILITIES: Readonly<ProviderCapabilities> = Object.f
   secret_isolation: true,
   per_session_mcp: true,
   hooks: 'in_protocol',
+  hook_points: undefined,
   subagents: 'nested',
   compaction_signal: true,
   thinking: true,
@@ -236,6 +255,7 @@ export const MINIMAL_CAPABILITIES: Readonly<ProviderCapabilities> = Object.freez
   secret_isolation: false,
   per_session_mcp: false,
   hooks: 'none',
+  hook_points: undefined,
   subagents: 'none',
   compaction_signal: false,
   thinking: false,
@@ -273,6 +293,7 @@ export const CAPABILITY_KEYS = [
   'permission_scopes',
   'sandbox',
   'hooks',
+  'hook_points',
   'subagents',
   'context_window',
   'images_source',
@@ -348,6 +369,18 @@ export function normalizeCapabilities(
   }
   out.sandbox = oneOf<SandboxLevel>(r.sandbox, ['none', 'workspace', 'full']) ?? out.sandbox
   out.hooks = oneOf<HooksSupport>(r.hooks, ['in_protocol', 'command', 'none']) ?? out.hooks
+  // Known booleans only, and never fabricated when the field is absent: an absent
+  // `hook_points` keeps `undefined` (derived from `hooks`), never a made-up `false`.
+  if (r.hook_points !== undefined && typeof r.hook_points === 'object' && r.hook_points !== null) {
+    const hp = r.hook_points as Record<string, unknown>
+    out.hook_points = {
+      session_start: typeof hp.session_start === 'boolean' ? hp.session_start : false,
+      user_prompt_submit: typeof hp.user_prompt_submit === 'boolean' ? hp.user_prompt_submit : false,
+      before_stop: typeof hp.before_stop === 'boolean' ? hp.before_stop : false,
+      before_subagent_stop: typeof hp.before_subagent_stop === 'boolean' ? hp.before_subagent_stop : false,
+      notification: typeof hp.notification === 'boolean' ? hp.notification : false,
+    }
+  }
   out.subagents = oneOf<SubagentsSupport>(r.subagents, ['nested', 'separate_thread', 'none']) ?? out.subagents
   out.cost = toCostBasis(r.cost) ?? out.cost
   // Do not inherit a previous model's evidence when the wire supplies a new image gate.
