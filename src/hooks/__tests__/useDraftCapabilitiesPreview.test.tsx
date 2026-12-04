@@ -71,7 +71,7 @@ describe('draft-only prospective capabilities', () => {
     expect(preview).not.toHaveBeenCalled()
     await tick()
     expect(preview).toHaveBeenCalledTimes(1)
-    expect(preview.mock.calls[0][0]).toEqual({ provider_id: 'p', model: 'other', explicit_model: true, provider_imposed: true, routing_mode: 'full' })
+    expect(preview.mock.calls[0][0]).toEqual({ provider_id: 'p', model: 'other', explicit_model: true, provider_imposed: true })
     expect(preview.mock.calls[0][1](token())).toBe(true)
     expect(preview.mock.calls[0][1](token('person', 'mcp'))).toBe(false)
     expect(preview.mock.calls[0][2]).toBeInstanceOf(AbortSignal)
@@ -239,4 +239,14 @@ it('a cached current-model positive also enables the draft when the frontend cat
   mount(store); await tick()
   expect(fact().images).toBe(true)
   expect(fact().cause).toBeNull()
+})
+
+it('an absent resolved server default stays unknown despite a remembered vision provider', async () => {
+  const store = storeOf(); const list = store.get(providersAtom)!
+  store.set(providersAtom, { ...list, default: null })
+  store.set(chatSelectedProviderAtom, 'q'); store.set(chatSessionModelAtom, 'vision')
+  mount(store); await tick()
+  expect(preview).not.toHaveBeenCalled()
+  expect(store.get(chatDraftPreviewScopeAtom)).toBeNull()
+  expect(store.get(chatSessionCapabilitiesAtom).images).toBe(false)
 })

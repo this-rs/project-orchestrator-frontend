@@ -502,7 +502,11 @@ export const chatSessionCapabilitiesAtom = atom<ProviderCapabilities>((get) => {
     ? capabilitiesFor(instance, get(chatSessionModelAtom) ?? instance.default_model)
     : normalizeCapabilities(null, id === null ? MINIMAL_CAPABILITIES : capabilitiesFallback(id, ref?.kind))
   const snapshot = get(chatSessionCapabilitiesSnapshotAtom)
-  const merged = snapshot ? normalizeCapabilities(snapshot, base) : base
+  const inherited = snapshot ? normalizeCapabilities(snapshot, base) : base
+  // A remembered picker profile is not the implicit opening's provider. Before a session,
+  // images follow the actual named pair or resolved server default, not that display profile.
+  const draftImages = get(chatSessionIdAtom) ? null : draftImageEvidence(get)
+  const merged = draftImages ? { ...inherited, ...draftImages } : inherited
   // `images: true` is the fallback of a LEGACY Claude Code session (it takes
   // attachments today). On the agent engine Claude Code takes none in v1: when
   // that engine is known and nobody declared `images`, the fallback must not
@@ -526,14 +530,16 @@ export const chatSessionImagesCauseAtom = atom((get) => {
   if (get(chatSessionCapabilitiesAtom).images) return null
   const instance = get(chatEffectiveProviderAtom)
   const model = get(chatSessionModelAtom) ?? instance?.default_model
-  const declared = {
+  const declared = (!get(chatSessionIdAtom) ? draftImageEvidence(get) : null) ?? {
     ...instance?.capabilities,
     ...instance?.models.find((entry) => entry.id === model)?.capabilities,
     ...snapshotImageEvidence(get(chatSessionCapabilitiesSnapshotAtom)),
   }
+  const effective = get(chatComposerEffectiveCapabilitiesAtom)
+  if (!get(chatSessionIdAtom) && !effective && get(chatRoutingModeAtom) !== 'primary') return 'routing_unprobed'
   return imagesLimitation(
     { ...declared, images: false },
-    get(chatComposerEffectiveCapabilitiesAtom),
+    effective,
     get(chatSessionProviderAtom)?.kind ?? instance?.kind,
   ) ?? 'unprobed'
 })
@@ -553,6 +559,31 @@ export function draftOpeningChoice(get: Getter, slug: string) {
   return { chosenMode, mode, explicit, pool, provider }
 }
 
+/** The pair an opening names, or the default the SERVER actually resolved. An old display
+ * pick never stands in for an omitted provider/model; missing resolution stays unknown. */
+export const chatDraftOpeningPairAtom = atom((get) => {
+  const choice = draftOpeningChoice(get, get(chatRoutingSlugAtom))
+  const resolved = get(providersAtom)?.default
+  const provider = choice.provider ?? resolved?.provider
+  const selectedModel = choice.explicit ? get(chatSessionModelAtom) : null
+  const rawModel = selectedModel ?? (choice.provider ? get(chatDefaultModelAtom) : resolved?.model ?? resolved?.alias)
+  if (!provider || !rawModel || rawModel === 'auto') return null
+  return { provider, model: pickModelResolver(get(providersAtom))({ provider, model: rawModel }), explicitModel: !!selectedModel && selectedModel !== 'auto' }
+})
+
+function draftImageEvidence(get: Getter): Pick<ProviderCapabilities, 'images' | 'images_source'> | null {
+  const pair = get(chatDraftOpeningPairAtom)
+  if (pair) {
+    const instance = findInstance(get(providersAtom), pair.provider)
+    const caps = instance ? capabilitiesFor(instance, pair.model) : normalizeCapabilities(null, capabilitiesFallback(pair.provider))
+    return { images: caps.images, images_source: caps.images_source }
+  }
+  // With an untouched routed draft, no default resolution means no image fact. Preserve the
+  // legacy non-routing fallback, but never borrow a remembered third-party vision pick.
+  const choice = draftOpeningChoice(get, get(chatRoutingSlugAtom))
+  return !choice.explicit ? { images: false, images_source: 'unknown' } : null
+}
+
 export interface DraftPreviewScope {
   request: PreviewEffectiveCapabilitiesRequest
   workspace: string | null
@@ -567,19 +598,17 @@ export const chatDraftPreviewScopeAtom = atom<DraftPreviewScope | null>((get) =>
   if (!userId || !isHumanPreviewToken(get(authTokenAtom), userId)) return null
   const slug = get(chatRoutingSlugAtom)
   const choice = draftOpeningChoice(get, slug)
-  const provider = choice.provider ?? get(chatTargetProviderIdAtom)
-  const selectedModel = choice.explicit ? get(chatSessionModelAtom) : null
-  const rawModel = selectedModel ?? get(chatDefaultModelAtom)
-  // The backend must name a real current pair; do not guess an id from Auto or an empty list.
-  if (!provider || !rawModel || rawModel === 'auto') return null
-  const model = pickModelResolver(get(providersAtom))({ provider, model: rawModel })
+  const pair = get(chatDraftOpeningPairAtom)
+  if (!pair) return null
   return {
     workspace: get(chatDraftWorkspaceAtom), userId,
     request: {
-      ...(slug ? { project_slug: slug } : {}), provider_id: provider, model,
-      explicit_model: !!selectedModel && selectedModel !== 'auto',
+      ...(slug ? { project_slug: slug } : {}), provider_id: pair.provider, model: pair.model,
+      explicit_model: pair.explicitModel,
       provider_imposed: choice.provider !== undefined,
-      routing_mode: choice.mode,
+      // Inherited full/shadow or advisory is not an explicit Auto choice. The server alone
+      // normalizes an implicit default_model:auto, exactly as for createSession.
+      ...(choice.chosenMode ? { routing_mode: choice.chosenMode } : {}),
       ...(choice.pool && choice.pool.length > 1 ? { routing_pool: choice.pool } : {}),
     },
   }
