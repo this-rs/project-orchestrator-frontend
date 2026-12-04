@@ -18,6 +18,7 @@ import {
   chatSessionEffectiveCapabilitiesStateAtom,
   chatSessionEngineAtom,
   chatSessionIdAtom,
+  chatSessionProviderAtom,
   chatWorkspaceHasProjectsAtom,
 } from '@/atoms'
 import type { Project } from '@/types'
@@ -102,10 +103,11 @@ import { ChatPanel } from './ChatPanel'
 
 const CAPS = { images: false, tools: true, resume: true, interactive_permissions: true, context_window: { value: 131072, source: 'probed' } }
 
-function renderPanel({ mode = 'open', degraded }: { mode?: 'open' | 'fullscreen'; degraded: string[] }) {
+function renderPanel({ mode = 'open', degraded, kind }: { mode?: 'open' | 'fullscreen'; degraded: string[]; kind?: 'codex' | 'acp' | 'openai_compatible' }) {
   const store = createStore()
   store.set(chatPanelModeAtom, mode)
   store.set(chatWorkspaceHasProjectsAtom, true)
+  if (kind) store.set(chatSessionProviderAtom, { id: 'sess-provider', kind })
   store.set(chatSelectedProjectAtom, { id: 'p1', slug: 'demo', name: 'Demo', root_path: '/repo' } as unknown as Project)
   chatStub.sessionId = 's1'
   store.set(chatSessionIdAtom, 's1')
@@ -363,5 +365,36 @@ describe('capability banner — collapse into a header icon', () => {
       get.mockRestore()
       set.mockRestore()
     }
+  })
+})
+
+// ---------------------------------------------------------------------------
+// Folded surface: the collapsed icon / popover must say the same thing as the banner (measured 04/12/2026)
+// ---------------------------------------------------------------------------
+describe('capability banner — the folded icon says the same thing about images as the banner', () => {
+  it('a Codex session: the folded popover says OUR wire lacks images, not that the model refuses them', () => {
+    renderPanel({ degraded: ['images'], kind: 'codex' })
+    // The banner (before collapsing) already says it is our gap.
+    expect(screen.getByTestId('engine-banner-harness')).toBeTruthy()
+    expect(screen.queryByTestId('engine-banner-model')).toBeNull()
+    // Fold it: the icon/popover reads the SAME classification, not the pre-fix images/model one.
+    collapse()
+    const button = icon()!
+    fireEvent.click(button)
+    const popover = screen.getByRole('dialog')
+    expect(within(popover).getByTestId('engine-banner-harness')).toBeTruthy()
+    expect(within(popover).queryByTestId('engine-banner-model')).toBeNull()
+    // And no "This model does not accept images" anywhere in the folded surface.
+    expect(popover.textContent).not.toMatch(/This model does not accept images/)
+  })
+
+  it('an asked provider keeps the model’s limit in the folded surface too', () => {
+    renderPanel({ degraded: ['images'], kind: 'openai_compatible' })
+    collapse()
+    const button = icon()!
+    fireEvent.click(button)
+    const popover = screen.getByRole('dialog')
+    expect(within(popover).getByTestId('engine-banner-model')).toBeTruthy()
+    expect(within(popover).queryByTestId('engine-banner-harness')).toBeNull()
   })
 })

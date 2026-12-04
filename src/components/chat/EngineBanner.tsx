@@ -10,6 +10,7 @@ import {
   type Degradation,
   type DegradationCause,
 } from '@/constants/engine'
+import type { ProviderKind } from '@/types/provider'
 import { panelGlass } from '@/components/ui/panelGlass'
 import { focusRing } from '@/components/ui/classes'
 
@@ -27,25 +28,31 @@ const CAUSE_ICONS: Readonly<Record<DegradationCause, LucideIcon>> = {
  * Orchestrator has not ported yet, what the model really cannot do, and what is
  * simply not measured yet are four separate groups, each named in words (never by colour alone).
  *
+ * `kind` matters for one of them: an adapter that refuses images before any model call
+ * (Codex, ACP) says nothing of the model, so its `images` is our gap, not a limit.
+ *
  * With `onCollapse`, the banner offers to put itself away: it then lives as an amber icon in the
  * chat header (`CapabilityGapsButton`), which opens the same list on demand.
  */
 export function EngineBanner({
   degraded,
   declared,
+  kind,
   onCollapse,
   collapseRef,
 }: {
   degraded: readonly string[]
   /** Capabilities of the same `system_init`, as declared (raw). */
   declared?: DeclaredCapabilities | null
+  /** The harness kind of the session (`system_init.provider.kind`), which says who refuses images. */
+  kind?: ProviderKind | null
   /** Put the banner away as an icon in the chat header. */
   onCollapse?: () => void
   /** The collapse button, for whoever must move focus to it (the header icon that was just used). */
   collapseRef?: RefObject<HTMLButtonElement | null>
 }) {
   const { t } = useT()
-  const items = engineGaps(degraded, declared)
+  const items = engineGaps(degraded, declared, kind)
   if (items.length === 0) return null
   return (
     <div

@@ -71,6 +71,7 @@ export default {
     nats: "Live-Ereignisse zwischen Sitzungen (NATS) sind noch nicht angebunden",
     enrichment: "Die Anreicherung von Nachrichten mit Entitäten ist noch nicht angebunden",
     images: "Bilder werden noch nicht an das Modell übergeben",
+    images_wire: "Bilder werden noch nicht an diesen Provider übergeben: das Modell selbst wurde nie gefragt",
     tools: "Tools werden noch nicht an das Modell übergeben",
     subagents: "Die Aktivität von Sub-Agenten wird nicht angezeigt, und der Host bietet keinen Ersatz durch Kind-Sitzungen",
     unknown: "{feature}: noch nicht verfügbar",

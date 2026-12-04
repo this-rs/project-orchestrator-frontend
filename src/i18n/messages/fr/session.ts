@@ -71,6 +71,7 @@ export default {
     nats: "Les événements en direct entre sessions (NATS) ne sont pas encore branchés",
     enrichment: "L’enrichissement des messages par entités n’est pas encore branché",
     images: "Les images ne sont pas encore transmises au modèle",
+    images_wire: "Les images ne sont pas encore transmises à ce provider : le modèle, lui, n’a jamais été interrogé",
     tools: "Les outils ne sont pas encore transmis au modèle",
     subagents: "L’activité des sous-agents n’est pas affichée, et l’hôte ne propose pas de repli par sessions enfants",
     unknown: "{feature} : pas encore disponible",
