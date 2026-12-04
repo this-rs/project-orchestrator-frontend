@@ -2,6 +2,9 @@ import type { Translation } from '../../catalog.ts'
 
 export default {
   ask: {
+    composerTitle: "आपके लिए एक प्रश्न",
+    composerHint: "कोई विकल्प चुनें या नीचे अपना उत्तर लिखें।",
+    questionCount: "प्रश्न {index} / {total}",
     answered: "उत्तर दिया:",
     placeholder: "या अपना उत्तर लिखें...",
     submit: "जमा करें",

@@ -98,3 +98,101 @@ describe('AskUserQuestionBlock — only an OPEN question is actionable', () => {
     expect(onRespond).not.toHaveBeenCalled()
   })
 })
+
+describe('AskUserQuestionBlock — one question form in the composer', () => {
+  it('hides the active card, then shows the persisted answer from the composer', () => {
+    const onRespond = vi.fn()
+    const view = (block: ContentBlock) => (
+      <ChatSessionProvider sessionId="s1" sessionActivity={AWAITING} composerQuestionId="q1">
+        <AskUserQuestionBlock block={block} onRespond={onRespond} />
+      </ChatSessionProvider>
+    )
+    const { container, rerender } = render(view(askBlock))
+    expect(container).toBeEmptyDOMElement()
+    rerender(view({ ...askBlock, metadata: { ...askBlock.metadata, submitted: true, response: 'Alpha' } }))
+    expect(screen.getByText('Pick one')).toBeInTheDocument()
+    expect(screen.getByText(/Answered:/)).toHaveTextContent('Alpha')
+    expect(submit()).toBeNull()
+    expect(screen.queryByRole('textbox')).toBeNull()
+    expect(onRespond).not.toHaveBeenCalled()
+  })
+
+  it.each([null, 'newer-question'])('never leaves a second form on historical cards (current: %s)', (composerQuestionId) => {
+    const onRespond = vi.fn()
+    render(
+      <ChatSessionProvider sessionId="s1" sessionActivity={AWAITING} composerQuestionId={composerQuestionId}>
+        <AskUserQuestionBlock block={askBlock} onRespond={onRespond} />
+      </ChatSessionProvider>,
+    )
+    expect(screen.getByText('Pick one')).toBeInTheDocument()
+    expect(submit()).toBeNull()
+    expect(screen.queryByRole('textbox')).toBeNull()
+    expect(screen.getByText('Alpha').closest('button')).toBeDisabled()
+  })
+
+  it('keeps mirrored questions readable without calling them expired or offering a form', () => {
+    render(
+      <ChatSessionProvider sessionId="s1" sessionActivity={AWAITING} composerQuestionId={null}>
+        <AskUserQuestionBlock block={askBlock} onRespond={vi.fn()} disabled />
+      </ChatSessionProvider>,
+    )
+    expect(screen.getByText('Pick one')).toBeInTheDocument()
+    expect(screen.queryByText(/can no longer be answered/i)).toBeNull()
+    expect(screen.queryByRole('textbox')).toBeNull()
+    expect(submit()).toBeNull()
+  })
+})
+
+describe('AskUserQuestionBlock — questions without options', () => {
+  const freeFormBlock: ContentBlock = {
+    id: 'free-block',
+    type: 'ask_user_question',
+    content: 'Explain the goal',
+    metadata: { tool_call_id: 'free-question', questions: [{ question: 'Explain the goal' }] },
+  }
+
+  it('keeps a pending free-form historical question readable without a second field', () => {
+    const view = (block: ContentBlock) => (
+      <ChatSessionProvider sessionId="s1" sessionActivity={AWAITING} composerQuestionId={null}>
+        <AskUserQuestionBlock block={block} onRespond={vi.fn()} />
+      </ChatSessionProvider>
+    )
+    const { rerender } = render(view(freeFormBlock))
+    expect(screen.getByText('Explain the goal')).toBeInTheDocument()
+    expect(screen.queryByRole('textbox')).toBeNull()
+    expect(submit()).toBeNull()
+    rerender(view({ ...freeFormBlock, metadata: { ...freeFormBlock.metadata, submitted: true, response: 'A faster workflow' } }))
+    expect(screen.getByText('Explain the goal')).toBeInTheDocument()
+    expect(screen.getByText(/Answered:/)).toHaveTextContent('A faster workflow')
+    expect(screen.queryByRole('textbox')).toBeNull()
+    expect(submit()).toBeNull()
+  })
+
+  it('keeps the submitted free-form question and response readable without a second field', () => {
+    render(
+      <ChatSessionProvider sessionId="s1" sessionActivity={AWAITING} composerQuestionId={null}>
+        <AskUserQuestionBlock
+          block={{ ...freeFormBlock, metadata: { ...freeFormBlock.metadata, submitted: true, response: 'A faster workflow' } }}
+          onRespond={vi.fn()}
+        />
+      </ChatSessionProvider>,
+    )
+    expect(screen.getByText('Explain the goal')).toBeInTheDocument()
+    expect(screen.getByText(/Answered:/)).toHaveTextContent('A faster workflow')
+    expect(screen.queryByRole('textbox')).toBeNull()
+    expect(submit()).toBeNull()
+  })
+
+  it('preserves standalone free-text answers when there is no composer owner', () => {
+    const onRespond = vi.fn().mockReturnValue(true)
+    render(
+      <ChatSessionProvider sessionId="s1" sessionActivity={AWAITING}>
+        <AskUserQuestionBlock block={freeFormBlock} onRespond={onRespond} />
+      </ChatSessionProvider>,
+    )
+    fireEvent.change(screen.getByRole('textbox'), { target: { value: 'A faster workflow' } })
+    fireEvent.click(submit()!)
+    expect(onRespond).toHaveBeenCalledWith('free-question', 'A faster workflow')
+    expect(screen.getByText(/Answered:/)).toHaveTextContent('A faster workflow')
+  })
+})

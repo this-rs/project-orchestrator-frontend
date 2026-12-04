@@ -82,4 +82,41 @@ describe('useSessionActivity', () => {
     })
     expect(getLiveActivity).toHaveBeenCalledTimes(2)
   })
+
+  it('does not lend an old positive verdict to a different question while its read is pending or fails', async () => {
+    let reject!: (error: Error) => void
+    getLiveActivity.mockResolvedValueOnce({ sessions: { s1: OPEN } }).mockReturnValueOnce(new Promise((_, no) => { reject = no }))
+    const { result, rerender } = renderHook(({ question }) => useSessionActivity('s1', question), { initialProps: { question: 'q1' } })
+    await waitFor(() => expect(result.current).toEqual(OPEN))
+    rerender({ question: 'q2' })
+    expect(result.current).toBeNull()
+    await act(async () => { reject(new Error('offline')) })
+    expect(result.current).toBeNull()
+  })
+
+  it('keeps the positive verdict for the SAME question when a later poll fails', async () => {
+    vi.useFakeTimers()
+    getLiveActivity.mockResolvedValueOnce({ sessions: { s1: OPEN } }).mockRejectedValueOnce(new Error('offline'))
+    const { result } = renderHook(() => useSessionActivity('s1', 'q1'))
+    await act(async () => { await vi.advanceTimersByTimeAsync(0) })
+    expect(result.current).toEqual(OPEN)
+    await act(async () => { await vi.advanceTimersByTimeAsync(SESSION_ACTIVITY_POLL_MS) })
+    expect(result.current).toEqual(OPEN)
+  })
+
+  it.each(['hidden', 'other session', 'other question'])('requires a new verdict after returning from %s to the same question', async (away) => {
+    let reject!: (error: Error) => void
+    getLiveActivity.mockResolvedValueOnce({ sessions: { s1: OPEN } }).mockReturnValueOnce(new Promise((_, no) => { reject = no }))
+    const { result, rerender } = renderHook(({ session, question }) => useSessionActivity(session, question), {
+      initialProps: { session: 's1', question: 'q1' as string | null },
+    })
+    await waitFor(() => expect(result.current).toEqual(OPEN))
+    rerender({ session: away === 'other session' ? 's2' : 's1', question: away === 'other question' ? 'q2' : null })
+    expect(result.current).toBeNull()
+    if (away === 'other question') getLiveActivity.mockReturnValueOnce(new Promise((_, no) => { reject = no }))
+    rerender({ session: 's1', question: 'q1' })
+    expect(result.current).toBeNull()
+    await act(async () => { reject(new Error('offline')) })
+    expect(result.current).toBeNull()
+  })
 })

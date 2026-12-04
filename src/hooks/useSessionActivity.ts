@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react'
+import { useEffect, useMemo, useState } from 'react'
 import { chatApi } from '@/services/chat'
 import { QUIET_ACTIVITY, type SessionActivity } from '@/types'
 
@@ -36,7 +36,10 @@ export const SESSION_ACTIVITY_POLL_MS = 5_000
  * anything actionable downstream (see `questionAwaitsPerson`).
  */
 export function useSessionActivity(sessionId: string | null, refreshKey: string | null): SessionActivity | null {
-  const [answer, setAnswer] = useState<{ sessionId: string; activity: SessionActivity } | null>(null)
+  // An activation is distinct even when returning to the same question after
+  // leaving it. A matching string key must not revive its old OPEN verdict.
+  const activation = useMemo(() => ({ sessionId, refreshKey }), [sessionId, refreshKey])
+  const [answer, setAnswer] = useState<{ activation: typeof activation; activity: SessionActivity } | null>(null)
 
   useEffect(() => {
     if (!sessionId || refreshKey === null) return
@@ -52,7 +55,7 @@ export function useSessionActivity(sessionId: string | null, refreshKey: string 
           if (cancelled) return
           // A session the server does not list is quiet — an answer, spelled out.
           const activity = data?.sessions?.[sessionId] ?? QUIET_ACTIVITY
-          setAnswer({ sessionId, activity })
+          setAnswer({ activation, activity })
           // Not live: no question can be open there any more. Stop asking.
           if (!activity.live) return
         } catch {
@@ -67,8 +70,10 @@ export function useSessionActivity(sessionId: string | null, refreshKey: string 
       cancelled = true
       if (timer) clearTimeout(timer)
     }
-  }, [sessionId, refreshKey])
+  }, [sessionId, refreshKey, activation])
 
   if (!sessionId || refreshKey === null) return null
-  return answer && answer.sessionId === sessionId ? answer.activity : null
+  // Each activation needs its own successful read. Failed subsequent polls
+  // retain that activation's verdict, never a previous visit's verdict.
+  return answer?.activation === activation ? answer.activity : null
 }

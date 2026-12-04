@@ -51,6 +51,8 @@ interface ChatSessionContextValue {
    * assumption.
    */
   sessionActivity?: SessionActivity | null
+  /** undefined: legacy standalone cards; null/id: the composer owns question answers. */
+  composerQuestionId?: string | null
 }
 
 const ChatSessionContext = createContext<ChatSessionContextValue>({ sessionId: null })
@@ -61,6 +63,7 @@ export function ChatSessionProvider({
   openSession,
   readOnlyReason,
   sessionActivity,
+  composerQuestionId,
   children,
 }: {
   sessionId: string | null
@@ -68,11 +71,12 @@ export function ChatSessionProvider({
   openSession?: (sessionId: string) => void
   readOnlyReason?: string | null
   sessionActivity?: SessionActivity | null
+  composerQuestionId?: string | null
   children: ReactNode
 }) {
   const value = useMemo(
-    () => ({ sessionId, childSessions, openSession, readOnlyReason, sessionActivity }),
-    [sessionId, childSessions, openSession, readOnlyReason, sessionActivity],
+    () => ({ sessionId, childSessions, openSession, readOnlyReason, sessionActivity, composerQuestionId }),
+    [sessionId, childSessions, openSession, readOnlyReason, sessionActivity, composerQuestionId],
   )
   return (
     <ChatSessionContext.Provider value={value}>
@@ -102,6 +106,12 @@ export function useChatReadOnlyReason(): string | null {
 // eslint-disable-next-line react-refresh/only-export-components
 export function useChatSessionActivity(): SessionActivity | null {
   return useContext(ChatSessionContext).sessionActivity ?? null
+}
+
+/** The question moved to the composer; undefined preserves standalone card behavior. */
+// eslint-disable-next-line react-refresh/only-export-components
+export function useChatComposerQuestionId(): string | null | undefined {
+  return useContext(ChatSessionContext).composerQuestionId
 }
 
 /**

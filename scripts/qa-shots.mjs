@@ -178,6 +178,9 @@ async function capture(chrome, base, screen, width, dir) {
     })
     await tab.send('Fetch.enable', { patterns: [{ urlPattern: '*/api/*', requestStage: 'Request' }, { urlPattern: '*/auth/*', requestStage: 'Request' }] })
     await tab.send('Page.enable'); await tab.send('Runtime.enable')
+    // Live activity deliberately pauses in hidden tabs. Exercise the same
+    // foreground state as a person viewing this conversation.
+    await tab.send('Page.bringToFront')
     await tab.send('Emulation.setDeviceMetricsOverride', { width: vp.width, height: vp.height, deviceScaleFactor: 1, mobile: width < 600 })
     await tab.send('Emulation.setTouchEmulationEnabled', { enabled: width < 600 })
     await tab.send('Page.navigate', { url: base + screen.route })
@@ -195,11 +198,20 @@ async function capture(chrome, base, screen, width, dir) {
     await sleep(WAIT)
     await tab.evaluate('window.scrollTo(0, 0)')
     const m = await tab.evaluate(measureScript(minTarget(width)))
+    // This screen must exercise the live composer, not silently pass on the
+    // separate read-only transcript route or an empty/reconnecting page.
+    const questionComposer = screen.slug === 'chat-question' ? await tab.evaluate(`({
+      visibility: document.visibilityState,
+      panels: document.querySelectorAll('[data-testid="question-composer-options"]').length,
+      textareas: document.querySelectorAll('textarea[data-chat-composer]').length,
+      radios: document.querySelectorAll('[data-testid="question-composer-options"] input[type="radio"]').length,
+      checkboxes: document.querySelectorAll('[data-testid="question-composer-options"] input[type="checkbox"]').length
+    })`) : null
     const shot = await tab.send('Page.captureScreenshot', { format: 'png' })
     const file = `${screen.slug}-${width}.png`
     fs.writeFileSync(path.join(dir, file), Buffer.from(shot.data, 'base64'))
     const finalUrl = await tab.evaluate('location.pathname + location.search')
-    return { ...m, file, finalUrl, unfixtured: [...unfixtured], consoleErrors: consoleErrors.slice(0, 5) }
+    return { ...m, questionComposer, file, finalUrl, unfixtured: [...unfixtured], consoleErrors: consoleErrors.slice(0, 5) }
   } finally {
     await tab.close()
   }
@@ -215,10 +227,13 @@ function report(rows, dir, base) {
     if (r.error) { failures.push(`${r.screen.label} @${r.width}: ${r.error}`); md.push(`| ${r.screen.label} | ${r.width} | — | — | — | — | — | ERROR ${r.error} |`); continue }
     const scrollOk = r.scrollWidth <= r.innerWidth
     const blurOk = r.blurred.length <= BLUR_BUDGET
+    if (r.screen.slug === 'chat-question' && !(r.questionComposer?.panels === 1 && r.questionComposer.textareas === 1 && r.questionComposer.radios > 0 && r.questionComposer.checkboxes > 0)) {
+      failures.push(`${r.screen.label} @${r.width}: expected one question composer, one textarea, radios and checkboxes — got ${JSON.stringify(r.questionComposer)}`)
+    }
     if (!scrollOk) failures.push(`${r.screen.label} @${r.width}: horizontal scroll ${r.scrollWidth} > ${r.innerWidth} — ${r.wide.join(' ; ')}`)
     if (!blurOk) failures.push(`${r.screen.label} @${r.width}: ${r.blurred.length} blurred elements visible (budget ${BLUR_BUDGET})`)
     for (const s of r.small) (args.strict ? failures : warnings).push(`${r.screen.label} @${r.width}: ${s.w}×${s.h} <${s.tag}> "${s.text}"  ${s.sel}`)
-    if (r.finalUrl.split('?')[0] !== r.screen.route) warnings.push(`${r.screen.label} @${r.width}: landed on ${r.finalUrl} (asked ${r.screen.route})`)
+    if (r.finalUrl.split('?')[0] !== r.screen.route.split('?')[0]) warnings.push(`${r.screen.label} @${r.width}: landed on ${r.finalUrl} (asked ${r.screen.route})`)
     for (const u of r.unfixtured) warnings.push(`${r.screen.label} @${r.width}: no fixture for ${u} (generic empty answer)`)
     for (const e of r.consoleErrors) warnings.push(`${r.screen.label} @${r.width}: console ${e}`)
     md.push(`| ${r.screen.label} | ${r.width} | ${scrollOk ? 'ok' : `**KO ${r.scrollWidth}/${r.innerWidth}**`} | ${r.small.length} | ${blurOk ? r.blurred.length : `**${r.blurred.length}**`} | ${r.title ? `${r.title.slice(0, 32)} (${r.titlePx})` : '—'} | ${r.primaries} | ![${r.file}](${r.file}) |`)
