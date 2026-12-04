@@ -69,6 +69,7 @@ export default {
     nats: 'Live events between sessions (NATS) are not wired yet',
     enrichment: 'Entity enrichment of messages is not wired yet',
     images: 'Images are not passed to the model yet',
+    images_wire: 'Images are not passed to this provider yet: the model itself was never asked',
     tools: 'Tools are not passed to the model yet',
     subagents: "Sub-agent activity is not shown, and the host offers no child-session fallback",
     unknown: '{feature}: not available yet',

@@ -25,7 +25,7 @@
 // A capability that is present yields nothing at all.
 
 import type { MessageKey } from '@/i18n'
-import type { ProviderCapabilities } from '@/types/provider'
+import type { ProviderCapabilities, ProviderKind } from '@/types/provider'
 import type { EffectiveCapability } from '@/types/chat'
 
 export type DegradationCause = 'harness' | 'installation' | 'model' | 'unprobed'
@@ -74,6 +74,26 @@ export const CAUSE_ORDER: readonly DegradationCause[] = ['installation', 'harnes
 export const ROUTING_IMAGES = 'routing_images'
 export const IMAGES_POOL_UNBUILT = 'images_pool_unbuilt'
 const ROUTING_FEATURES: readonly string[] = [ROUTING_IMAGES, IMAGES_POOL_UNBUILT]
+
+/**
+ * Kinds whose `images` is refused by OUR adapter before any model call: the Codex
+ * app-server wire carries text only (nexus `providers/codex/mod.rs` and `wire.rs`,
+ * `images: no (A12)`), and the ACP adapter refuses them "whatever
+ * `promptCapabilities.image` says" (nexus `providers/acp/mod.rs`). Both hard-code
+ * `images: false`, so that `false` — and the `images` entry the engine derives from
+ * it — says nothing of the model: the model was never asked.
+ * A kind leaves this list the day its adapter carries images AND measures them
+ * (nexus CODEX-WIRE); until then the banner must not call it a limit of the model.
+ */
+export const WIRE_WITHOUT_IMAGES: readonly ProviderKind[] = ['codex', 'acp']
+
+/** The id that replaces `images` for a kind of [`WIRE_WITHOUT_IMAGES`]: our gap, never the model's. */
+export const IMAGES_WIRE_NOT_PORTED = 'images_wire'
+
+/** Whether this kind's adapter refuses images itself, whatever the model can do. */
+export function wireLacksImages(kind: ProviderKind | null | undefined): boolean {
+  return !!kind && WIRE_WITHOUT_IMAGES.includes(kind)
+}
 
 /** The effective `images` fact of a session (`ChatSession.effective_capabilities.images`), as far as this module needs it. */
 export interface EffectiveImagesFact {
@@ -141,12 +161,19 @@ function contextWindowUnprobed(declared: DeclaredCapabilities | null | undefined
 export function classifyDegradations(
   degraded: readonly string[],
   declared?: DeclaredCapabilities | null,
+  kind?: ProviderKind | null,
 ): Degradation[] {
   const found = new Map<string, DegradationCause>()
   for (const id of degraded) {
     if (id === 'context_window') {
       // Listed by the engine: unprobed unless a size is declared (then nothing is missing).
       if (!contextWindowKnown(declared)) found.set(id, 'unprobed')
+      continue
+    }
+    if (id === 'images' && wireLacksImages(kind)) {
+      // This adapter refuses images itself: `images: false` is OUR declaration, not a
+      // measurement of the model — the model was never asked (see WIRE_WITHOUT_IMAGES).
+      found.set(IMAGES_WIRE_NOT_PORTED, 'harness')
       continue
     }
     if (ROUTING_FEATURES.includes(id)) {
@@ -174,7 +201,7 @@ export function classifyDegradations(
     found.set(id, 'harness')
   }
   // Real limits the capabilities declare, even if the engine did not list them.
-  if (declared?.images === false && !found.has('images')) found.set('images', 'model')
+  if (declared?.images === false && !found.has('images') && !wireLacksImages(kind)) found.set('images', 'model')
   if (declared?.tools === false && !found.has('tools')) found.set('tools', 'model')
   if (contextWindowUnprobed(declared) && !found.has('context_window')) found.set('context_window', 'unprobed')
 
@@ -187,8 +214,12 @@ export function classifyDegradations(
  * What the capability banner lists for a session: nothing while the engine names no missing
  * feature (the declared limits alone do not raise the banner), the classified list otherwise.
  */
-export function engineGaps(degraded: readonly string[], declared?: DeclaredCapabilities | null): Degradation[] {
-  return degraded.length === 0 ? [] : classifyDegradations(degraded, declared)
+export function engineGaps(
+  degraded: readonly string[],
+  declared?: DeclaredCapabilities | null,
+  kind?: ProviderKind | null,
+): Degradation[] {
+  return degraded.length === 0 ? [] : classifyDegradations(degraded, declared, kind)
 }
 
 const HARNESS_KEYS: Readonly<Record<string, MessageKey>> = {
@@ -200,6 +231,7 @@ const HARNESS_KEYS: Readonly<Record<string, MessageKey>> = {
   nats: 'session.harness.nats',
   enrichment: 'session.harness.enrichment',
   images: 'session.harness.images',
+  [IMAGES_WIRE_NOT_PORTED]: 'session.harness.images_wire',
   tools: 'session.harness.tools',
   subagents: 'session.harness.subagents',
 }

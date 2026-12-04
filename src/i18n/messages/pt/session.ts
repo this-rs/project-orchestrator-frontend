@@ -71,6 +71,7 @@ export default {
     nats: "Os eventos ao vivo entre sessões (NATS) ainda não estão conectados",
     enrichment: "O enriquecimento de mensagens com entidades ainda não está conectado",
     images: "As imagens ainda não são enviadas ao modelo",
+    images_wire: "As imagens ainda não são enviadas a este provider: o modelo em si nunca foi questionado",
     tools: "As ferramentas ainda não são enviadas ao modelo",
     subagents: "A atividade dos subagentes não é mostrada, e o host não oferece sessões filhas como alternativa",
     unknown: "{feature}: ainda não disponível",

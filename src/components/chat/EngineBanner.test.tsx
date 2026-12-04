@@ -194,3 +194,54 @@ describe('EngineBanner — collapse control', () => {
     expect(onCollapse).toHaveBeenCalledOnce()
   })
 })
+
+// ---------------------------------------------------------------------------
+// Who refuses the images (measured 04/12/2026, a Codex session on a GPT model)
+// ---------------------------------------------------------------------------
+//
+// A Codex/ACP session said "the active model does not take images" while the model
+// accepts them: those adapters hard-code `images: false` (nexus `providers/codex/mod.rs`,
+// `providers/acp/mod.rs`) and refuse the turn before any request. The panel called it
+// a limit of the model — under a note reading "as the provider declares them", which
+// the provider never did.
+
+describe('classifyDegradations — an adapter that refuses images itself', () => {
+  it('Codex and ACP: the images are OUR gap, the model was never asked', () => {
+    expect(classifyDegradations(['hooks', 'images'], { images: false }, 'codex')).toEqual([
+      { id: 'hooks', cause: 'harness' },
+      { id: 'images_wire', cause: 'harness' },
+    ])
+    expect(classifyDegradations(['images'], { images: false }, 'acp')).toEqual([{ id: 'images_wire', cause: 'harness' }])
+  })
+
+  it('a provider that was really asked keeps the model’s limit', () => {
+    expect(classifyDegradations(['images'], { images: false }, 'openai_compatible')).toEqual([{ id: 'images', cause: 'model' }])
+    // No kind on the wire (an older backend): unchanged, exactly as before this parameter existed.
+    expect(classifyDegradations(['images'], { images: false })).toEqual([{ id: 'images', cause: 'model' }])
+    // An unknown kind is not a text-only wire: nothing is claimed of it.
+    expect(classifyDegradations(['images'], { images: false }, 'some-new-kind')).toEqual([{ id: 'images', cause: 'model' }])
+  })
+
+  it('the model group never repeats the images once they are ours', () => {
+    const items = classifyDegradations(['images'], { images: false, tools: true }, 'codex')
+    expect(items.filter((i) => i.id === 'images')).toEqual([])
+    expect(items.filter((i) => i.cause === 'model')).toEqual([])
+  })
+})
+
+describe('EngineBanner — a Codex session and its images', () => {
+  it('says "images are not passed to this provider yet", not "the model does not accept them"', () => {
+    render(
+      <EngineBanner
+        degraded={['hooks', 'images']}
+        declared={{ images: false, tools: true, resume: true, context_window: { value: 200000, source: 'configured' } }}
+        kind="codex"
+      />,
+    )
+    const harness = screen.getByTestId('engine-banner-harness')
+    expect(harness.textContent).toMatch(/Images are not passed to this provider yet/)
+    expect(harness.textContent).toMatch(/the model itself was never asked/)
+    expect(harness.textContent).not.toMatch(/This model does not accept images/)
+    expect(screen.queryByTestId('engine-banner-model')).toBeNull()
+  })
+})

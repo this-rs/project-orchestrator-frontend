@@ -71,6 +71,7 @@ export default {
     nats: "会话间实时事件（NATS）尚未接入",
     enrichment: "消息的实体增强尚未接入",
     images: "图片尚未传递给模型",
+    images_wire: "图片尚未传给此 provider：模型本身从未被询问",
     tools: "工具尚未传递给模型",
     subagents: "不显示子代理的活动，且宿主不提供子会话作为替代",
     unknown: "{feature}：尚不可用",

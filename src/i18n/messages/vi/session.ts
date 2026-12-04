@@ -71,6 +71,7 @@ export default {
     nats: "Sự kiện trực tiếp giữa các phiên (NATS) chưa được kết nối",
     enrichment: "Việc làm giàu tin nhắn bằng thực thể chưa được kết nối",
     images: "Hình ảnh chưa được chuyển cho mô hình",
+    images_wire: "Hình ảnh chưa được gửi tới provider này: bản thân mô hình chưa từng được hỏi",
     tools: "Công cụ chưa được chuyển cho mô hình",
     subagents: "Hoạt động của tác tử con không được hiển thị, và máy chủ không cung cấp phiên con thay thế",
     unknown: "{feature}: chưa khả dụng",

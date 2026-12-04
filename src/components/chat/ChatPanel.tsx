@@ -732,7 +732,13 @@ export function ChatPanel() {
         <RemoteNoToolsBanner machine={sessionProviderInfo.label} />
       )}
       {!bannerFold.collapsed && (
-        <EngineBanner degraded={engine.degraded} declared={declaredCapabilities} onCollapse={collapseBanner} collapseRef={bannerCollapseRef} />
+        <EngineBanner
+          degraded={engine.degraded}
+          declared={declaredCapabilities}
+          kind={sessionProvider?.kind ?? null}
+          onCollapse={collapseBanner}
+          collapseRef={bannerCollapseRef}
+        />
       )}
     </>
   )
