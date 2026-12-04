@@ -144,6 +144,11 @@ export const chatSessionProviderAtom = atom<ProviderRef | null>(null)
  */
 export const chatSessionCapabilitiesSnapshotAtom = atom<Partial<ProviderCapabilities> | null>(null)
 
+/** Image evidence belongs to the same snapshot as its gate, never to a lower catalogue layer. */
+function snapshotImageEvidence(snapshot: Partial<ProviderCapabilities> | null): Partial<ProviderCapabilities> | null {
+  return snapshot?.images === undefined ? snapshot : { ...snapshot, images_source: snapshot.images_source ?? 'unknown' }
+}
+
 /**
  * What the next turn of the current session can really carry, given its routing (F-R4,
  * `ChatSession.effective_capabilities`): the snapshot above is the OPENING model's, this follows
@@ -176,14 +181,14 @@ export const chatSessionEngineAtom = atom<ChatSessionEngine>({ engine: null, deg
  */
 export const chatSessionEngineFactsAtom = atom<ChatSessionEngine>((get) => {
   const engine = get(chatSessionEngineAtom)
-  const facts = withEffectiveImages(engine.degraded, get(chatSessionCapabilitiesSnapshotAtom), get(chatSessionEffectiveCapabilitiesAtom), get(chatSessionProviderAtom)?.kind)
+  const facts = withEffectiveImages(engine.degraded, snapshotImageEvidence(get(chatSessionCapabilitiesSnapshotAtom)), get(chatSessionEffectiveCapabilitiesAtom), get(chatSessionProviderAtom)?.kind)
   return facts.degraded === engine.degraded ? engine : { ...engine, degraded: [...facts.degraded] }
 })
 
 /** The declared capabilities the capability banner reads, `images` adjusted as above. */
 export const chatSessionDeclaredFactsAtom = atom<Partial<ProviderCapabilities> | null>(
   (get) =>
-    withEffectiveImages(get(chatSessionEngineAtom).degraded, get(chatSessionCapabilitiesSnapshotAtom), get(chatSessionEffectiveCapabilitiesAtom), get(chatSessionProviderAtom)?.kind)
+    withEffectiveImages(get(chatSessionEngineAtom).degraded, snapshotImageEvidence(get(chatSessionCapabilitiesSnapshotAtom)), get(chatSessionEffectiveCapabilitiesAtom), get(chatSessionProviderAtom)?.kind)
       .declared as Partial<ProviderCapabilities> | null,
 )
 
@@ -505,15 +510,10 @@ export const chatSessionCapabilitiesAtom = atom<ProviderCapabilities>((get) => {
     snapshot?.images !== undefined ||
     instance?.capabilities?.images !== undefined ||
     instance?.models.find((m) => m.id === model)?.capabilities?.images !== undefined
-  // F-R4: when PO routes, a turn may carry images if ONE of the candidates reads them (the turn
-  // is then routed to it): the routing pool governs, not the opening model's snapshot. It only
-  // WIDENS: a "no" from the pool replaces the profile only when the model itself declares no images.
+  // Routing only widens the winning snapshot/model/instance layer. A negative lower
+  // catalogue layer or routing pool must never take away a positive session snapshot.
   const effective = get(chatSessionEffectiveCapabilitiesAtom)?.images
-  const modelDeclaresNoImages =
-    snapshot?.images === false ||
-    instance?.capabilities?.images === false ||
-    instance?.models.find((m) => m.id === model)?.capabilities?.images === false
-  if (effective?.source === 'routing_pool' && (effective.value || modelDeclaresNoImages)) return { ...merged, images: effective.value }
+  if (effective?.source === 'routing_pool' && effective.value) return { ...merged, images: true }
   if (!declared && merged.images && get(chatSessionEngineAtom).engine === 'agent') return { ...merged, images: false }
   return merged
 })
@@ -527,7 +527,7 @@ export const chatSessionImagesCauseAtom = atom((get) => {
   const declared = {
     ...instance?.capabilities,
     ...instance?.models.find((entry) => entry.id === model)?.capabilities,
-    ...get(chatSessionCapabilitiesSnapshotAtom),
+    ...snapshotImageEvidence(get(chatSessionCapabilitiesSnapshotAtom)),
   }
   return imagesLimitation(
     { ...declared, images: false },

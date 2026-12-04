@@ -18,6 +18,9 @@ import {
   chatSessionIdAtom,
   chatSessionProviderAtom,
   chatSessionImagesCauseAtom,
+  chatSessionCapabilitiesAtom,
+  chatSessionRoutingAtom,
+  providersAtom,
 } from '@/atoms'
 import { classifyDegradations, withEffectiveImages } from '@/constants/engine'
 import type { EffectiveCapabilities, EffectiveCause, EffectiveSource } from '@/types/chat'
@@ -251,6 +254,50 @@ describe.each(['codex', 'acp'] as const)('%s image diagnostics', (kind) => {
     const input = renderComposer(store)
     fireEvent.change(input, { target: { files: [png] } })
     expect(uploadMock).toHaveBeenCalledTimes(1)
+    expect(screen.queryByTestId('images-refused')).toBeNull()
+  })
+})
+
+
+describe('snapshot evidence overrides stale catalogue layers', () => {
+  function catalogue(store: ReturnType<typeof createStore>) {
+    store.set(providersAtom, {
+      providers: [{
+        id: 'deepseek', kind: 'openai_compatible', label: 'DeepSeek',
+        health: { status: 'healthy' }, models: [],
+        capabilities: { images: false, images_source: 'probed' },
+      }],
+      default: { provider: 'deepseek', routed_by: 'default' },
+    })
+  }
+  it('a legacy false snapshot keeps unknown evidence in both composer and banner', () => {
+    const store = storeWith(effective(false, 'snapshot', 'not_routed'))
+    catalogue(store)
+    store.set(chatSessionCapabilitiesSnapshotAtom, { images: false })
+    expect(store.get(chatSessionCapabilitiesAtom).images_source).toBe('unknown')
+    expect(store.get(chatSessionImagesCauseAtom)).toBe('unprobed')
+    renderBanner(store)
+    const input = renderComposer(store)
+    fireEvent.change(input, { target: { files: [png] } })
+    expect(uploadMock).not.toHaveBeenCalled()
+    expect(screen.getByTestId('engine-banner-unprobed').textContent).toContain('Image support has not been established')
+    expect(screen.getByTestId('images-refused').textContent).toContain('Image support has not been established')
+    expect(document.body.textContent).not.toContain(MODEL_REFUSAL)
+  })
+  it.each(['mixed', 'full'] as const)('%s: a negative catalogue and pool never take away a positive snapshot', (mode) => {
+    const store = storeWith(effective(false, 'routing_pool', 'pool_lacks_it'))
+    catalogue(store)
+    store.set(chatSessionRoutingAtom, { routed_by: 'auto', route_reason: null, routing_mode: mode, chosen: true })
+    store.set(chatSessionCapabilitiesSnapshotAtom, { images: true, images_source: 'reported' })
+    store.set(chatSessionEngineAtom, { engine: 'agent', degraded: [] })
+    expect(store.get(chatSessionCapabilitiesAtom).images).toBe(true)
+    expect(store.get(chatSessionCapabilitiesAtom).images_source).toBe('reported')
+    expect(store.get(chatSessionImagesCauseAtom)).toBeNull()
+    renderBanner(store)
+    const input = renderComposer(store)
+    fireEvent.change(input, { target: { files: [png] } })
+    expect(uploadMock).toHaveBeenCalledTimes(1)
+    expect(screen.queryByTestId('engine-banner')).toBeNull()
     expect(screen.queryByTestId('images-refused')).toBeNull()
   })
 })
