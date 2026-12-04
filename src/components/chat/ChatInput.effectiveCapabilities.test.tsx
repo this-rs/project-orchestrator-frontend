@@ -17,6 +17,7 @@ import {
   chatSessionEngineFactsAtom,
   chatSessionIdAtom,
   chatSessionProviderAtom,
+  chatSessionImagesCauseAtom,
 } from '@/atoms'
 import { classifyDegradations, withEffectiveImages } from '@/constants/engine'
 import type { EffectiveCapabilities, EffectiveCause, EffectiveSource } from '@/types/chat'
@@ -46,7 +47,7 @@ function storeWith(images: EffectiveCapabilities | null, sessionId = 's1') {
   const store = createStore()
   store.set(chatSessionIdAtom, 's1')
   store.set(chatSessionProviderAtom, { id: 'deepseek', kind: 'openai_compatible' })
-  store.set(chatSessionCapabilitiesSnapshotAtom, { images: false, tools: true, resume: true, per_session_mcp: true, context_window: { value: 1048576, source: 'probed' } } as never)
+  store.set(chatSessionCapabilitiesSnapshotAtom, { images: false, images_source: 'probed', tools: true, resume: true, per_session_mcp: true, context_window: { value: 1048576, source: 'probed' } } as never)
   store.set(chatSessionEngineAtom, { engine: 'agent', degraded: ['images'] })
   if (images) store.set(chatSessionEffectiveCapabilitiesStateAtom, { sessionId, capabilities: images })
   return store
@@ -64,7 +65,7 @@ function renderComposer(store: ReturnType<typeof createStore>) {
 function renderBanner(store: ReturnType<typeof createStore>) {
   return render(
     <Provider store={store}>
-      <EngineBanner degraded={store.get(chatSessionEngineFactsAtom).degraded} declared={store.get(chatSessionDeclaredFactsAtom)} />
+      <EngineBanner degraded={store.get(chatSessionEngineFactsAtom).degraded} declared={store.get(chatSessionDeclaredFactsAtom)} kind={store.get(chatSessionProviderAtom)?.kind} />
     </Provider>,
   )
 }
@@ -108,18 +109,18 @@ describe('a pool without any model that reads images', () => {
 })
 
 describe('an empty or unbuilt pool: the snapshot, with its cause', () => {
-  it('composer and banner say the model refuses AND that nothing else was probed', () => {
+  it('composer and banner say the the routing pool is not established, without claiming a model refusal', () => {
     const store = storeWith(effective(false, 'snapshot', 'pool_unbuilt'))
     const fileInput = renderComposer(store)
     fireEvent.change(fileInput, { target: { files: [png] } })
     expect(uploadMock).not.toHaveBeenCalled()
-    expect(screen.getByTestId('images-refused').textContent).toMatch(/not probed yet/)
+    expect(screen.getByTestId('images-refused').textContent).toMatch(/has not established an image-capable route yet/)
   })
 
   it('the banner names the cause instead of the bare model line', () => {
     renderBanner(storeWith(effective(false, 'snapshot', 'pool_unbuilt')))
     const banner = screen.getByTestId('engine-banner').textContent ?? ''
-    expect(banner).toMatch(/routing pool is not probed yet/)
+    expect(banner).toMatch(/has not established an image-capable route yet/)
   })
 })
 
@@ -163,7 +164,7 @@ describe('the routing only ever WIDENS what the model can do', () => {
 })
 
 describe('withEffectiveImages (the banner text source)', () => {
-  const declared = { images: false, tools: true }
+  const declared = { images: false, images_source: 'probed', tools: true }
 
   it('returns the very same inputs when nothing changes', () => {
     const degraded = ['images', 'hooks']
@@ -184,13 +185,72 @@ describe('withEffectiveImages (the banner text source)', () => {
     expect(classifyDegradations(out.degraded, out.declared)).toEqual([])
   })
 
-  it('a pool without vision and an unbuilt pool are model-side limits, never our engine', () => {
-    for (const [fact, id] of [
-      [effective(false, 'routing_pool', 'pool_lacks_it'), 'routing_images'],
-      [effective(false, 'snapshot', 'pool_unbuilt'), 'images_pool_unbuilt'],
+  it('distinguishes known pool refusals from an unbuilt pool', () => {
+    for (const [fact, id, cause] of [
+      [effective(false, 'routing_pool', 'pool_lacks_it'), 'routing_images', 'model'],
+      [effective(false, 'snapshot', 'pool_unbuilt'), 'images_pool_unbuilt', 'unprobed'],
     ] as const) {
       const out = withEffectiveImages(['images'], declared, fact)
-      expect(classifyDegradations(out.degraded, out.declared)).toEqual([{ id, cause: 'model' }])
+      expect(classifyDegradations(out.degraded, out.declared)).toEqual([{ id, cause }])
     }
+  })
+})
+
+
+// The banner and composer must explain the very same gate after each kind of routing decision.
+describe.each(['codex', 'acp'] as const)('%s image diagnostics', (kind) => {
+  const modes = [
+    ['primary', effective(false, 'snapshot', 'not_routed')],
+    ['mixed', effective(false, 'routing_pool', 'pool_lacks_it')],
+    ['full', effective(false, 'routing_pool', 'pool_lacks_it')],
+  ] as const
+  it.each(modes)('%s: adapter refusal stays our gap in both surfaces', (_mode, fact) => {
+    const store = storeWith(fact)
+    store.set(chatSessionProviderAtom, { id: kind, kind })
+    store.set(chatSessionCapabilitiesSnapshotAtom, { images: false, images_source: 'adapter' })
+    expect(store.get(chatSessionImagesCauseAtom)).toBe('harness')
+    renderBanner(store)
+    const input = renderComposer(store)
+    fireEvent.change(input, { target: { files: [png] } })
+    expect(uploadMock).not.toHaveBeenCalled()
+    expect(screen.getByTestId('engine-banner-harness').textContent).toContain('Images are not passed to this provider yet')
+    expect(screen.getByTestId('images-refused').textContent).toContain('agent engine does not pass images')
+    expect(document.body.textContent).not.toContain(MODEL_REFUSAL)
+  })
+  it.each(modes)('%s: unknown evidence is not a model refusal and still blocks upload', (_mode, fact) => {
+    const store = storeWith(fact)
+    store.set(chatSessionProviderAtom, { id: kind, kind })
+    store.set(chatSessionCapabilitiesSnapshotAtom, { images: false, images_source: 'unknown' })
+    expect(store.get(chatSessionImagesCauseAtom)).toBe('unprobed')
+    renderBanner(store)
+    const input = renderComposer(store)
+    fireEvent.change(input, { target: { files: [png] } })
+    expect(uploadMock).not.toHaveBeenCalled()
+    expect(screen.getByTestId('engine-banner-unprobed').textContent).toContain('Image support has not been established')
+    expect(screen.getByTestId('images-refused').textContent).toContain('Image support has not been established')
+    expect(document.body.textContent).not.toContain(MODEL_REFUSAL)
+  })
+  it('a pool excluded for other reasons does not accuse model vision', () => {
+    const store = storeWith(effective(false, 'routing_pool', 'pool_unavailable'))
+    store.set(chatSessionProviderAtom, { id: kind, kind })
+    store.set(chatSessionCapabilitiesSnapshotAtom, { images: false, images_source: 'catalog' })
+    expect(store.get(chatSessionImagesCauseAtom)).toBe('routing_unavailable')
+    renderBanner(store)
+    const input = renderComposer(store)
+    fireEvent.change(input, { target: { files: [png] } })
+    expect(uploadMock).not.toHaveBeenCalled()
+    expect(screen.getByTestId('engine-banner-routing').textContent).toContain('routing constraints')
+    expect(screen.getByTestId('images-refused').textContent).toContain('routing constraints')
+    expect(document.body.textContent).not.toMatch(/does not accept images|No model PO can route/)
+  })
+  it('a successful image route widens an unknown opening snapshot', () => {
+    const store = storeWith(effective(true, 'routing_pool', 'pool_has_it'))
+    store.set(chatSessionProviderAtom, { id: kind, kind })
+    store.set(chatSessionCapabilitiesSnapshotAtom, { images: false, images_source: 'unknown' })
+    expect(store.get(chatSessionImagesCauseAtom)).toBeNull()
+    const input = renderComposer(store)
+    fireEvent.change(input, { target: { files: [png] } })
+    expect(uploadMock).toHaveBeenCalledTimes(1)
+    expect(screen.queryByTestId('images-refused')).toBeNull()
   })
 })

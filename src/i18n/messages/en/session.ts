@@ -51,6 +51,10 @@ export default {
       heading: 'Limits of this model or provider',
       note: 'As the provider declares them for this model.',
     },
+    routing: {
+      heading: "Image route unavailable",
+      note: "Routing constraints, not a measured model vision limitation.",
+    },
     unprobed: {
       heading: 'Not measured yet',
       note: 'Unknown does not mean missing.',
@@ -61,7 +65,8 @@ export default {
     resume_after_restart: "This conversation does not resume after a server restart: the directory of native conversations lies inside a git repository (often a versioned home folder), so it is kept in memory rather than written where a commit could publish it. Move the server's data directory out of that repository.",
   },
   harness: {
-    hooks: 'Hooks (skills, post-tool redirects) do not run yet',
+    hooks: "Synchronous per-tool hooks are unavailable; PO may use a fallback around the turn",
+    hooks_fallback: "PO runs skills at turn start and redirects after the turn, not synchronously around each tool",
     message_queue: 'A message sent while a turn runs is refused instead of queued',
     auto_continue: 'Auto-continue is not available yet',
     retry: 'Failed turns are not retried automatically yet',
@@ -69,10 +74,13 @@ export default {
     nats: 'Live events between sessions (NATS) are not wired yet',
     enrichment: 'Entity enrichment of messages is not wired yet',
     images: 'Images are not passed to the model yet',
-    images_wire: 'Images are not passed to this provider yet: the model itself was never asked',
+    images_adapter: 'Images are not passed to this provider yet: the model itself was never asked',
     tools: 'Tools are not passed to the model yet',
     subagents: "Sub-agent activity is not shown, and the host offers no child-session fallback",
     unknown: '{feature}: not available yet',
+  },
+  routing: {
+    images_pool_unavailable: "No image route is currently available: access, quota, context or other routing constraints can exclude candidates",
   },
   model: {
     images: 'This model does not accept images',
@@ -81,10 +89,13 @@ export default {
     project_orchestrator_tools: 'This provider cannot carry the Project Orchestrator tools (no MCP server per session)',
   },
   unprobed: {
+    images: "Image support has not been established for this model/provider",
     context_window: 'Context window not probed yet: this does not mean the model lacks a long context',
     compaction: "The model's context window is unknown, so no automatic compaction happens",
   },
   images: {
+    unprobed: "Image support has not been established for this model/provider. Not attached: {names}.",
+    routing_unavailable: "No image route is currently available because of routing constraints. Not attached: {names}.",
     model: 'This model does not accept images. Not attached: {names}.',
     harness: 'The Project Orchestrator agent engine does not pass images to the model yet. Not attached: {names}.',
   },

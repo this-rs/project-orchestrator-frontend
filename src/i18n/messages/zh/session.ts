@@ -53,6 +53,10 @@ export default {
       heading: "此模型或提供方的限制",
       note: "依据提供方为此模型声明的能力。",
     },
+    routing: {
+      heading: "图像路由不可用",
+      note: "这是路由限制，并非已测得的模型视觉能力限制。",
+    },
     unprobed: {
       heading: "尚未测量",
       note: "未知不等于不具备。",
@@ -63,7 +67,8 @@ export default {
     resume_after_restart: "服务器重启后此对话不会恢复：原生对话目录位于某个 git 仓库内（通常是受版本控制的主目录），因此它保存在内存中，而不写入可能被提交公开的位置。请将服务器的数据目录移出该仓库。",
   },
   harness: {
-    hooks: "钩子（技能、工具后重定向）尚未运行",
+    hooks: "尚不支持逐工具同步钩子；PO 可在轮次前后使用替代流程",
+    hooks_fallback: "PO 在轮次开始时激活技能，在轮次结束后提供重定向，而非在每个工具前后同步执行",
     message_queue: "回合进行中发送的消息会被拒绝，而不是排队",
     auto_continue: "自动继续尚不可用",
     retry: "失败的回合尚不会自动重试",
@@ -71,10 +76,13 @@ export default {
     nats: "会话间实时事件（NATS）尚未接入",
     enrichment: "消息的实体增强尚未接入",
     images: "图片尚未传递给模型",
-    images_wire: "图片尚未传给此 provider：模型本身从未被询问",
+    images_adapter: "图片尚未传给此 provider：模型本身从未被询问",
     tools: "工具尚未传递给模型",
     subagents: "不显示子代理的活动，且宿主不提供子会话作为替代",
     unknown: "{feature}：尚不可用",
+  },
+  routing: {
+    images_pool_unavailable: "当前没有可用的图像路由：访问权限、配额、上下文或其他路由限制可能排除候选模型",
   },
   model: {
     images: "此模型不接受图片",
@@ -83,10 +91,13 @@ export default {
     project_orchestrator_tools: "此提供方无法承载 Project Orchestrator 工具（每个会话没有 MCP 服务器）",
   },
   unprobed: {
+    images: "尚未确定此模型或提供商是否支持图像",
     context_window: "上下文窗口尚未探测：这并不表示模型没有长上下文",
     compaction: "模型的上下文窗口未知，因此不会自动压缩",
   },
   images: {
+    unprobed: "尚未确定此模型或提供商是否支持图像。未附加：{names}。",
+    routing_unavailable: "由于路由限制，当前没有可用的图像路由。未附加：{names}。",
     model: "此模型不接受图片。未附加：{names}。",
     harness: "Project Orchestrator 智能体引擎尚不会将图片传递给模型。未附加：{names}。",
   },

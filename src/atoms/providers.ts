@@ -25,7 +25,7 @@ import { pickModelResolver } from '@/constants/providers'
 import { modeOf, type RoutingPick } from '@/utils/routingSelection'
 import { chatDraftWorkspaceAtom, newConversationDraftKey, chatPermissionConfigAtom, chatSelectedProjectAtom, chatSessionIdAtom, chatSessionModelAtom } from './chat'
 import type { EffectiveCapabilities } from '@/types/chat'
-import { withEffectiveImages } from '@/constants/engine'
+import { imagesLimitation, withEffectiveImages } from '@/constants/engine'
 
 /**
  * - `idle` — never asked.
@@ -176,14 +176,14 @@ export const chatSessionEngineAtom = atom<ChatSessionEngine>({ engine: null, deg
  */
 export const chatSessionEngineFactsAtom = atom<ChatSessionEngine>((get) => {
   const engine = get(chatSessionEngineAtom)
-  const facts = withEffectiveImages(engine.degraded, get(chatSessionCapabilitiesSnapshotAtom), get(chatSessionEffectiveCapabilitiesAtom))
+  const facts = withEffectiveImages(engine.degraded, get(chatSessionCapabilitiesSnapshotAtom), get(chatSessionEffectiveCapabilitiesAtom), get(chatSessionProviderAtom)?.kind)
   return facts.degraded === engine.degraded ? engine : { ...engine, degraded: [...facts.degraded] }
 })
 
 /** The declared capabilities the capability banner reads, `images` adjusted as above. */
 export const chatSessionDeclaredFactsAtom = atom<Partial<ProviderCapabilities> | null>(
   (get) =>
-    withEffectiveImages(get(chatSessionEngineAtom).degraded, get(chatSessionCapabilitiesSnapshotAtom), get(chatSessionEffectiveCapabilitiesAtom))
+    withEffectiveImages(get(chatSessionEngineAtom).degraded, get(chatSessionCapabilitiesSnapshotAtom), get(chatSessionEffectiveCapabilitiesAtom), get(chatSessionProviderAtom)?.kind)
       .declared as Partial<ProviderCapabilities> | null,
 )
 
@@ -518,31 +518,22 @@ export const chatSessionCapabilitiesAtom = atom<ProviderCapabilities>((get) => {
   return merged
 })
 
-/**
- * Why the current conversation takes no image: `model` when the model or its
- * provider declares `images: false` (or nothing else is known), `harness` when
- * nobody declared it and the agent engine is the one that does not carry
- * images yet. `null` = images are accepted.
- *
- * When PO routes the conversation (F-R4): `routing` when no candidate of its routing pool reads
- * images; `routing_unprobed` when the pool is not built yet (the model's own limit, said with the
- * fact that nothing else was probed — not probed is not absent).
- */
-export type ImagesCause = 'model' | 'harness' | 'routing' | 'routing_unprobed'
-export const chatSessionImagesCauseAtom = atom<ImagesCause | null>((get) => {
+/** The shared evidence-based image diagnostic; the boolean gate is unchanged. */
+export type { ImagesCause } from '@/constants/engine'
+export const chatSessionImagesCauseAtom = atom((get) => {
   if (get(chatSessionCapabilitiesAtom).images) return null
   const instance = get(chatEffectiveProviderAtom)
   const model = get(chatSessionModelAtom) ?? instance?.default_model
-  const declaredFalse =
-    get(chatSessionCapabilitiesSnapshotAtom)?.images === false ||
-    instance?.capabilities?.images === false ||
-    instance?.models.find((m) => m.id === model)?.capabilities?.images === false
-  // The routing's word only stands for a model that is itself said not to read images.
-  const effective = get(chatSessionEffectiveCapabilitiesAtom)?.images
-  if (declaredFalse && effective?.source === 'routing_pool') return 'routing'
-  if (declaredFalse && effective?.cause === 'pool_unbuilt') return 'routing_unprobed'
-  if (declaredFalse) return 'model'
-  return get(chatSessionEngineAtom).engine === 'agent' ? 'harness' : 'model'
+  const declared = {
+    ...instance?.capabilities,
+    ...instance?.models.find((entry) => entry.id === model)?.capabilities,
+    ...get(chatSessionCapabilitiesSnapshotAtom),
+  }
+  return imagesLimitation(
+    { ...declared, images: false },
+    get(chatSessionEffectiveCapabilitiesAtom),
+    get(chatSessionProviderAtom)?.kind ?? instance?.kind,
+  ) ?? 'unprobed'
 })
 
 /**

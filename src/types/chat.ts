@@ -362,14 +362,17 @@ export type EffectiveSource = 'snapshot' | 'routing_pool'
  * `model_has_it` — the session's model has it; `not_routed` — PO does not choose this
  * conversation's model (the snapshot stands); `no_router` — no live router (the snapshot stands);
  * `pool_unbuilt` — PO routes but its pool lists no model yet (not probed, NOT absent);
- * `pool_has_it` — a routing candidate has it; `pool_lacks_it` — none of them has it.
+ * `pool_has_it` — a routing candidate has it; `pool_lacks_it` — known vision refusals only;
+ * `pool_unavailable` — other routing constraints excluded candidates, not a vision limitation.
  */
-export type EffectiveCause = 'model_has_it' | 'not_routed' | 'no_router' | 'pool_unbuilt' | 'pool_has_it' | 'pool_lacks_it'
+export type EffectiveCause = 'model_has_it' | 'not_routed' | 'no_router' | 'pool_unbuilt' | 'pool_has_it' | 'pool_lacks_it' | 'pool_unavailable'
 
 export interface EffectiveCapability {
   value: boolean
   source: EffectiveSource
   cause: EffectiveCause
+  /** Other routing filters that made an image route unavailable; not model vision refusals. */
+  unavailable_reasons?: string[]
   /** The candidates that have it, when the routing pool was read. */
   via?: { provider: string; model: string }[]
 }

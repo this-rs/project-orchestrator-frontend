@@ -53,6 +53,10 @@ export default {
       heading: "Limites de ce modèle ou de ce provider",
       note: "Telles que le provider les déclare pour ce modèle.",
     },
+    routing: {
+      heading: "Route image indisponible",
+      note: "Contraintes de routage, pas une limite de vision mesurée du modèle.",
+    },
     unprobed: {
       heading: "Pas encore mesuré",
       note: "Inconnu ne veut pas dire absent.",
@@ -63,7 +67,8 @@ export default {
     resume_after_restart: "Cette conversation ne reprendra pas après un redémarrage du serveur : le dossier des conversations natives se trouve dans un dépôt git (souvent un dossier personnel versionné), elle est donc gardée en mémoire plutôt qu’écrite là où un commit pourrait la publier. Déplacez le dossier de données du serveur hors de ce dépôt.",
   },
   harness: {
-    hooks: "Les hooks (skills, redirections après outil) ne s’exécutent pas encore",
+    hooks: "Les hooks synchrones par outil ne sont pas disponibles ; PO peut appliquer un repli autour du tour",
+    hooks_fallback: "PO active les skills au début du tour et les redirections après le tour, pas de façon synchrone autour de chaque outil",
     message_queue: "Un message envoyé pendant un tour est refusé au lieu d’être mis en file",
     auto_continue: "La poursuite automatique n’est pas encore disponible",
     retry: "Les tours en échec ne sont pas encore relancés automatiquement",
@@ -71,10 +76,13 @@ export default {
     nats: "Les événements en direct entre sessions (NATS) ne sont pas encore branchés",
     enrichment: "L’enrichissement des messages par entités n’est pas encore branché",
     images: "Les images ne sont pas encore transmises au modèle",
-    images_wire: "Les images ne sont pas encore transmises à ce provider : le modèle, lui, n’a jamais été interrogé",
+    images_adapter: "Les images ne sont pas encore transmises à ce provider : le modèle, lui, n’a jamais été interrogé",
     tools: "Les outils ne sont pas encore transmis au modèle",
     subagents: "L’activité des sous-agents n’est pas affichée, et l’hôte ne propose pas de repli par sessions enfants",
     unknown: "{feature} : pas encore disponible",
+  },
+  routing: {
+    images_pool_unavailable: "Aucune route image n’est actuellement disponible : accès, quota, contexte ou autres contraintes de routage peuvent exclure des candidats",
   },
   model: {
     images: "Ce modèle n’accepte pas les images",
@@ -83,10 +91,13 @@ export default {
     project_orchestrator_tools: "Ce provider ne peut pas recevoir les outils de Project Orchestrator (pas de serveur MCP par session)",
   },
   unprobed: {
+    images: "La prise en charge des images n’est pas établie pour ce modèle/provider",
     context_window: "Fenêtre de contexte pas encore sondée : cela ne veut pas dire que le modèle n’a pas de contexte long",
     compaction: "La fenêtre de contexte du modèle est inconnue : aucune compaction automatique n’a donc lieu",
   },
   images: {
+    unprobed: "La prise en charge des images n’est pas établie pour ce modèle/provider. Non joint : {names}.",
+    routing_unavailable: "Aucune route image n’est actuellement disponible en raison des contraintes de routage. Non joint : {names}.",
     model: "Ce modèle n’accepte pas les images. Non joint : {names}.",
     harness: "Le moteur d’agent de Project Orchestrator ne transmet pas encore les images au modèle. Non joint : {names}.",
   },

@@ -53,6 +53,10 @@ export default {
       heading: "Giới hạn của mô hình hoặc nhà cung cấp này",
       note: "Theo khai báo của nhà cung cấp cho mô hình này.",
     },
+    routing: {
+      heading: "Tuyến ảnh không khả dụng",
+      note: "Ràng buộc định tuyến, không phải giới hạn thị giác đã đo của mô hình.",
+    },
     unprobed: {
       heading: "Chưa được đo",
       note: "Chưa biết không có nghĩa là không có.",
@@ -63,7 +67,8 @@ export default {
     resume_after_restart: "Cuộc hội thoại này sẽ không tiếp tục sau khi khởi động lại máy chủ: thư mục hội thoại gốc nằm trong một kho git (thường là thư mục cá nhân được quản lý phiên bản), nên nó được giữ trong bộ nhớ thay vì ghi vào nơi một commit có thể công khai nó. Hãy chuyển thư mục dữ liệu của máy chủ ra khỏi kho đó.",
   },
   harness: {
-    hooks: "Hook (kỹ năng, chuyển hướng sau công cụ) chưa chạy",
+    hooks: "Chưa có hook đồng bộ cho từng công cụ; PO có thể dùng cơ chế thay thế quanh lượt",
+    hooks_fallback: "PO kích hoạt skill đầu lượt và chuyển hướng sau lượt, không đồng bộ trước và sau từng công cụ",
     message_queue: "Tin nhắn gửi trong lúc một lượt đang chạy bị từ chối thay vì được xếp hàng",
     auto_continue: "Tự động tiếp tục chưa khả dụng",
     retry: "Các lượt thất bại chưa được tự động thử lại",
@@ -71,10 +76,13 @@ export default {
     nats: "Sự kiện trực tiếp giữa các phiên (NATS) chưa được kết nối",
     enrichment: "Việc làm giàu tin nhắn bằng thực thể chưa được kết nối",
     images: "Hình ảnh chưa được chuyển cho mô hình",
-    images_wire: "Hình ảnh chưa được gửi tới provider này: bản thân mô hình chưa từng được hỏi",
+    images_adapter: "Hình ảnh chưa được gửi tới provider này: bản thân mô hình chưa từng được hỏi",
     tools: "Công cụ chưa được chuyển cho mô hình",
     subagents: "Hoạt động của tác tử con không được hiển thị, và máy chủ không cung cấp phiên con thay thế",
     unknown: "{feature}: chưa khả dụng",
+  },
+  routing: {
+    images_pool_unavailable: "Hiện không có tuyến ảnh khả dụng: quyền truy cập, hạn mức, ngữ cảnh hoặc ràng buộc khác có thể loại ứng viên",
   },
   model: {
     images: "Mô hình này không nhận hình ảnh",
@@ -83,10 +91,13 @@ export default {
     project_orchestrator_tools: "Nhà cung cấp này không thể mang công cụ của Project Orchestrator (không có máy chủ MCP theo phiên)",
   },
   unprobed: {
+    images: "Chưa xác định hỗ trợ ảnh của mô hình/nhà cung cấp này",
     context_window: "Cửa sổ ngữ cảnh chưa được dò: điều này không có nghĩa là mô hình thiếu ngữ cảnh dài",
     compaction: "Cửa sổ ngữ cảnh của mô hình không xác định, nên không có nén tự động",
   },
   images: {
+    unprobed: "Chưa xác định hỗ trợ ảnh của mô hình/nhà cung cấp này. Không đính kèm: {names}.",
+    routing_unavailable: "Hiện không có tuyến ảnh khả dụng do các ràng buộc định tuyến. Không đính kèm: {names}.",
     model: "Mô hình này không nhận hình ảnh. Không đính kèm: {names}.",
     harness: "Công cụ tác tử của Project Orchestrator chưa chuyển hình ảnh cho mô hình. Không đính kèm: {names}.",
   },

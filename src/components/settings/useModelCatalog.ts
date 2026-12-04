@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
-import { providersApi } from '@/services/providers'
+import { normalizeProviderModel, providersApi } from '@/services/providers'
 import { wizardErrorMessage } from '@/constants/providerWizard'
 import { useT } from '@/i18n'
 import type { ProviderModel } from '@/types/provider'
@@ -24,12 +24,7 @@ function toModels(raw: unknown): ProviderModel[] {
     : Array.isArray((raw as { models?: unknown })?.models)
       ? (raw as { models: unknown[] }).models
       : []
-  return list.flatMap((m) => {
-    if (typeof m === 'string') return [{ id: m }]
-    if (m && typeof m === 'object' && typeof (m as { id?: unknown }).id === 'string')
-      return [m as ProviderModel]
-    return []
-  })
+  return list.map(normalizeProviderModel).filter((model): model is ProviderModel => model !== null)
 }
 
 export function loadModelCatalog(providerId: string, force = false): Promise<ProviderModel[]> {

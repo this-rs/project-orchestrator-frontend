@@ -123,6 +123,9 @@ export function toToolCategory(value: unknown): ToolCategory | null {
 // Capabilities
 // ----------------------------------------------------------------------------
 
+export const IMAGES_SOURCES = ['unknown', 'adapter', 'catalog', 'reported', 'configured', 'probed'] as const
+export type ImagesSource = (typeof IMAGES_SOURCES)[number]
+
 export type HooksSupport = 'in_protocol' | 'command' | 'none'
 /** How long a permission answer may be remembered. */
 export type PermissionScope = 'once' | 'session' | 'always'
@@ -173,6 +176,8 @@ export interface ProviderCapabilities {
   thinking: boolean
   /** Image inputs are accepted. */
   images: boolean
+  /** Evidence behind the image gate; absent on older servers means unknown, not a model refusal. */
+  images_source?: ImagesSource
   /** The model can call tools at all. */
   tools: boolean
   /** `null` = unknown: no token budget possible, and never an implicit 200k. */
@@ -208,6 +213,7 @@ export const CLAUDE_CODE_CAPABILITIES: Readonly<ProviderCapabilities> = Object.f
   // The backend may declare `images: false` for Claude Code in v1; the FALLBACK
   // keeps what a pre-provider session could do, which includes attachments.
   images: true,
+  images_source: 'unknown',
   tools: true,
   context_window: null,
   set_model_live: true,
@@ -234,6 +240,7 @@ export const MINIMAL_CAPABILITIES: Readonly<ProviderCapabilities> = Object.freez
   compaction_signal: false,
   thinking: false,
   images: false,
+  images_source: 'unknown',
   tools: false,
   context_window: null,
   set_model_live: false,
@@ -268,6 +275,7 @@ export const CAPABILITY_KEYS = [
   'hooks',
   'subagents',
   'context_window',
+  'images_source',
   'cost',
 ] as const satisfies readonly (keyof ProviderCapabilities)[]
 
@@ -342,6 +350,8 @@ export function normalizeCapabilities(
   out.hooks = oneOf<HooksSupport>(r.hooks, ['in_protocol', 'command', 'none']) ?? out.hooks
   out.subagents = oneOf<SubagentsSupport>(r.subagents, ['nested', 'separate_thread', 'none']) ?? out.subagents
   out.cost = toCostBasis(r.cost) ?? out.cost
+  // Do not inherit a previous model's evidence when the wire supplies a new image gate.
+  if ('images_source' in r || 'images' in r) out.images_source = oneOf<ImagesSource>(r.images_source, IMAGES_SOURCES) ?? 'unknown'
   const cw = r.context_window
   if (cw === null) {
     out.context_window = null
@@ -676,6 +686,16 @@ export interface ProviderHealth {
 /** A model of an instance, with ITS capabilities (they are per model). */
 export interface ProviderModel {
   id: string
+  /** Additive SDK catalogue metadata; declarations are not measurements. */
+  display_name?: string
+  context_window?: ContextWindow | null
+  supports_tools?: boolean | null
+  supports_images?: boolean | null
+  images_source?: ImagesSource
+  input_modalities?: string[] | null
+  supports_thinking?: boolean | null
+  is_default?: boolean
+  pricing?: Record<string, unknown> | null
   label?: string
   capabilities?: Partial<ProviderCapabilities>
   /** Logical aliases pointing at this model (`fast`, `default`, …). */

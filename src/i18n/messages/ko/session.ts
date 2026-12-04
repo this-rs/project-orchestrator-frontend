@@ -53,6 +53,10 @@ export default {
       heading: "이 모델 또는 제공자의 한계",
       note: "제공자가 이 모델에 대해 선언한 내용입니다.",
     },
+    routing: {
+      heading: "이미지 경로 사용 불가",
+      note: "라우팅 제약이며, 측정된 모델의 시각 기능 제한이 아닙니다.",
+    },
     unprobed: {
       heading: "아직 측정되지 않음",
       note: "알 수 없음은 없음을 뜻하지 않습니다.",
@@ -63,7 +67,8 @@ export default {
     resume_after_restart: "이 대화는 서버를 다시 시작한 뒤 이어지지 않습니다. 네이티브 대화 폴더가 git 저장소 안(흔히 버전 관리되는 홈 폴더)에 있어, 커밋으로 공개될 수 있는 곳에 쓰지 않고 메모리에만 보관합니다. 서버의 데이터 폴더를 그 저장소 밖으로 옮기세요.",
   },
   harness: {
-    hooks: "훅(스킬, 도구 후 리디렉션)이 아직 실행되지 않습니다",
+    hooks: "도구별 동기 훅은 사용할 수 없습니다. PO는 턴 전후에 대체 처리를 사용할 수 있습니다",
+    hooks_fallback: "PO는 턴 시작 시 스킬을 활성화하고 종료 후 리디렉션을 수행하며, 각 도구 전후에 동기 실행하지는 않습니다",
     message_queue: "턴 진행 중에 보낸 메시지는 대기열에 들어가지 않고 거부됩니다",
     auto_continue: "자동 계속은 아직 사용할 수 없습니다",
     retry: "실패한 턴은 아직 자동으로 재시도되지 않습니다",
@@ -71,10 +76,13 @@ export default {
     nats: "세션 간 실시간 이벤트(NATS)는 아직 연결되지 않았습니다",
     enrichment: "메시지의 엔터티 보강은 아직 연결되지 않았습니다",
     images: "이미지는 아직 모델에 전달되지 않습니다",
-    images_wire: "이미지는 아직 이 provider로 전달되지 않습니다. 모델 자체에는 물어본 적이 없습니다",
+    images_adapter: "이미지는 아직 이 provider로 전달되지 않습니다. 모델 자체에는 물어본 적이 없습니다",
     tools: "도구는 아직 모델에 전달되지 않습니다",
     subagents: "서브에이전트 활동이 표시되지 않으며, 호스트는 하위 세션 대체 수단을 제공하지 않습니다",
     unknown: "{feature}: 아직 사용할 수 없음",
+  },
+  routing: {
+    images_pool_unavailable: "현재 사용 가능한 이미지 경로가 없습니다. 접근 권한, 할당량, 컨텍스트 등의 라우팅 제약으로 후보가 제외될 수 있습니다",
   },
   model: {
     images: "이 모델은 이미지를 받지 않습니다",
@@ -83,10 +91,13 @@ export default {
     project_orchestrator_tools: "이 제공자는 Project Orchestrator 도구를 실을 수 없습니다(세션별 MCP 서버 없음)",
   },
   unprobed: {
+    images: "이 모델 또는 제공자의 이미지 지원 여부는 아직 확인되지 않았습니다",
     context_window: "컨텍스트 창이 아직 측정되지 않았습니다. 모델에 긴 컨텍스트가 없다는 뜻은 아닙니다",
     compaction: "모델의 컨텍스트 창 크기를 알 수 없어 자동 압축이 이루어지지 않습니다",
   },
   images: {
+    unprobed: "이 모델 또는 제공자의 이미지 지원 여부는 아직 확인되지 않았습니다. 첨부되지 않음: {names}.",
+    routing_unavailable: "라우팅 제약으로 현재 사용 가능한 이미지 경로가 없습니다. 첨부되지 않음: {names}.",
     model: "이 모델은 이미지를 받지 않습니다. 첨부되지 않음: {names}.",
     harness: "Project Orchestrator 에이전트 엔진은 아직 이미지를 모델에 전달하지 않습니다. 첨부되지 않음: {names}.",
   },
