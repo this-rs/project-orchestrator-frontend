@@ -33,6 +33,8 @@ import { ProviderStateCard } from './ProviderStateCard'
 import { CostDisplay } from '@/components/ui/CostDisplay'
 import { costOfMessage } from '@/utils/cost'
 import { cancelNoticeKey } from '@/utils/cancelFailure'
+import { readImageDiagnostic } from '@/utils/imageRefusal'
+import { ImageRefusalBlock } from './ImageRefusalBlock'
 import type { PermissionScope, ProviderErrorInfo, SubagentsSupport } from '@/types/provider'
 import { useChatCapabilities, useChatReadOnlyReason } from './ChatSessionContext'
 
@@ -477,6 +479,10 @@ export const ChatMessageBubble = memo(function ChatMessageBubble({ message, isSt
               const providerError = block.metadata?.provider_error as ProviderErrorInfo | undefined
               if (providerError) {
                 return <ProviderStateCard key={block.id} error={providerError} className="my-2" />
+              }
+              if (block.metadata?.code === 'images_refused' && block.metadata.reason === 'unsupported') {
+                const diagnostic = readImageDiagnostic(block.metadata.image_diagnostic)
+                if (diagnostic) return <ImageRefusalBlock key={block.id} message={block.content} diagnostic={diagnostic} />
               }
               // A failed or refused cancel: a notice, the turn goes on.
               if (block.metadata?.cancel_notice === true) {

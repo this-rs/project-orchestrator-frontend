@@ -1,4 +1,13 @@
 export default {
+  imageRefusal: {
+    title: "Image request refused for this operation",
+    noModelConclusion: "This refusal does not establish a model image limitation",
+    adapterUnavailable: "Image transport is marked unavailable in this Project Orchestrator adapter",
+    catalogUnavailable: "The cached model catalogue declares image input unavailable for this pair",
+    reportedUnavailable: "The provider declares image input unavailable for this pair",
+    configuredUnavailable: "The instance configuration marks image input unavailable for this pair",
+    probedUnavailable: "An image probe reports no support for this pair",
+  },
   copy: {
     title: 'Copy as markdown',
     copied: 'Copied!',

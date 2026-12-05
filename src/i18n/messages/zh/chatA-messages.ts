@@ -1,6 +1,15 @@
 import type { Translation } from '../../catalog.ts'
 
 export default {
+  imageRefusal: {
+    title: "此操作的图像请求已被拒绝",
+    noModelConclusion: "此次拒绝并不能证明模型存在图像能力限制",
+    adapterUnavailable: "此 Project Orchestrator 适配器中的图像传输被标记为不可用",
+    catalogUnavailable: "缓存的模型目录声明此组合无法接收图像输入",
+    reportedUnavailable: "提供商声明此组合无法接收图像输入",
+    configuredUnavailable: "实例配置将此组合的图像输入标记为不可用",
+    probedUnavailable: "图像探测报告此组合不受支持",
+  },
   copy: {
     title: "复制为 Markdown",
     copied: "已复制！",

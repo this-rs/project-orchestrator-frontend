@@ -56,6 +56,7 @@ import {
   type BackgroundTick,
 } from '@/utils/chatAssembly'
 import { cancelNoticeMetadata } from '@/utils/cancelFailure'
+import { imageRefusalMetadata } from '@/utils/imageRefusal'
 import { tr } from '@/i18n/lazy'
 import { useEffectiveCapabilities } from './useEffectiveCapabilities'
 import { useDraftCapabilitiesPreview } from './useDraftCapabilitiesPreview'
@@ -1400,7 +1401,7 @@ export function useChat() {
             type: 'error',
             content: (data as { message?: string }).message ?? tr('app.chat.unknownError'),
             // A typed refusal of the message (`mirror_read_only`) keeps its card.
-            metadata: withCreatedAt(withParent(cancelNotice ?? refusedSendMetadata(data) ?? undefined, errParent), serverTime),
+            metadata: withCreatedAt(withParent(cancelNotice ?? refusedSendMetadata(data) ?? imageRefusalMetadata(data) ?? undefined, errParent), serverTime),
           })
           if (!event.replaying && !cancelNotice) {
             setIsStreaming(false)

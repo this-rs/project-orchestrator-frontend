@@ -11,6 +11,7 @@ import { bindCitedRefs, bindResolvedRefs, parseResolvedRefs, refsFromBlock } fro
 import { applyResultCost } from './cost'
 import { isUserStoppedTurn } from './turnEnd'
 import { cancelNoticeMetadata } from './cancelFailure'
+import { imageRefusalMetadata } from './imageRefusal'
 import { permissionConsentOf } from './permissionConsent'
 import type {
   BackgroundActivityMetadata,
@@ -962,7 +963,7 @@ export function historyEventsToWindow(events: any[], opts: { refsEnabled?: boole
           id: nextBlockId(),
           type: 'error',
           content: evt.message ?? tr('app.chat.unknownError'),
-          metadata: withCreatedAt(withParent(cancelNoticeMetadata(evt) ?? refusedSendMetadata(evt) ?? undefined, parent), stamp),
+          metadata: withCreatedAt(withParent(cancelNoticeMetadata(evt) ?? refusedSendMetadata(evt) ?? imageRefusalMetadata(evt) ?? undefined, parent), stamp),
         })
         break
       }

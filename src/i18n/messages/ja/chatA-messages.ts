@@ -1,6 +1,15 @@
 import type { Translation } from '../../catalog.ts'
 
 export default {
+  imageRefusal: {
+    title: "この操作の画像リクエストは拒否されました",
+    noModelConclusion: "この拒否だけではモデルの画像対応に制限があるとは判断できません",
+    adapterUnavailable: "この Project Orchestrator アダプターでは画像転送が利用不可と記録されています",
+    catalogUnavailable: "キャッシュされたモデルカタログでは、この組み合わせの画像入力は利用不可と宣言されています",
+    reportedUnavailable: "プロバイダーは、この組み合わせの画像入力が利用不可と宣言しています",
+    configuredUnavailable: "インスタンス設定では、この組み合わせの画像入力が利用不可とされています",
+    probedUnavailable: "画像プローブでは、この組み合わせは未対応と報告されています",
+  },
   copy: {
     title: "Markdown としてコピー",
     copied: "コピーしました",
