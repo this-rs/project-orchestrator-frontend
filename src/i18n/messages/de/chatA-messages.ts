@@ -1,6 +1,15 @@
 import type { Translation } from '../../catalog.ts'
 
 export default {
+  imageRefusal: {
+    title: "Bildanfrage für diesen Vorgang abgelehnt",
+    noModelConclusion: "Diese Ablehnung belegt keine Einschränkung der Bildunterstützung des Modells",
+    adapterUnavailable: "Die Bildübertragung ist in diesem Project-Orchestrator-Adapter als nicht verfügbar vermerkt",
+    catalogUnavailable: "Der zwischengespeicherte Modellkatalog erklärt Bildeingaben für dieses Paar als nicht verfügbar",
+    reportedUnavailable: "Der Anbieter erklärt Bildeingaben für dieses Paar als nicht verfügbar",
+    configuredUnavailable: "Die Instanzkonfiguration kennzeichnet Bildeingaben für dieses Paar als nicht verfügbar",
+    probedUnavailable: "Eine Bildprobe meldet keine Unterstützung für dieses Paar",
+  },
   copy: {
     title: "Als Markdown kopieren",
     copied: "Kopiert!",

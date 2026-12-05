@@ -11,6 +11,8 @@ import type {
   CliVersionStatus,
   CreateSessionRequest,
   CreateSessionResponse,
+  EffectiveCapabilities,
+  PreviewEffectiveCapabilitiesRequest,
   DetachedSession,
   DetectPathResponse,
   InterruptOutcome,
@@ -30,6 +32,7 @@ import type {
 } from '@/types'
 import type { ProviderErrorInfo } from '@/types/provider'
 import { toProviderError } from './providers'
+import { normalizeEffectiveCapabilities } from '@/utils/effectiveCapabilities'
 
 interface ListSessionsParams {
   limit?: number
@@ -55,6 +58,10 @@ interface SearchMessagesParams {
 }
 
 export const chatApi = {
+  /** Cached facts only, one authenticated-human attempt; never refreshes a login or opens a session. */
+  previewEffectiveCapabilities: async (data: PreviewEffectiveCapabilitiesRequest, beforeSend: (token: string | null) => boolean, signal: AbortSignal): Promise<EffectiveCapabilities | null> =>
+    normalizeEffectiveCapabilities(await api.postOnceCurrentToken<unknown>('/chat/effective-capabilities/preview', data, beforeSend, signal)),
+
   createSession: (data: CreateSessionRequest) =>
     api.post<CreateSessionResponse>('/chat/sessions', data),
 

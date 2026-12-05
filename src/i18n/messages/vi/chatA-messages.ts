@@ -1,6 +1,15 @@
 import type { Translation } from '../../catalog.ts'
 
 export default {
+  imageRefusal: {
+    title: "Yêu cầu hình ảnh bị từ chối cho thao tác này",
+    noModelConclusion: "Lần từ chối này không chứng minh mô hình có giới hạn về hình ảnh",
+    adapterUnavailable: "Việc truyền hình ảnh được ghi nhận là không khả dụng trong bộ điều hợp Project Orchestrator này",
+    catalogUnavailable: "Danh mục mô hình trong bộ nhớ đệm khai báo đầu vào hình ảnh không khả dụng cho cặp này",
+    reportedUnavailable: "Nhà cung cấp khai báo đầu vào hình ảnh không khả dụng cho cặp này",
+    configuredUnavailable: "Cấu hình phiên bản đánh dấu đầu vào hình ảnh là không khả dụng cho cặp này",
+    probedUnavailable: "Phép thăm dò hình ảnh báo cáo cặp này không được hỗ trợ",
+  },
   copy: {
     title: "Sao chép dưới dạng markdown",
     copied: "Đã sao chép!",

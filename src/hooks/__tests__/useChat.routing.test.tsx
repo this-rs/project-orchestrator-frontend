@@ -46,6 +46,11 @@ vi.mock('@/services', () => {
     },
   }
 })
+vi.mock('@/services/chat', () => ({ chatApi: {
+  getSession: vi.fn().mockResolvedValue({ cwd: '/tmp' }),
+  previewEffectiveCapabilities: vi.fn().mockResolvedValue({ images: { value: true, source: 'routing_pool', cause: 'pool_has_it', via: [{ provider: 'local-llama', model: 'qwen' }] } }),
+} }))
+
 vi.mock('@/services/routing', () => ({ routingApi: { get: vi.fn(), getProject: vi.fn() } }))
 
 import { chatApi } from '@/services'
@@ -253,4 +258,99 @@ describe('useChat.createSession — routing mode', () => {
     await send(r)
     expect(r.store.get(chatSessionRoutingAtom)?.routing_mode).toBe('primary')
   })
+})
+
+// Pins the actual useChat mount, not merely an isolated invocation of the new hook.
+it('an authenticated human draft reads prospective facts before opening any session', async () => {
+  const { authModeAtom, authModeConfirmedAtom, authTokenAtom, currentUserAtom, chatComposerEffectiveCapabilitiesAtom } = await import('@/atoms')
+  const { chatApi: previewApi } = await import('@/services/chat')
+  vi.mocked(previewApi.previewEffectiveCapabilities).mockClear()
+  vi.mocked(chatApi.createSession).mockClear()
+  const r = setup('full')
+  act(() => {
+    r.store.set(authModeAtom, 'required')
+    r.store.set(authModeConfirmedAtom, true)
+    r.store.set(authTokenAtom, `x.${btoa(JSON.stringify({ sub: 'person', exp: 4_000_000_000 }))}.sig`)
+    r.store.set(currentUserAtom, { id: 'person', email: 'person@example.test', name: 'Person' })
+    // The prospective current pair must be an actual named default, never guessed from Auto.
+    r.store.set(providersAtom, { ...PROVIDERS, default: { provider: 'local-llama', model: 'qwen', routed_by: 'default' } })
+  })
+  await waitFor(() => expect(previewApi.previewEffectiveCapabilities).toHaveBeenCalledTimes(1))
+  expect(previewApi.previewEffectiveCapabilities).toHaveBeenCalledWith({ provider_id: 'local-llama', model: 'qwen', explicit_model: false, provider_imposed: false }, expect.any(Function), expect.any(AbortSignal))
+  expect(r.store.get(chatComposerEffectiveCapabilitiesAtom)?.images.value).toBe(true)
+  expect(chatApi.createSession).not.toHaveBeenCalled()
+})
+
+async function implicitHumanDraft(stage: 'shadow' | 'advisory' | 'auto', rememberedVision: boolean) {
+  const atoms = await import('@/atoms')
+  const { chatApi: previewApi } = await import('@/services/chat')
+  vi.mocked(chatApi.createSession).mockClear()
+  vi.mocked(previewApi.previewEffectiveCapabilities).mockClear()
+  vi.mocked(previewApi.previewEffectiveCapabilities).mockImplementation(async (request) => ({
+    images: request.routing_mode === 'full' || request.provider_id === 'remembered'
+      ? { value: true, source: 'routing_pool', cause: 'pool_has_it', via: [{ provider: 'remembered', model: 'vision' }] }
+      : { value: false, source: 'snapshot', cause: 'not_routed' },
+  }))
+  const r = setup('full')
+  act(() => {
+    r.store.set(atoms.authModeAtom, 'required')
+    r.store.set(atoms.authModeConfirmedAtom, true)
+    r.store.set(atoms.authTokenAtom, `x.${btoa(JSON.stringify({ sub: 'person', exp: 4_000_000_000 }))}.sig`)
+    r.store.set(atoms.currentUserAtom, { id: 'person', email: 'person@example.test', name: 'Person' })
+    r.store.set(routingSettingsAtom(''), { state: 'ready', settings: { ...settings('full'), stage } })
+    r.store.set(providersAtom, {
+      providers: [
+        { id: 'server-default', kind: 'openai_compatible', label: 'Default', default_model: 'text', health: { status: 'healthy' }, capabilities: { images: false, images_source: 'configured' }, models: [{ id: 'text' }] },
+        { id: 'remembered', kind: 'openai_compatible', label: 'Remembered', default_model: 'vision', health: { status: 'healthy' }, capabilities: { images: true, images_source: 'configured' }, models: [{ id: 'vision' }] },
+      ],
+      default: { provider: 'server-default', model: 'text', routed_by: 'default' },
+    })
+    r.store.set(chatSelectedProviderAtom, rememberedVision ? 'remembered' : 'server-default')
+    r.store.set(chatSessionModelAtom, rememberedVision ? 'vision' : 'text')
+    r.store.set(chatDraftAutoAtom, null)
+    r.store.set(chatForcedTargetAtom, false)
+  })
+  return { r, previewApi, atoms }
+}
+
+it.each(['shadow', 'advisory'] as const)('preview and actual opening both omit an inherited full/%s mode', async (stage) => {
+  const { r, previewApi, atoms } = await implicitHumanDraft(stage, false)
+  await waitFor(() => expect(previewApi.previewEffectiveCapabilities).toHaveBeenCalledTimes(1))
+  const draft = vi.mocked(previewApi.previewEffectiveCapabilities).mock.calls[0][0]
+  expect(draft).not.toHaveProperty('routing_mode')
+  expect(draft).toMatchObject({ provider_id: 'server-default', model: 'text', explicit_model: false, provider_imposed: false })
+  expect(r.store.get(atoms.chatSessionCapabilitiesAtom).images).toBe(false)
+  const opening = await send(r)
+  expect(opening).not.toHaveProperty('routing_mode')
+  expect(opening).not.toHaveProperty('provider')
+  expect(opening.model).toBeUndefined()
+})
+
+it('an implicit preview uses the resolved default, not a remembered vision pick, including the image gate', async () => {
+  const { r, previewApi, atoms } = await implicitHumanDraft('auto', true)
+  // Here the backend fixture answers about the actual pair, independently of inherited mode.
+  vi.mocked(previewApi.previewEffectiveCapabilities).mockImplementation(async (request) => ({
+    images: request.provider_id === 'remembered'
+      ? { value: true, source: 'snapshot', cause: 'model_has_it' }
+      : { value: false, source: 'snapshot', cause: 'not_routed' },
+  }))
+  await waitFor(() => expect(previewApi.previewEffectiveCapabilities).toHaveBeenCalledTimes(1))
+  expect(vi.mocked(previewApi.previewEffectiveCapabilities).mock.calls[0][0]).toMatchObject({ provider_id: 'server-default', model: 'text', explicit_model: false, provider_imposed: false })
+  expect(r.store.get(atoms.chatSessionCapabilitiesAtom).images).toBe(false)
+  const opening = await send(r)
+  expect(opening).not.toHaveProperty('provider')
+  expect(opening.model).toBeUndefined()
+})
+
+it('server default_model:auto remains an implicit backend choice, not a fabricated explicit menu mode', async () => {
+  const { r, previewApi } = await implicitHumanDraft('shadow', false)
+  act(() => r.store.set(chatPermissionConfigAtom, { mode: 'default', default_model: 'auto' } as never))
+  vi.mocked(previewApi.previewEffectiveCapabilities).mockResolvedValue({ images: { value: false, source: 'snapshot', cause: 'pool_unbuilt' } })
+  await waitFor(() => expect(previewApi.previewEffectiveCapabilities).toHaveBeenCalledTimes(1))
+  expect(vi.mocked(previewApi.previewEffectiveCapabilities).mock.calls[0][0]).not.toHaveProperty('routing_mode')
+  const opening = await send(r)
+  expect(opening).not.toHaveProperty('routing_mode')
+  expect(opening.model).toBeUndefined()
+  // The backend normalizes this implicit default to full; the frontend must not invent a choice.
+  expect(r.store.get(chatSessionRoutingAtom)?.routing_mode).toBe('full')
 })

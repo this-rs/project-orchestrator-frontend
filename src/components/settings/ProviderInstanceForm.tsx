@@ -129,6 +129,9 @@ function EditForm({
   const process = isProcessKind(kind)
   const acp = kind === 'acp'
   const isRemote = kind === REMOTE_KIND
+  // Vision and the probe ride `EndpointQuirks` of the `openai_compatible` endpoint only: the
+  // backend refuses them elsewhere, so the form must neither show nor send them there.
+  const isOpenAiCompatible = kind === 'openai_compatible'
   /** The full URL is unknown (no read route): an empty field then means "unchanged", not "none". */
   const urlUnknown = !process && !savedUrl
   const [label, setLabel] = useState(stored?.label ?? instance.label ?? '')
@@ -140,6 +143,15 @@ function EditForm({
     typeof stored?.context_window === 'number' ? String(stored.context_window) : ''
   )
   const [windowTouched, setWindowTouched] = useState(false)
+  // Vision is a TRI-STATE declaration ('' = nothing claimed, 'true'/'false' = declared),
+  // never a measurement: the provenance stays `configured`, and `null` clears it.
+  const [declaredVision, setDeclaredVision] = useState<'' | 'true' | 'false'>(
+    stored?.vision == null ? '' : stored.vision ? 'true' : 'false'
+  )
+  const [visionTouched, setVisionTouched] = useState(false)
+  // The probe is an explicit opt-in to ONE one-pixel request per model, off by default.
+  const [visionProbe, setVisionProbe] = useState(stored?.vision_probe ?? false)
+  const [visionProbeTouched, setVisionProbeTouched] = useState(false)
   const [cost, setCost] = useState<CostBasis>(
     stored?.cost_source ?? instance.cost_source ?? 'unknown'
   )
@@ -285,6 +297,10 @@ function EditForm({
     // The declared window: sent only when touched. Empty = `null`, which CLEARS
     // it (back to unknown); an empty string is not a number the backend accepts.
     if (windowTouched) p.context_window = declaredWindow.trim() === '' ? null : Number(declaredWindow.trim())
+    // Vision: sent only when touched AND the kind supports it (openai_compatible). Empty =
+    // `null` (clears the declaration); the boolean is a declaration, never a measurement.
+    if (isOpenAiCompatible && visionTouched) p.vision = declaredVision === '' ? null : declaredVision === 'true'
+    if (isOpenAiCompatible && visionProbeTouched) p.vision_probe = visionProbe
     return p
   }
 
@@ -507,6 +523,43 @@ function EditForm({
             />
           </FormField>
         </div>
+        {isOpenAiCompatible && (
+          <>
+            <div className="min-w-0">
+              <Select
+                label={t('providerAdmin.form.vision')}
+                value={declaredVision}
+                onChange={(v) => {
+                  setDeclaredVision(v as '' | 'true' | 'false')
+                  setVisionTouched(true)
+                  edited()
+                }}
+                options={[
+                  { value: '', label: t('providerAdmin.form.visionUnknown') },
+                  { value: 'true', label: t('providerAdmin.form.visionYes') },
+                  { value: 'false', label: t('providerAdmin.form.visionNo') },
+                ]}
+              />
+              <FieldNote id={`${uid}-vision`} help={t('providerAdmin.form.visionHelp')} />
+            </div>
+            <div className="min-w-0">
+              <Select
+                label={t('providerAdmin.form.visionProbe')}
+                value={visionProbe ? 'true' : 'false'}
+                onChange={(v) => {
+                  setVisionProbe(v === 'true')
+                  setVisionProbeTouched(true)
+                  edited()
+                }}
+                options={[
+                  { value: 'false', label: t('providerAdmin.form.visionProbeOff') },
+                  { value: 'true', label: t('providerAdmin.form.visionProbeOn') },
+                ]}
+              />
+              <FieldNote id={`${uid}-vision-probe`} help={t('providerAdmin.form.visionProbeHelp')} />
+            </div>
+          </>
+        )}
         <div className="min-w-0">
           <Select
             label={t('providerAdmin.form.keyRef')}

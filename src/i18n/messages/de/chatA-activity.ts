@@ -61,7 +61,7 @@ export default {
     capped: "Ein Besitzer meldete eine Ratenbegrenzung. Andere können noch handeln; prüfen Sie die Sitzung vor einem erneuten Versuch.",
     uncertain: "Ergebnis unbekannt. Das Signal kann noch gesendet werden; prüfen Sie die Sitzung vor einem erneuten Versuch.",
     refused: "Eine Ablehnung von einer Engine wurde empfangen.",
-    unsupported: "Dieser Anbieter kann nicht alle Werkzeuge dieser Sitzung stoppen.",
+    unsupported: "Das Stoppen von Werkzeugen, ohne den Gesprächsschritt zu unterbrechen, wird in dieser Unterhaltung über Project Orchestrator nicht angeboten. Daraus lässt sich keine grundsätzliche Einschränkung des Modells oder Anbieters ableiten. Das Stoppen der Antwort unterbricht den Gesprächsschritt, bestätigt aber nicht, dass alle Werkzeugprozesse beendet wurden.",
     ownerUnreachable: "Besitzer nicht erreichbar; kein Stopp bestätigt. Prüfen Sie die Sitzungsaktivität.",
     identityChanged: "Keine Anfrage gesendet: Die angemeldete Identität konnte nicht überprüft werden. Prüfen Sie die Sitzung und melden Sie sich bei Bedarf erneut an.",
     reset: "Ich habe diese Sitzung geprüft — weitere Anfrage erlauben",

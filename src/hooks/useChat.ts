@@ -8,9 +8,7 @@ import { getApiBase } from '@/services/env'
 import { toEntityRef, type ChatReference, type EntityRef } from '@/refs/types'
 import { useState, useCallback, useRef, useEffect } from 'react'
 import { useAtom, useAtomValue, useSetAtom, useStore } from 'jotai'
-import { pickModelResolver } from '@/constants/providers'
-import { distinctModels } from '@/utils/routingSelection'
-import { chatSessionIdAtom, chatStreamingAtom, chatCompactingAtom, chatWsStatusAtom, chatReplayingAtom, chatSessionPermissionOverrideAtom, chatPermissionConfigAtom, chatSessionModelAtom, chatDraftWorkspaceAtom, newConversationDraftKey, setChatDraftByKeyAtom, moveChatDraftAtom, moveChatQueueAtom, chatMessageQueuesAtom, withQueue, chatBackgroundTasksAtom, chatSecretRequestsAtom, chatVaultWaitAtom, chatModelWaitAtom, chatSessionProviderAtom, chatSessionCapabilitiesSnapshotAtom, chatSessionToolPolicyAtom, chatSessionEngineAtom, chatProviderTargetAtom, chatSelectedProviderAtom, chatForcedTargetAtom, chatDraftAutoAtom, chatDraftRoutingModeAtom, chatDraftSelectionAtom, chatSessionRoutingAtom, sessionRoutingOf, chatRoutingSlugAtom, loadRoutingSettingsAtom, routingSettingsAtom, chatSessionOpenErrorAtom, chatSessionCapabilitiesAtom, providersAtom, providersLoadStateAtom, chatServerFeaturesAtom, refsEnabledAtom, refsAnnouncementAtom, currentUserAtom, isAuthenticatedAtom, chatFollowRequestAtom, chatFollowNoticeAtom, chatSwitchingSessionAtom, chatOneOffProviderPickAtom, usablePickedProvider, dropStalePickAtom, clearOneOffProviderPickAtom } from '@/atoms'
+import { chatSessionIdAtom, chatStreamingAtom, chatCompactingAtom, chatWsStatusAtom, chatReplayingAtom, chatSessionPermissionOverrideAtom, chatPermissionConfigAtom, chatSessionModelAtom, chatDraftWorkspaceAtom, newConversationDraftKey, setChatDraftByKeyAtom, moveChatDraftAtom, moveChatQueueAtom, chatMessageQueuesAtom, withQueue, chatBackgroundTasksAtom, chatSecretRequestsAtom, chatVaultWaitAtom, chatModelWaitAtom, chatSessionProviderAtom, chatSessionCapabilitiesSnapshotAtom, chatSessionToolPolicyAtom, chatSessionEngineAtom, chatProviderTargetAtom, chatSelectedProviderAtom, chatForcedTargetAtom, chatDraftAutoAtom, chatDraftSelectionAtom, chatSessionRoutingAtom, sessionRoutingOf, chatRoutingSlugAtom, loadRoutingSettingsAtom, chatSessionOpenErrorAtom, chatSessionCapabilitiesAtom, chatServerFeaturesAtom, refsEnabledAtom, refsAnnouncementAtom, currentUserAtom, isAuthenticatedAtom, chatFollowRequestAtom, chatFollowNoticeAtom, chatSwitchingSessionAtom, chatOneOffProviderPickAtom, dropStalePickAtom, clearOneOffProviderPickAtom } from '@/atoms'
 import { apiErrorMessage } from '@/services/api'
 import { toProviderError } from '@/services/providers'
 import { setChatSessionOpenErrorByKeyAtom } from '@/atoms/providers'
@@ -58,10 +56,12 @@ import {
   type BackgroundTick,
 } from '@/utils/chatAssembly'
 import { cancelNoticeMetadata } from '@/utils/cancelFailure'
+import { imageRefusalMetadata } from '@/utils/imageRefusal'
 import { tr } from '@/i18n/lazy'
 import { useEffectiveCapabilities } from './useEffectiveCapabilities'
+import { useDraftCapabilitiesPreview } from './useDraftCapabilitiesPreview'
+import { draftOpeningChoice } from '@/atoms/providers'
 import { toProviderRef, toToolPolicy, type PermissionScope, type ToolPolicyMode } from '@/types/provider'
-import { conversationModeOfServer } from '@/types/routing'
 import type { BackgroundActivityMetadata, BackgroundOutputEntry } from '@/types'
 
 /** Number of messages to load per page via REST */
@@ -371,6 +371,7 @@ export function useChat() {
   const store = useStore()
   // What the next turn can really carry, given the routing candidates (F-R4).
   useEffectiveCapabilities()
+  useDraftCapabilitiesPreview()
   // Compaction belongs to ONE session: it shows only while that session is the one on screen.
   const isCompacting = compactingSessionId !== null && compactingSessionId === sessionId
   const setIsCompacting = useCallback(
@@ -1400,7 +1401,7 @@ export function useChat() {
             type: 'error',
             content: (data as { message?: string }).message ?? tr('app.chat.unknownError'),
             // A typed refusal of the message (`mirror_read_only`) keeps its card.
-            metadata: withCreatedAt(withParent(cancelNotice ?? refusedSendMetadata(data) ?? undefined, errParent), serverTime),
+            metadata: withCreatedAt(withParent(cancelNotice ?? refusedSendMetadata(data) ?? imageRefusalMetadata(data) ?? undefined, errParent), serverTime),
           })
           if (!event.replaying && !cancelNotice) {
             setIsStreaming(false)
@@ -2605,41 +2606,8 @@ export function useChat() {
         // A stored pick that can never open (Claude Code without its CLI) goes, with its
         // model and ticks: never a model of one instance sent without that instance.
         store.set(dropStalePickAtom)
-        // The conversation's own choice (the menu) wins over the settings.
-        const chosenMode = store.get(chatDraftRoutingModeAtom)
-        // The settings' mode, for a conversation that chose nothing: `executors_only` leaves its pilot
-        // alone (`primary` for it), `full` routes it (decision R-S4: `mixed` is the menu's word only).
-        // A server default model of `auto` opens it in Auto whatever the settings say (the backend
-        // reads such an opening as `routing_mode: full`): the record is read back as for Auto.
-        const settingsMode = store.get(routingSettingsAtom(slug)).settings?.mode
-        const mode = chosenMode ?? conversationModeOfServer(settingsMode, store.get(chatPermissionConfigAtom)?.default_model)
-        // In `full`, PO / the server resolves provider AND model: nothing is sent unless the user
-        // forced a target through the "Advanced" path.
-        // A draft that picked models names them (strict: one; mixed: the pool, plus the pilot the
-        // server only falls back to when no decision among the pool applies).
-        // With the router, an untouched draft names nothing (the menu shows none either);
-        // without it the picker is the only way, as before.
-        const routerPresent = !!store.get(routingSettingsAtom(slug)).settings
-        const explicit = chosenMode ? chosenMode !== 'full' : routerPresent ? store.get(chatForcedTargetAtom) : mode === 'primary'
-        // Mixed: PO routes among the picked models (`ChatRequest.routing_pool`). An alias is
-        // sent as the model it stands for, and an alias next to its model counts once.
-        const resolvePick = pickModelResolver(store.get(providersAtom))
-        const pool =
-          chosenMode === 'mixed'
-            ? distinctModels(store.get(chatDraftSelectionAtom), resolvePick).map((pick) => ({ provider: pick.provider, model: resolvePick(pick) }))
-            : null
-        // The provider is named ONLY when the user picked an instance this
-        // server lists. Otherwise the field is left out and the server
-        // resolves its default (project rule, global rule…) — sending the
-        // id the interface merely DISPLAYS would freeze that routing.
-        const picked = usablePickedProvider(store.get(providersAtom), store.get(chatSelectedProviderAtom))
-        const provider =
-          explicit &&
-          picked &&
-          store.get(providersLoadStateAtom) !== 'unsupported' &&
-          store.get(providersAtom)?.providers.some((p) => p.id === picked)
-            ? picked
-            : undefined
+        // Shared with the prospective capability read: identical menu pins/pool/provider flags.
+        const { chosenMode, mode, explicit, pool, provider } = draftOpeningChoice(store.get, slug)
         const response = await chatApi.createSession({
           message: text,
           cwd: options!.cwd,

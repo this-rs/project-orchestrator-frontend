@@ -11,6 +11,8 @@ import {
   type DegradationCause,
 } from '@/constants/engine'
 import type { ProviderKind } from '@/types/provider'
+import type { ImageDiagnostic } from '@/types/chat'
+import { routingRejectionLabel } from '@/constants/routing'
 import { panelGlass } from '@/components/ui/panelGlass'
 import { focusRing } from '@/components/ui/classes'
 
@@ -39,6 +41,7 @@ export function EngineBanner({
   degraded,
   declared,
   kind,
+  imageDiagnostic,
   onCollapse,
   collapseRef,
 }: {
@@ -47,13 +50,15 @@ export function EngineBanner({
   declared?: DeclaredCapabilities | null
   /** The harness kind of the session (`system_init.provider.kind`), which says who refuses images. */
   kind?: ProviderKind | null
+  /** Facts for this displayed pair, supplied by its caller; never read global session state here. */
+  imageDiagnostic?: ImageDiagnostic | null
   /** Put the banner away as an icon in the chat header. */
   onCollapse?: () => void
   /** The collapse button, for whoever must move focus to it (the header icon that was just used). */
   collapseRef?: RefObject<HTMLButtonElement | null>
 }) {
   const { t } = useT()
-  const items = engineGaps(degraded, declared, kind)
+  const items = engineGaps(degraded, declared, kind, imageDiagnostic)
   if (items.length === 0) return null
   return (
     <div
@@ -113,6 +118,7 @@ function CauseGroup({ cause, items }: { cause: DegradationCause; items: readonly
           return (
             <li key={item.id} data-feature={item.id}>
               {t(key, vars)}
+              {!!item.unavailable_reasons?.length && <span> {item.unavailable_reasons.map((reason) => routingRejectionLabel(t, reason)).join('; ')}</span>}
             </li>
           )
         })}

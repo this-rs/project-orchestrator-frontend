@@ -26,6 +26,10 @@ export default {
     auto: 'PO eligió',
   },
   rejection: {
+    images_unknown: "Se desconoce la compatibilidad con imágenes",
+    image_adapter_unavailable: "Este adaptador no transmite imágenes",
+    quota_exhausted: 'Cuota de la cuenta agotada',
+    quota_exhausted_model: 'Cuota del modelo agotada',
     not_allowed: 'No permitido para este proyecto',
     unhealthy: 'No disponible',
     no_tools: 'No puede llamar a herramientas',

@@ -1,6 +1,15 @@
 import type { Translation } from '../../catalog.ts'
 
 export default {
+  imageRefusal: {
+    title: "Solicitação de imagem recusada para esta operação",
+    noModelConclusion: "Esta recusa não comprova uma limitação do modelo quanto a imagens",
+    adapterUnavailable: "O transporte de imagens está marcado como indisponível neste adaptador do Project Orchestrator",
+    catalogUnavailable: "O catálogo de modelos em cache declara a entrada de imagens indisponível para este par",
+    reportedUnavailable: "O provedor declara a entrada de imagens indisponível para este par",
+    configuredUnavailable: "A configuração da instância marca a entrada de imagens como indisponível para este par",
+    probedUnavailable: "Uma sondagem de imagem informa falta de suporte para este par",
+  },
   copy: {
     title: "Copiar como markdown",
     copied: "Copiado!",

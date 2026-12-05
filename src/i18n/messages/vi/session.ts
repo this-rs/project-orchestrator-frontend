@@ -69,6 +69,7 @@ export default {
   harness: {
     hooks: "Chưa có hook đồng bộ cho từng công cụ; PO có thể dùng cơ chế thay thế quanh lượt",
     hooks_fallback: "PO kích hoạt skill đầu lượt và chuyển hướng sau lượt, không đồng bộ trước và sau từng công cụ",
+    hook_points: "Điểm hook mà động cơ áp dụng: {served}; chưa được chuyển: {missing}",
     message_queue: "Tin nhắn gửi trong lúc một lượt đang chạy bị từ chối thay vì được xếp hàng",
     auto_continue: "Tự động tiếp tục chưa khả dụng",
     retry: "Các lượt thất bại chưa được tự động thử lại",

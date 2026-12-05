@@ -377,9 +377,28 @@ export interface EffectiveCapability {
   via?: { provider: string; model: string }[]
 }
 
+/** Diagnostic facts for ONE attempted/displayed pair. Never an attachment permission.
+ * The evidence precedes routing widening; `effective` projects existing router facts only.
+ */
+export interface ImageDiagnostic {
+  evidence: Pick<ProviderCapabilities, 'images' | 'images_source'>
+  effective?: Pick<EffectiveCapability, 'value' | 'source' | 'cause' | 'unavailable_reasons'>
+}
+
 /** Capabilities that follow the routing candidates rather than the opening model (F-R4). */
 export interface EffectiveCapabilities {
   images: EffectiveCapability
+}
+
+/** Read-only draft routing choices. No identity, permissions, snapshots, or secrets from callers. */
+export interface PreviewEffectiveCapabilitiesRequest {
+  project_slug?: string
+  provider_id: string
+  model: string
+  explicit_model: boolean
+  provider_imposed: boolean
+  routing_mode?: ConversationRoutingMode
+  routing_pool?: { provider: string; model: string }[]
 }
 
 /** Where a chat session runs (`execution_place` of the API). Absent on the wire = `project`. */
@@ -723,6 +742,8 @@ export type ChatEvent =
       code?: string
       index?: number
       reason?: string
+      /** Facts captured for this refused image operation, never an attachment permission. */
+      image_diagnostic?: ImageDiagnostic
       /** The permission request a refusal is about (`permission_scope_unsupported`, `permission_forbidden`): the `id` of the refused answer. */
       request_id?: string
     } & Nested)
@@ -902,7 +923,7 @@ export const CHAT_EVENT_FIELDS = {
   permission_decision: { id: 'required', allow: 'required', scope: 'optional', rule: 'optional' },
   ask_user_question: { questions: 'required', tool_call_id: 'optional', id: 'optional', input: 'optional', synthetic: 'optional', parent_tool_use_id: 'optional' },
   result: { session_id: 'required', duration_ms: 'required', cost_usd: 'optional', subtype: 'optional', is_error: 'optional', num_turns: 'optional', result_text: 'optional', cost: 'optional', usage: 'optional', model: 'optional', stop_reason: 'optional', error: 'optional', error_code: 'optional', error_message: 'optional' },
-  error: { message: 'required', code: 'optional', index: 'optional', reason: 'optional', parent_tool_use_id: 'optional', request_id: 'optional' },
+  error: { message: 'required', code: 'optional', index: 'optional', reason: 'optional', image_diagnostic: 'optional', parent_tool_use_id: 'optional', request_id: 'optional' },
   streaming_status: { is_streaming: 'required' },
   permission_mode_changed: { mode: 'required', tool_policy: 'optional', policy_mode: 'optional' },
   model_changed: { model: 'required', reason: 'optional' },

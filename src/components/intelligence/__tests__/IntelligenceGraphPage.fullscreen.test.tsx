@@ -1,5 +1,5 @@
 import { describe, it, expect, vi } from 'vitest'
-import { render, screen, fireEvent } from '@testing-library/react'
+import { render, screen, fireEvent, waitFor } from '@testing-library/react'
 import { Provider, createStore } from 'jotai'
 import { MemoryRouter } from 'react-router-dom'
 import { useEffect } from 'react'
@@ -52,12 +52,16 @@ describe('IntelligenceGraphPage fullscreen', () => {
     // the code map is the default view; the 3D canvas is one click away
     fireEvent.click(screen.getByRole('button', { name: '3D' }))
     const canvas = await screen.findByTestId('graph-canvas')
-    expect(mounts).toHaveBeenCalledTimes(1)
+    // The lazy canvas can reach the DOM before its passive mount effect runs.
+    // Wait for that effect itself, not just for the canvas to exist.
+    await waitFor(() => expect(mounts).toHaveBeenCalledTimes(1))
 
     const btn = screen.getAllByRole('button').find((b) => b.querySelector('svg.lucide-maximize, svg.lucide-minimize'))!
     fireEvent.click(btn) // enter
     expect(screen.getByTestId('graph-canvas')).toBe(canvas)
     expect(canvas.closest('[data-graph-host]')!.parentElement).toBe(document.body)
+    expect(mounts).toHaveBeenCalledTimes(1)
+    expect(unmounts).not.toHaveBeenCalled()
 
     fireEvent.click(btn) // exit
     expect(screen.getByTestId('graph-canvas')).toBe(canvas)

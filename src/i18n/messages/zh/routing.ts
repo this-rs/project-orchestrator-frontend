@@ -26,6 +26,10 @@ export default {
     auto: 'PO 已选择',
   },
   rejection: {
+    images_unknown: "图像支持情况未知",
+    image_adapter_unavailable: "此适配器不传递图像",
+    quota_exhausted: '账户配额已用尽',
+    quota_exhausted_model: '模型配额已用尽',
     not_allowed: '此项目不允许',
     unhealthy: '不健康',
     no_tools: '无法调用工具',

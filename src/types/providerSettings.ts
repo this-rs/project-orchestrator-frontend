@@ -32,6 +32,15 @@ export interface ProviderDraft {
    * compaction). `null` in a patch CLEARS it. Never a number the interface made up.
    */
   context_window?: number | null
+  /**
+   * The vision DECLARED for every model the instance serves (`openai_compatible`
+   * only): `true` they read images, `false` none does, absent/`null` claims
+   * nothing. A declaration is `configured`, never a measurement; `null` in a
+   * patch CLEARS it.
+   */
+  vision?: boolean | null
+  /** Opt-in to ONE one-pixel probe per model to MEASURE vision when the catalogue says nothing. Off by default. */
+  vision_probe?: boolean
   cost_source: CostBasis
   credential_ref: CredentialRef
   /** `claude_code_remote` only. `credential_ref` is then `vault:<name of the SSH private key>`. */

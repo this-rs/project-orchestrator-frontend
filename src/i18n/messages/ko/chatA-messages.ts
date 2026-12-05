@@ -1,6 +1,15 @@
 import type { Translation } from '../../catalog.ts'
 
 export default {
+  imageRefusal: {
+    title: "이 작업의 이미지 요청이 거부되었습니다",
+    noModelConclusion: "이 거부만으로 모델의 이미지 지원에 제한이 있다고 판단할 수 없습니다",
+    adapterUnavailable: "이 Project Orchestrator 어댑터에서 이미지 전송이 사용 불가로 기록되어 있습니다",
+    catalogUnavailable: "캐시된 모델 카탈로그는 이 조합의 이미지 입력을 사용 불가로 선언합니다",
+    reportedUnavailable: "제공자는 이 조합의 이미지 입력을 사용 불가로 선언합니다",
+    configuredUnavailable: "인스턴스 설정은 이 조합의 이미지 입력을 사용 불가로 표시합니다",
+    probedUnavailable: "이미지 검사에서 이 조합을 지원하지 않는다고 보고했습니다",
+  },
   copy: {
     title: "마크다운으로 복사",
     copied: "복사됨!",

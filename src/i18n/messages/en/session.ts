@@ -67,6 +67,7 @@ export default {
   harness: {
     hooks: "Synchronous per-tool hooks are unavailable; PO may use a fallback around the turn",
     hooks_fallback: "PO runs skills at turn start and redirects after the turn, not synchronously around each tool",
+    hook_points: "Hook points the engine applies: {served}; not ported: {missing}",
     message_queue: 'A message sent while a turn runs is refused instead of queued',
     auto_continue: 'Auto-continue is not available yet',
     retry: 'Failed turns are not retried automatically yet',

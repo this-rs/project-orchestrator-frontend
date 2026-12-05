@@ -1,6 +1,15 @@
 import type { Translation } from '../../catalog.ts'
 
 export default {
+  imageRefusal: {
+    title: "इस कार्रवाई के लिए चित्र अनुरोध अस्वीकार हुआ",
+    noModelConclusion: "यह अस्वीकृति मॉडल की चित्र क्षमता की सीमा साबित नहीं करती",
+    adapterUnavailable: "इस Project Orchestrator अडैप्टर में चित्र भेजना अनुपलब्ध दर्ज है",
+    catalogUnavailable: "कैश किया गया मॉडल कैटलॉग इस जोड़ी के लिए चित्र इनपुट अनुपलब्ध घोषित करता है",
+    reportedUnavailable: "प्रदाता इस जोड़ी के लिए चित्र इनपुट अनुपलब्ध घोषित करता है",
+    configuredUnavailable: "इंस्टेंस कॉन्फ़िगरेशन इस जोड़ी के लिए चित्र इनपुट अनुपलब्ध बताता है",
+    probedUnavailable: "चित्र परीक्षण इस जोड़ी के लिए समर्थन नहीं होने की सूचना देता है",
+  },
   copy: {
     title: "मार्कडाउन के रूप में कॉपी करें",
     copied: "कॉपी हो गया!",

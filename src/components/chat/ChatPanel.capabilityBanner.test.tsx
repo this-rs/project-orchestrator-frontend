@@ -19,6 +19,7 @@ import {
   chatSessionEngineAtom,
   chatSessionIdAtom,
   chatSessionProviderAtom,
+  chatSessionRoutingAtom,
   chatWorkspaceHasProjectsAtom,
 } from '@/atoms'
 import type { Project } from '@/types'
@@ -407,5 +408,38 @@ describe('capability banner — the folded icon says the same thing about images
     expect(within(popover).getByTestId('engine-banner-unprobed')).toBeTruthy()
     expect(within(popover).queryByTestId('engine-banner-model')).toBeNull()
     expect(within(popover).queryByTestId('engine-banner-harness')).toBeNull()
+  })
+})
+
+
+// Real ChatPanel wiring: deleting either explicit diagnostic prop/argument must
+// lose these literal reasons. ChatInput is mocked here; its gate/upload lives
+// in ImagesDiagnostics.parity.test.tsx and is not claimed by this witness.
+describe.each(['codex', 'acp'] as const)('ChatPanel %s — explicit image diagnostic wiring', (kind) => {
+  it.each([
+    ['quota_exhausted', 'Account quota exhausted'],
+    ['window_unknown', 'Context window unknown'],
+    ['not_allowed', 'Not allowed for this project'],
+  ] as const)('keeps the received %s reason from the real banner to its real folded popover', async (code, label) => {
+    const { store } = renderPanel({ degraded: ['images'], kind, imagesSource: 'catalog' })
+    act(() => {
+      store.set(chatSessionRoutingAtom, {
+        routed_by: 'auto', route_reason: null,
+        routing_mode: kind === 'codex' ? 'mixed' : 'full', chosen: true,
+      })
+      store.set(chatSessionEffectiveCapabilitiesStateAtom, {
+        sessionId: 's1', capabilities: {
+          images: { value: false, source: 'routing_pool', cause: 'pool_unavailable', via: [], unavailable_reasons: [code] },
+        },
+      })
+    })
+    expect(banner()?.textContent).toContain(label)
+    expect(banner()?.textContent).not.toContain('This model does not accept images')
+    collapse()
+    await flushFrames()
+    fireEvent.click(screen.getByTestId('capability-gaps-button'))
+    const popover = screen.getByTestId('capability-gaps-popover')
+    expect(popover.textContent).toContain(label)
+    expect(popover.textContent).not.toContain('This model does not accept images')
   })
 })

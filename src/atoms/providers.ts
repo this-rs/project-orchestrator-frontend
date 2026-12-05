@@ -1,4 +1,4 @@
-import { atom } from 'jotai'
+import { atom, type Getter } from 'jotai'
 import { atomWithStorage, createJSONStorage } from 'jotai/utils'
 import { ApiError } from '@/services/api'
 import { providersApi } from '@/services/providers'
@@ -22,9 +22,11 @@ import {
 import { routingApi } from '@/services/routing'
 import { conversationModeOfServer, type ConversationRoutingMode, type LearningStage, type RoutingSettingsResponse } from '@/types/routing'
 import { pickModelResolver } from '@/constants/providers'
-import { modeOf, type RoutingPick } from '@/utils/routingSelection'
+import { distinctModels, modeOf, type RoutingPick } from '@/utils/routingSelection'
 import { chatDraftWorkspaceAtom, newConversationDraftKey, chatPermissionConfigAtom, chatSelectedProjectAtom, chatSessionIdAtom, chatSessionModelAtom } from './chat'
-import type { EffectiveCapabilities } from '@/types/chat'
+import type { EffectiveCapabilities, ImageDiagnostic, PreviewEffectiveCapabilitiesRequest } from '@/types/chat'
+import { authModeAtom, authModeConfirmedAtom, authTokenAtom, currentUserAtom } from './auth'
+import { isHumanPreviewToken } from '@/utils/effectiveCapabilities'
 import { imagesLimitation, withEffectiveImages } from '@/constants/engine'
 
 /**
@@ -179,17 +181,25 @@ export const chatSessionEngineAtom = atom<ChatSessionEngine>({ engine: null, deg
  * when PO routes, `images` follows the routing candidates, not the opening model —
  * `withEffectiveImages`. Same shape as `chatSessionEngineAtom`.
  */
+const chatSessionBannerImageFactsAtom = atom((get) => {
+  const diagnostic = get(chatSessionImageDiagnosticAtom)
+  return withEffectiveImages(
+    get(chatSessionEngineAtom).degraded,
+    { ...snapshotImageEvidence(get(chatSessionCapabilitiesSnapshotAtom)), ...diagnostic.evidence },
+    diagnostic.effective ? { images: diagnostic.effective } : null,
+    get(chatSessionProviderAtom)?.kind,
+  )
+})
+
 export const chatSessionEngineFactsAtom = atom<ChatSessionEngine>((get) => {
   const engine = get(chatSessionEngineAtom)
-  const facts = withEffectiveImages(engine.degraded, snapshotImageEvidence(get(chatSessionCapabilitiesSnapshotAtom)), get(chatSessionEffectiveCapabilitiesAtom), get(chatSessionProviderAtom)?.kind)
+  const facts = get(chatSessionBannerImageFactsAtom)
   return facts.degraded === engine.degraded ? engine : { ...engine, degraded: [...facts.degraded] }
 })
 
 /** The declared capabilities the capability banner reads, `images` adjusted as above. */
 export const chatSessionDeclaredFactsAtom = atom<Partial<ProviderCapabilities> | null>(
-  (get) =>
-    withEffectiveImages(get(chatSessionEngineAtom).degraded, snapshotImageEvidence(get(chatSessionCapabilitiesSnapshotAtom)), get(chatSessionEffectiveCapabilitiesAtom), get(chatSessionProviderAtom)?.kind)
-      .declared as Partial<ProviderCapabilities> | null,
+  (get) => get(chatSessionBannerImageFactsAtom).declared as Partial<ProviderCapabilities> | null,
 )
 
 /** Neutral tool policy of the current session, from `system_init.tool_policy`. */
@@ -492,7 +502,7 @@ export const chatEffectiveProviderAtom = atom<ProviderInstance | null>((get) =>
  * provider list → the fallback profile, which is the FULL Claude profile for a
  * Claude/legacy session and the minimal one for an unknown third-party instance.
  */
-export const chatSessionCapabilitiesAtom = atom<ProviderCapabilities>((get) => {
+const chatSessionResolvedCapabilitiesAtom = atom<ProviderCapabilities>((get) => {
   const id = get(chatTargetProviderIdAtom)
   const ref = get(chatSessionProviderAtom)
   const instance = get(chatEffectiveProviderAtom)
@@ -500,7 +510,17 @@ export const chatSessionCapabilitiesAtom = atom<ProviderCapabilities>((get) => {
     ? capabilitiesFor(instance, get(chatSessionModelAtom) ?? instance.default_model)
     : normalizeCapabilities(null, id === null ? MINIMAL_CAPABILITIES : capabilitiesFallback(id, ref?.kind))
   const snapshot = get(chatSessionCapabilitiesSnapshotAtom)
-  const merged = snapshot ? normalizeCapabilities(snapshot, base) : base
+  const inherited = snapshot ? normalizeCapabilities(snapshot, base) : base
+  // A remembered picker profile is not the implicit opening's provider. Before a session,
+  // images follow the actual named pair or resolved server default, not that display profile.
+  const draftImages = get(chatSessionIdAtom) ? null : draftImageEvidence(get)
+  return draftImages ? { ...inherited, ...draftImages } : inherited
+})
+
+export const chatSessionCapabilitiesAtom = atom<ProviderCapabilities>((get) => {
+  const instance = get(chatEffectiveProviderAtom)
+  const snapshot = get(chatSessionCapabilitiesSnapshotAtom)
+  const merged = get(chatSessionResolvedCapabilitiesAtom)
   // `images: true` is the fallback of a LEGACY Claude Code session (it takes
   // attachments today). On the agent engine Claude Code takes none in v1: when
   // that engine is known and nobody declared `images`, the fallback must not
@@ -512,28 +532,122 @@ export const chatSessionCapabilitiesAtom = atom<ProviderCapabilities>((get) => {
     instance?.models.find((m) => m.id === model)?.capabilities?.images !== undefined
   // Routing only widens the winning snapshot/model/instance layer. A negative lower
   // catalogue layer or routing pool must never take away a positive session snapshot.
-  const effective = get(chatSessionEffectiveCapabilitiesAtom)?.images
-  if (effective?.source === 'routing_pool' && effective.value) return { ...merged, images: true }
+  const effective = get(chatComposerEffectiveCapabilitiesAtom)?.images
+  if (effective?.value && (effective.source === 'routing_pool' || !get(chatSessionIdAtom))) return { ...merged, images: true }
   if (!declared && merged.images && get(chatSessionEngineAtom).engine === 'agent') return { ...merged, images: false }
   return merged
+})
+
+/** One resolution of instance → model → snapshot, before the existing gate widens it.
+ * Consumers pass this explicitly to pair-agnostic banner/popover components.
+ */
+export const chatSessionImageDiagnosticAtom = atom<ImageDiagnostic>((get) => {
+  const resolved = get(chatSessionResolvedCapabilitiesAtom)
+  const effective = get(chatComposerEffectiveCapabilitiesAtom)?.images
+  return {
+    evidence: { images: resolved.images, images_source: resolved.images_source },
+    ...(effective ? {
+      effective: {
+        value: effective.value,
+        source: effective.source,
+        cause: effective.cause,
+        ...(effective.unavailable_reasons ? { unavailable_reasons: [...new Set(effective.unavailable_reasons)] } : {}),
+      },
+    } : {}),
+  }
 })
 
 /** The shared evidence-based image diagnostic; the boolean gate is unchanged. */
 export type { ImagesCause } from '@/constants/engine'
 export const chatSessionImagesCauseAtom = atom((get) => {
   if (get(chatSessionCapabilitiesAtom).images) return null
-  const instance = get(chatEffectiveProviderAtom)
-  const model = get(chatSessionModelAtom) ?? instance?.default_model
-  const declared = {
-    ...instance?.capabilities,
-    ...instance?.models.find((entry) => entry.id === model)?.capabilities,
-    ...snapshotImageEvidence(get(chatSessionCapabilitiesSnapshotAtom)),
-  }
+  const diagnostic = get(chatSessionImageDiagnosticAtom)
+  if (!get(chatSessionIdAtom) && !diagnostic.effective && get(chatRoutingModeAtom) !== 'primary') return 'routing_unprobed'
   return imagesLimitation(
-    { ...declared, images: false },
-    get(chatSessionEffectiveCapabilitiesAtom),
-    get(chatSessionProviderAtom)?.kind ?? instance?.kind,
+    diagnostic.evidence,
+    diagnostic.effective ? { images: diagnostic.effective } : null,
+    get(chatSessionProviderAtom)?.kind ?? get(chatEffectiveProviderAtom)?.kind,
+    get(chatSessionEngineAtom).degraded.includes('images'),
   ) ?? 'unprobed'
+})
+
+/** The first opening and its prospective read MUST project the same menu choices. */
+export function draftOpeningChoice(get: Getter, slug: string) {
+  const chosenMode = get(chatDraftRoutingModeAtom)
+  const settings = get(routingSettingsAtom(slug)).settings
+  const mode = chosenMode ?? conversationModeOfServer(settings?.mode, get(chatPermissionConfigAtom)?.default_model)
+  const explicit = chosenMode ? chosenMode !== 'full' : settings ? get(chatForcedTargetAtom) : mode === 'primary'
+  const resolve = pickModelResolver(get(providersAtom))
+  const pool = chosenMode === 'mixed'
+    ? distinctModels(get(chatDraftSelectionAtom), resolve).map((pick) => ({ provider: pick.provider, model: resolve(pick) }))
+    : null
+  const picked = usablePickedProvider(get(providersAtom), get(chatSelectedProviderAtom))
+  const provider = explicit && picked && get(providersLoadStateAtom) !== 'unsupported' && get(providersAtom)?.providers.some((p) => p.id === picked) ? picked : undefined
+  return { chosenMode, mode, explicit, pool, provider }
+}
+
+/** The pair an opening names, or the default the SERVER actually resolved. An old display
+ * pick never stands in for an omitted provider/model; missing resolution stays unknown. */
+export const chatDraftOpeningPairAtom = atom((get) => {
+  const choice = draftOpeningChoice(get, get(chatRoutingSlugAtom))
+  const resolved = get(providersAtom)?.default
+  const provider = choice.provider ?? resolved?.provider
+  const selectedModel = choice.explicit ? get(chatSessionModelAtom) : null
+  const rawModel = selectedModel ?? (choice.provider ? get(chatDefaultModelAtom) : resolved?.model ?? resolved?.alias)
+  if (!provider || !rawModel || rawModel === 'auto') return null
+  return { provider, model: pickModelResolver(get(providersAtom))({ provider, model: rawModel }), explicitModel: !!selectedModel && selectedModel !== 'auto' }
+})
+
+function draftImageEvidence(get: Getter): Pick<ProviderCapabilities, 'images' | 'images_source'> | null {
+  const pair = get(chatDraftOpeningPairAtom)
+  if (pair) {
+    const instance = findInstance(get(providersAtom), pair.provider)
+    const caps = instance ? capabilitiesFor(instance, pair.model) : normalizeCapabilities(null, capabilitiesFallback(pair.provider))
+    return { images: caps.images, images_source: caps.images_source }
+  }
+  // With an untouched routed draft, no default resolution means no image fact. Preserve the
+  // legacy non-routing fallback, but never borrow a remembered third-party vision pick.
+  const choice = draftOpeningChoice(get, get(chatRoutingSlugAtom))
+  return !choice.explicit ? { images: false, images_source: 'unknown' } : null
+}
+
+export interface DraftPreviewScope {
+  request: PreviewEffectiveCapabilitiesRequest
+  workspace: string | null
+  userId: string
+}
+
+/** A memoized identity by reference: changing ANY draft/auth dependency invalidates old facts
+ * synchronously, before React's effect cleanup. No token is copied into a cache key or payload. */
+export const chatDraftPreviewScopeAtom = atom<DraftPreviewScope | null>((get) => {
+  if (get(chatSessionIdAtom) || get(authModeAtom) !== 'required' || !get(authModeConfirmedAtom)) return null
+  const userId = get(currentUserAtom)?.id
+  if (!userId || !isHumanPreviewToken(get(authTokenAtom), userId)) return null
+  const slug = get(chatRoutingSlugAtom)
+  const choice = draftOpeningChoice(get, slug)
+  const pair = get(chatDraftOpeningPairAtom)
+  if (!pair) return null
+  return {
+    workspace: get(chatDraftWorkspaceAtom), userId,
+    request: {
+      ...(slug ? { project_slug: slug } : {}), provider_id: pair.provider, model: pair.model,
+      explicit_model: pair.explicitModel,
+      provider_imposed: choice.provider !== undefined,
+      // Inherited full/shadow or advisory is not an explicit Auto choice. The server alone
+      // normalizes an implicit default_model:auto, exactly as for createSession.
+      ...(choice.chosenMode ? { routing_mode: choice.chosenMode } : {}),
+      ...(choice.pool && choice.pool.length > 1 ? { routing_pool: choice.pool } : {}),
+    },
+  }
+})
+
+export const chatDraftEffectiveCapabilitiesStateAtom = atom<{ scope: DraftPreviewScope; capabilities: EffectiveCapabilities | null } | null>(null)
+
+/** Existing sessions always win. Draft results belong to ONE exact live draft/auth scope. */
+export const chatComposerEffectiveCapabilitiesAtom = atom<EffectiveCapabilities | null>((get) => {
+  if (get(chatSessionIdAtom)) return get(chatSessionEffectiveCapabilitiesAtom)
+  const state = get(chatDraftEffectiveCapabilitiesStateAtom)
+  return state?.scope === get(chatDraftPreviewScopeAtom) ? state?.capabilities ?? null : null
 })
 
 /**

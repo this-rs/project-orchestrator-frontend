@@ -33,12 +33,12 @@ describe('session-wide cancellation', () => {
     {
       locale: 'en' as const,
       messages: english,
-      explanation: 'This provider cannot stop tools independently of the response. Stopping the response interrupts the turn, but does not confirm that all tool processes have stopped.',
+      explanation: 'Stopping tools without interrupting the turn is not offered in this conversation through Project Orchestrator. This does not establish an intrinsic limitation of the model or provider. Stopping the response interrupts the turn, without confirming that all tool processes have stopped.',
     },
     {
       locale: 'fr' as const,
       messages: french,
-      explanation: 'Ce fournisseur ne peut pas arrêter les outils indépendamment de la réponse. Arrêter la réponse interrompt le tour, mais ne confirme pas l’arrêt de tous les processus d’outils.',
+      explanation: 'L’arrêt des outils sans interrompre le tour n’est pas proposé dans cette conversation via Project Orchestrator. Ce statut ne permet pas de conclure à une limite du modèle ou du fournisseur. Arrêter la réponse interrompt le tour, sans confirmer l’arrêt de tous les processus d’outils.',
     },
   ])('explains unavailable tools-only cancellation without sending a request ($locale)', ({ locale, messages, explanation }) => {
     const translator = createTranslator(locale, { 'chatA-activity': messages })
@@ -49,6 +49,9 @@ describe('session-wide cancellation', () => {
     )
     const button = screen.getByRole('button')
     expect(button).toBeDisabled()
+    const description = document.getElementById(button.getAttribute('aria-describedby')!)?.textContent ?? ''
+    expect(description).not.toMatch(/This provider cannot|This model cannot|Ce fournisseur ne peut|Ce modèle ne peut/i)
+    expect(description).toContain('Project Orchestrator')
     expect(button).toHaveAccessibleDescription(explanation)
     expect(screen.getByText(explanation)).toBeVisible()
     fireEvent.click(button)

@@ -136,21 +136,29 @@ export interface RoutingSummary {
 
 /** Why a candidate was NOT chosen (hard filters of `candidates.rs`). Open-ended: an unknown reason still renders. */
 export type KnownRoutingRejection =
+  | 'quota_exhausted'
+  | 'quota_exhausted_model'
   | 'not_allowed'
   | 'unhealthy'
   | 'no_tools'
   | 'context_too_small'
   | 'no_images'
+  | 'images_unknown'
+  | 'image_adapter_unavailable'
   | 'over_budget'
   | 'trust_without_sandbox'
   | 'remote'
   | 'window_unknown'
 export const ROUTING_REJECTIONS: readonly KnownRoutingRejection[] = [
+  'quota_exhausted',
+  'quota_exhausted_model',
   'not_allowed',
   'unhealthy',
   'no_tools',
   'context_too_small',
   'no_images',
+  'images_unknown',
+  'image_adapter_unavailable',
   'over_budget',
   'trust_without_sandbox',
   'remote',

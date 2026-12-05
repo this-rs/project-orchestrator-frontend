@@ -5,6 +5,7 @@
  * Run with: npx vitest run src/components/settings/ProviderInstanceForm.test.tsx
  */
 import { describe, it, expect, vi, beforeEach } from 'vitest'
+import '@testing-library/jest-dom/vitest'
 import { fireEvent, screen, waitFor, within } from '@testing-library/react'
 
 const test = vi.fn()
@@ -30,6 +31,7 @@ vi.mock('@/services/vault', async (orig) => ({
 }))
 
 import { ApiError } from '@/services/api'
+import { normalizeStoredInstance } from '@/services/providers'
 import { validateBaseUrl } from '@/constants/providerSettings'
 import { createTranslator } from '@/i18n/translate'
 import { bundleOf } from '@/i18n/store'
@@ -403,5 +405,86 @@ describe('ProviderInstanceForm — Claude Code distant (SSH)', () => {
     fireEvent.click(trigger)
     const listbox = document.getElementById(trigger.getAttribute('aria-controls')!)!
     expect(within(listbox).getAllByRole('option', { hidden: true }).map((o) => o.textContent)).toEqual(['Vault key'])
+  })
+
+  it('declares vision and opts into the probe as a declaration, never a measurement', async () => {
+    await mount()
+    pick('Declared vision', 'Every model reads images')
+    pick('Measure vision by a one-pixel probe', 'On')
+    fireEvent.click(screen.getByRole('button', { name: 'Save' }))
+    await waitFor(() => expect(onSaved).toHaveBeenCalled())
+    const body = update.mock.calls[0][1] as Record<string, unknown>
+    expect(body.vision).toBe(true)
+    expect(body.vision_probe).toBe(true)
+  })
+
+  it('leaves vision and the probe alone when the form did not touch them', async () => {
+    await mount()
+    fireEvent.click(screen.getByRole('button', { name: 'Save' }))
+    await waitFor(() => expect(onSaved).toHaveBeenCalled())
+    const body = update.mock.calls[0][1] as Record<string, unknown>
+    expect(body).not.toHaveProperty('vision')
+    expect(body).not.toHaveProperty('vision_probe')
+  })
+
+  it('does not offer vision controls outside openai_compatible (the backend refuses them)', async () => {
+    const kinds = ['anthropic', 'codex', 'acp', 'claude_code_remote'] as const
+    for (const kind of kinds) {
+      const id = `x-${kind}`
+      get.mockImplementation(async () => stored({ ...DEEPSEEK, id, kind } as ProviderInstance))
+      const utils = await mount({ ...DEEPSEEK, id, kind } as ProviderInstance)
+      expect(screen.queryByRole('combobox', { name: 'Declared vision' })).toBeNull()
+      expect(screen.queryByRole('combobox', { name: 'Measure vision by a one-pixel probe' })).toBeNull()
+      utils.unmount()
+    }
+  })
+
+  it('clearing a declared vision sends null, never a false claim', async () => {
+    await mount()
+    pick('Declared vision', 'Every model reads images')
+    pick('Declared vision', 'Not declared (unknown)')
+    fireEvent.click(screen.getByRole('button', { name: 'Save' }))
+    await waitFor(() => expect(onSaved).toHaveBeenCalled())
+    const body = update.mock.calls[0][1] as Record<string, unknown>
+    expect(body.vision).toBeNull()
+  })
+
+  it('declaring no vision sends false (a known negative), never a silent unknown', async () => {
+    await mount()
+    pick('Declared vision', 'No model reads images')
+    fireEvent.click(screen.getByRole('button', { name: 'Save' }))
+    await waitFor(() => expect(onSaved).toHaveBeenCalled())
+    const body = update.mock.calls[0][1] as Record<string, unknown>
+    expect(body.vision).toBe(false)
+  })
+
+  it('turning the probe on then off sends false, not a lingering opt-in', async () => {
+    await mount()
+    pick('Measure vision by a one-pixel probe', 'On')
+    pick('Measure vision by a one-pixel probe', 'Off')
+    fireEvent.click(screen.getByRole('button', { name: 'Save' }))
+    await waitFor(() => expect(onSaved).toHaveBeenCalled())
+    const body = update.mock.calls[0][1] as Record<string, unknown>
+    expect(body.vision_probe).toBe(false)
+  })
+})
+
+
+describe('native vision readback through the real wire normalizer', () => {
+  it.each([
+    [true, 'Every model reads images'],
+    [false, 'No model reads images'],
+    [null, 'Not declared (unknown)'],
+  ] as const)('shows persisted vision %s and an enabled probe without changing them on save', async (vision, label) => {
+    get.mockResolvedValue(normalizeStoredInstance({ ...stored(DEEPSEEK), vision, vision_probe: true }, DEEPSEEK.id))
+    await mount()
+    expect(screen.getByRole('combobox', { name: 'Declared vision' })).toHaveTextContent(label)
+    expect(screen.getByRole('combobox', { name: 'Measure vision by a one-pixel probe' })).toHaveTextContent('On')
+    expect(screen.getByText('A declaration is never a measurement: the instance says every model reads images, or none does. Leave unknown to claim nothing.')).toBeVisible()
+    expect(screen.getByText('Opt-in: spends ONE tiny request per model when the catalogue says nothing. Off by default.')).toBeVisible()
+    fireEvent.click(screen.getByRole('button', { name: 'Save' }))
+    await waitFor(() => expect(onSaved).toHaveBeenCalled())
+    expect(update.mock.calls[0][1]).not.toHaveProperty('vision')
+    expect(update.mock.calls[0][1]).not.toHaveProperty('vision_probe')
   })
 })

@@ -1,6 +1,15 @@
 import type { Translation } from '../../catalog.ts'
 
 export default {
+  imageRefusal: {
+    title: "رُفض طلب الصورة لهذه العملية",
+    noModelConclusion: "هذا الرفض لا يثبت وجود قيد في دعم النموذج للصور",
+    adapterUnavailable: "نقل الصور مُسجّل على أنه غير متاح في محوّل Project Orchestrator هذا",
+    catalogUnavailable: "يُعلن دليل النماذج المخزّن مؤقتًا أن إدخال الصور غير متاح لهذا الزوج",
+    reportedUnavailable: "يُعلن المزوّد أن إدخال الصور غير متاح لهذا الزوج",
+    configuredUnavailable: "يُشير إعداد المثيل إلى أن إدخال الصور غير متاح لهذا الزوج",
+    probedUnavailable: "يُشير اختبار الصور إلى عدم دعم هذا الزوج",
+  },
   copy: {
     title: "نسخ بصيغة Markdown",
     copied: "تم النسخ!",
