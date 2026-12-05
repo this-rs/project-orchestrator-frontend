@@ -9,12 +9,14 @@ import { Provider, createStore } from 'jotai'
 import {
   chatRoutingModeAtom,
   chatSessionCapabilitiesSnapshotAtom,
+  chatSessionCapabilitiesAtom,
   chatSessionDeclaredFactsAtom,
   chatSessionEffectiveCapabilitiesStateAtom,
   chatSessionEngineAtom,
   chatSessionEngineFactsAtom,
   chatSessionIdAtom,
   chatSessionImagesCauseAtom,
+  chatSessionImageDiagnosticAtom,
   chatSessionModelAtom,
   chatSessionProviderAtom,
   chatSessionRoutingAtom,
@@ -96,10 +98,11 @@ function showAllSurfaces(store: ReturnType<typeof createStore>) {
   const engine = store.get(chatSessionEngineFactsAtom)
   const declared = store.get(chatSessionDeclaredFactsAtom)
   const kind = store.get(chatSessionProviderAtom)?.kind
-  const items = engineGaps(engine.degraded, declared, kind)
+  const imageDiagnostic = store.get(chatSessionImageDiagnosticAtom)
+  const items = engineGaps(engine.degraded, declared, kind, imageDiagnostic)
   const rendered = render(
     <Provider store={store}>
-      <EngineBanner degraded={engine.degraded} declared={declared} kind={kind} />
+      <EngineBanner degraded={engine.degraded} declared={declared} kind={kind} imageDiagnostic={imageDiagnostic} />
       <CapabilityGapsButton items={items} onExpand={vi.fn()} />
       <ChatInput
         onSend={vi.fn()}
@@ -176,4 +179,58 @@ describe.each(['codex', 'acp'] as const)('%s — one image cause across actual U
       }
     })
   })
+})
+
+
+// Additional controls do not replace any of the eighteen baseline assertions.
+describe.each(['codex', 'acp'] as const)('%s — diagnostic is not an attachment permission', (kind) => {
+  it.each(['mixed', 'full'] as const)('%s: a negative pool never narrows an explicitly positive snapshot', (mode) => {
+    const store = fixture(kind, 'probed', { images: true, images_source: 'reported' }, mode, ['quota_exhausted'])
+    store.set(chatSessionEngineAtom, { engine: 'agent', degraded: [] })
+    expect(store.get(chatSessionCapabilitiesAtom).images).toBe(true)
+    expect(store.get(chatSessionImageDiagnosticAtom).evidence).toEqual({ images: true, images_source: 'reported' })
+    expect(store.get(chatSessionImagesCauseAtom)).toBeNull()
+    const rendered = render(
+      <Provider store={store}>
+        <EngineBanner
+          degraded={store.get(chatSessionEngineFactsAtom).degraded}
+          declared={store.get(chatSessionDeclaredFactsAtom)}
+          kind={kind}
+          imageDiagnostic={store.get(chatSessionImageDiagnosticAtom)}
+        />
+        <ChatInput onSend={vi.fn()} onQueue={() => {}} onQueueOp={() => {}} onInterrupt={vi.fn()} isStreaming={false} sessionId={SESSION} />
+      </Provider>,
+    )
+    const input = rendered.container.querySelector('input[type="file"]') as HTMLInputElement
+    fireEvent.change(input, { target: { files: [IMAGE] } })
+    expect(upload).toHaveBeenCalledTimes(1)
+    expect(screen.queryByTestId('images-refused')).toBeNull()
+    expect(screen.queryByTestId('engine-banner')).toBeNull()
+  })
+
+  it('keeps a future received rejection code visible on all three surfaces', () => {
+    const store = fixture(kind, 'catalog', { images: false, images_source: 'catalog' }, 'full', ['future_route_constraint'])
+    const { refusal, banner, popover } = showAllSurfaces(store)
+    for (const surface of [refusal, banner, popover]) expect(surface.textContent).toContain('future route constraint')
+  })
+})
+
+it('an explicit diagnostic for another displayed pair never reads the global session pair', () => {
+  const store = fixture('codex', 'catalog', { images: false, images_source: 'catalog' }, 'full', ['quota_exhausted'])
+  render(
+    <Provider store={store}>
+      <EngineBanner
+        degraded={['images']}
+        declared={{ images: false, images_source: 'catalog' }}
+        kind="acp"
+        imageDiagnostic={{
+          evidence: { images: false, images_source: 'reported' },
+          effective: { value: false, source: 'routing_pool', cause: 'pool_unavailable', unavailable_reasons: ['window_unknown'] },
+        }}
+      />
+    </Provider>,
+  )
+  expect(screen.getByTestId('engine-banner').textContent).toContain('Context window unknown')
+  expect(screen.getByTestId('engine-banner').textContent).not.toContain('Account quota exhausted')
+  expect(upload).not.toHaveBeenCalled()
 })

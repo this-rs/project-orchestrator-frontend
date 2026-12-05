@@ -24,6 +24,8 @@ export default {
     auto: 'PO chose',
   },
   rejection: {
+    images_unknown: "Image support is unknown",
+    image_adapter_unavailable: "This adapter does not carry images",
     quota_exhausted: 'Account quota exhausted',
     quota_exhausted_model: 'Model quota exhausted',
     not_allowed: 'Not allowed for this project',

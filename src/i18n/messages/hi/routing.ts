@@ -26,6 +26,8 @@ export default {
     auto: 'PO ने चुना',
   },
   rejection: {
+    images_unknown: "चित्रों का समर्थन अज्ञात है",
+    image_adapter_unavailable: "यह अडैप्टर चित्र नहीं भेजता",
     quota_exhausted: 'खाते का कोटा समाप्त',
     quota_exhausted_model: 'मॉडल का कोटा समाप्त',
     not_allowed: 'इस प्रोजेक्ट के लिए अनुमत नहीं',

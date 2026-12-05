@@ -30,3 +30,21 @@ describe('routingRejectionLabel', () => {
     expect(en('brand_new_reason')).toBe('brand new reason')
   })
 })
+
+
+describe('image routing facts are named without inventing a model refusal', () => {
+  it('known unknown/adapter codes keep their distinct English and French causes', () => {
+    expect(en('images_unknown')).toBe('Image support is unknown')
+    expect(en('image_adapter_unavailable')).toBe('This adapter does not carry images')
+    expect(fr('images_unknown')).toBe('Prise en charge des images inconnue')
+    expect(fr('image_adapter_unavailable')).toBe('Cet adaptateur ne transporte pas les images')
+  })
+  it.each(['ar', 'de', 'en', 'es', 'fr', 'hi', 'ja', 'ko', 'pt', 'ru', 'uk', 'vi', 'zh'] as const)(
+    '%s has both image reasons instead of the raw-code fallback', async (locale) => {
+      const translate = createTranslator(locale, await loadLocale(locale)).t
+      expect(routingRejectionLabel(translate, 'images_unknown')).not.toBe('images unknown')
+      expect(routingRejectionLabel(translate, 'image_adapter_unavailable')).not.toBe('image adapter unavailable')
+      expect(routingRejectionLabel(translate, 'future_image_reason')).toBe('future image reason')
+    },
+  )
+})

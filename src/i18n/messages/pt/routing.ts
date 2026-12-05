@@ -26,6 +26,8 @@ export default {
     auto: 'O PO escolheu',
   },
   rejection: {
+    images_unknown: "Suporte a imagens desconhecido",
+    image_adapter_unavailable: "Este adaptador não transmite imagens",
     quota_exhausted: 'Cota da conta esgotada',
     quota_exhausted_model: 'Cota do modelo esgotada',
     not_allowed: 'Não permitido neste projeto',

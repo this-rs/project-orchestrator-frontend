@@ -1,6 +1,6 @@
 import { memo, useState, useRef, useCallback, useEffect, useLayoutEffect, useId, useMemo } from 'react'
 import { useAtom, useAtomValue, useStore } from 'jotai'
-import { chatAttachmentDeferredSendAtom, chatAttachmentsAtom, chatDraftInputAtom, chatDraftWorkspaceAtom, chatSelectedProjectAtom, chatSessionPermissionOverrideAtom, chatPermissionConfigAtom, chatMessageQueuesAtom, newConversationDraftKey, chatProviderTargetAtom, chatSessionToolPolicyAtom, chatSessionCapabilitiesAtom, chatSessionImagesCauseAtom, chatComposerEffectiveCapabilitiesAtom, refsEnabledAtom, chatRefLabelsAtom, chatTimelineOpenAtom } from '@/atoms'
+import { chatAttachmentDeferredSendAtom, chatAttachmentsAtom, chatDraftInputAtom, chatDraftWorkspaceAtom, chatSelectedProjectAtom, chatSessionPermissionOverrideAtom, chatPermissionConfigAtom, chatMessageQueuesAtom, newConversationDraftKey, chatProviderTargetAtom, chatSessionToolPolicyAtom, chatSessionCapabilitiesAtom, chatSessionImagesCauseAtom, chatSessionImageDiagnosticAtom, refsEnabledAtom, chatRefLabelsAtom, chatTimelineOpenAtom } from '@/atoms'
 import { chatApi } from '@/services/chat'
 import { documentsApi } from '@/services/documents'
 import { ApiError } from '@/services/api'
@@ -186,7 +186,7 @@ export const ChatInput = memo(function ChatInput({ onSend, onQueue, onQueueOp, o
   const acceptsImages = useAtomValue(chatSessionCapabilitiesAtom).images
   // Why not: the model's own limit, or the agent engine not carrying images yet.
   const imagesCause = useAtomValue(chatSessionImagesCauseAtom)
-  const imageRejections = useAtomValue(chatComposerEffectiveCapabilitiesAtom)?.images.unavailable_reasons ?? []
+  const imageRejections = useAtomValue(chatSessionImageDiagnosticAtom).effective?.unavailable_reasons ?? []
   const { t } = useT()
   /**
    * Images turned away because the model takes none — said next to the

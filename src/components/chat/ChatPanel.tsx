@@ -5,7 +5,7 @@ import { useRequestAttentionRefresh } from '@/hooks/useAttentionCount'
 import { useAtom } from 'jotai'
 import { useT } from '@/i18n'
 import { useChatUrlSync } from '@/hooks/useChatUrlSync'
-import { chatPanelModeAtom, chatPanelWidthAtom, chatScrollToTurnAtom, chatPermissionConfigAtom, chatSelectedProjectAtom, chatAllProjectsModeAtom, chatWorkspaceHasProjectsAtom, chatProjectsLoadedAtom, chatNeutralPlaceAtom, chatBackgroundTasksAtom, chatSessionOpenErrorAtom, chatSessionCapabilitiesAtom, chatSessionEngineFactsAtom, chatSessionDeclaredFactsAtom, chatSessionProviderAtom, chatSessionModelAtom, chatDraftInputAtom, chatTimelineOpenAtom, chatDraftAutoAtom, chatDraftSelectionAtom, chatSelectedProviderAtom, chatForcedTargetAtom, providersAtom, chatOneOffProviderPickAtom, clearOneOffProviderPickAtom, dropStalePickAtom, chatPendingSwitchAtom, chatSwitchingSessionAtom, chatFollowRequestAtom } from '@/atoms'
+import { chatPanelModeAtom, chatPanelWidthAtom, chatScrollToTurnAtom, chatPermissionConfigAtom, chatSelectedProjectAtom, chatAllProjectsModeAtom, chatWorkspaceHasProjectsAtom, chatProjectsLoadedAtom, chatNeutralPlaceAtom, chatBackgroundTasksAtom, chatSessionOpenErrorAtom, chatSessionCapabilitiesAtom, chatSessionEngineFactsAtom, chatSessionDeclaredFactsAtom, chatSessionImageDiagnosticAtom, chatSessionProviderAtom, chatSessionModelAtom, chatDraftInputAtom, chatTimelineOpenAtom, chatDraftAutoAtom, chatDraftSelectionAtom, chatSelectedProviderAtom, chatForcedTargetAtom, providersAtom, chatOneOffProviderPickAtom, clearOneOffProviderPickAtom, dropStalePickAtom, chatPendingSwitchAtom, chatSwitchingSessionAtom, chatFollowRequestAtom } from '@/atoms'
 import type { ProviderFallback, ProviderId } from '@/types/provider'
 import { useChat, useDetachedRuns, useMediaQuery, useVisualViewportHeight, useWindowFullscreen, useWorkspaceSlug } from '@/hooks'
 import { useProviders } from '@/hooks/useProviders'
@@ -134,14 +134,15 @@ export function ChatPanel() {
   // candidates when PO routes, not the snapshot of the opening model.
   const engine = useAtomValue(chatSessionEngineFactsAtom)
   const declaredCapabilities = useAtomValue(chatSessionDeclaredFactsAtom)
+  const imageDiagnostic = useAtomValue(chatSessionImageDiagnosticAtom)
   // What this conversation cannot do (the capability banner). The reader can put the banner away as an
   // amber icon in the header (on a phone: an amber count on the ⋯ menu button, the header has no room
   // for one more button beside the title); a feature missing for the first time brings it back once.
   // The same `kind` the banner gets: the folded icon / popover must not call our own
   // image refusal a limit of the model either (nexus CODEX-WIRE until an adapter carries images).
   const gapItems = useMemo(
-    () => engineGaps(engine.degraded, declaredCapabilities, sessionProvider?.kind ?? null),
-    [engine.degraded, declaredCapabilities, sessionProvider?.kind],
+    () => engineGaps(engine.degraded, declaredCapabilities, sessionProvider?.kind ?? null, imageDiagnostic),
+    [engine.degraded, declaredCapabilities, sessionProvider?.kind, imageDiagnostic],
   )
   const gapIds = useMemo(() => gapItems.map((g) => g.id), [gapItems])
   const bannerFold = useCapabilityBannerCollapse(gapIds)
@@ -737,6 +738,7 @@ export function ChatPanel() {
         <EngineBanner
           degraded={engine.degraded}
           declared={declaredCapabilities}
+          imageDiagnostic={imageDiagnostic}
           kind={sessionProvider?.kind ?? null}
           onCollapse={collapseBanner}
           collapseRef={bannerCollapseRef}

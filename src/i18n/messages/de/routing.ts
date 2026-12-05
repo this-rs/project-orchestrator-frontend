@@ -26,6 +26,8 @@ export default {
     auto: 'PO hat gewählt',
   },
   rejection: {
+    images_unknown: "Bildunterstützung unbekannt",
+    image_adapter_unavailable: "Dieser Adapter überträgt keine Bilder",
     quota_exhausted: 'Kontokontingent aufgebraucht',
     quota_exhausted_model: 'Modellkontingent aufgebraucht',
     not_allowed: 'Für dieses Projekt nicht erlaubt',

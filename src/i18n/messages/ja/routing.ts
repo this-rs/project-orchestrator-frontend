@@ -26,6 +26,8 @@ export default {
     auto: 'PO が選択',
   },
   rejection: {
+    images_unknown: "画像への対応は不明です",
+    image_adapter_unavailable: "このアダプターは画像を転送しません",
     quota_exhausted: 'アカウントの利用枠を使い切りました',
     quota_exhausted_model: 'モデルの利用枠を使い切りました',
     not_allowed: 'このプロジェクトでは許可されていません',

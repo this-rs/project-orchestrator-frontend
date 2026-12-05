@@ -24,7 +24,7 @@ import { conversationModeOfServer, type ConversationRoutingMode, type LearningSt
 import { pickModelResolver } from '@/constants/providers'
 import { distinctModels, modeOf, type RoutingPick } from '@/utils/routingSelection'
 import { chatDraftWorkspaceAtom, newConversationDraftKey, chatPermissionConfigAtom, chatSelectedProjectAtom, chatSessionIdAtom, chatSessionModelAtom } from './chat'
-import type { EffectiveCapabilities, PreviewEffectiveCapabilitiesRequest } from '@/types/chat'
+import type { EffectiveCapabilities, ImageDiagnostic, PreviewEffectiveCapabilitiesRequest } from '@/types/chat'
 import { authModeAtom, authModeConfirmedAtom, authTokenAtom, currentUserAtom } from './auth'
 import { isHumanPreviewToken } from '@/utils/effectiveCapabilities'
 import { imagesLimitation, withEffectiveImages } from '@/constants/engine'
@@ -181,17 +181,25 @@ export const chatSessionEngineAtom = atom<ChatSessionEngine>({ engine: null, deg
  * when PO routes, `images` follows the routing candidates, not the opening model —
  * `withEffectiveImages`. Same shape as `chatSessionEngineAtom`.
  */
+const chatSessionBannerImageFactsAtom = atom((get) => {
+  const diagnostic = get(chatSessionImageDiagnosticAtom)
+  return withEffectiveImages(
+    get(chatSessionEngineAtom).degraded,
+    { ...snapshotImageEvidence(get(chatSessionCapabilitiesSnapshotAtom)), ...diagnostic.evidence },
+    diagnostic.effective ? { images: diagnostic.effective } : null,
+    get(chatSessionProviderAtom)?.kind,
+  )
+})
+
 export const chatSessionEngineFactsAtom = atom<ChatSessionEngine>((get) => {
   const engine = get(chatSessionEngineAtom)
-  const facts = withEffectiveImages(engine.degraded, snapshotImageEvidence(get(chatSessionCapabilitiesSnapshotAtom)), get(chatSessionEffectiveCapabilitiesAtom), get(chatSessionProviderAtom)?.kind)
+  const facts = get(chatSessionBannerImageFactsAtom)
   return facts.degraded === engine.degraded ? engine : { ...engine, degraded: [...facts.degraded] }
 })
 
 /** The declared capabilities the capability banner reads, `images` adjusted as above. */
 export const chatSessionDeclaredFactsAtom = atom<Partial<ProviderCapabilities> | null>(
-  (get) =>
-    withEffectiveImages(get(chatSessionEngineAtom).degraded, snapshotImageEvidence(get(chatSessionCapabilitiesSnapshotAtom)), get(chatSessionEffectiveCapabilitiesAtom), get(chatSessionProviderAtom)?.kind)
-      .declared as Partial<ProviderCapabilities> | null,
+  (get) => get(chatSessionBannerImageFactsAtom).declared as Partial<ProviderCapabilities> | null,
 )
 
 /** Neutral tool policy of the current session, from `system_init.tool_policy`. */
@@ -494,7 +502,7 @@ export const chatEffectiveProviderAtom = atom<ProviderInstance | null>((get) =>
  * provider list → the fallback profile, which is the FULL Claude profile for a
  * Claude/legacy session and the minimal one for an unknown third-party instance.
  */
-export const chatSessionCapabilitiesAtom = atom<ProviderCapabilities>((get) => {
+const chatSessionResolvedCapabilitiesAtom = atom<ProviderCapabilities>((get) => {
   const id = get(chatTargetProviderIdAtom)
   const ref = get(chatSessionProviderAtom)
   const instance = get(chatEffectiveProviderAtom)
@@ -506,7 +514,13 @@ export const chatSessionCapabilitiesAtom = atom<ProviderCapabilities>((get) => {
   // A remembered picker profile is not the implicit opening's provider. Before a session,
   // images follow the actual named pair or resolved server default, not that display profile.
   const draftImages = get(chatSessionIdAtom) ? null : draftImageEvidence(get)
-  const merged = draftImages ? { ...inherited, ...draftImages } : inherited
+  return draftImages ? { ...inherited, ...draftImages } : inherited
+})
+
+export const chatSessionCapabilitiesAtom = atom<ProviderCapabilities>((get) => {
+  const instance = get(chatEffectiveProviderAtom)
+  const snapshot = get(chatSessionCapabilitiesSnapshotAtom)
+  const merged = get(chatSessionResolvedCapabilitiesAtom)
   // `images: true` is the fallback of a LEGACY Claude Code session (it takes
   // attachments today). On the agent engine Claude Code takes none in v1: when
   // that engine is known and nobody declared `images`, the fallback must not
@@ -524,23 +538,36 @@ export const chatSessionCapabilitiesAtom = atom<ProviderCapabilities>((get) => {
   return merged
 })
 
+/** One resolution of instance → model → snapshot, before the existing gate widens it.
+ * Consumers pass this explicitly to pair-agnostic banner/popover components.
+ */
+export const chatSessionImageDiagnosticAtom = atom<ImageDiagnostic>((get) => {
+  const resolved = get(chatSessionResolvedCapabilitiesAtom)
+  const effective = get(chatComposerEffectiveCapabilitiesAtom)?.images
+  return {
+    evidence: { images: resolved.images, images_source: resolved.images_source },
+    ...(effective ? {
+      effective: {
+        value: effective.value,
+        source: effective.source,
+        cause: effective.cause,
+        ...(effective.unavailable_reasons ? { unavailable_reasons: [...new Set(effective.unavailable_reasons)] } : {}),
+      },
+    } : {}),
+  }
+})
+
 /** The shared evidence-based image diagnostic; the boolean gate is unchanged. */
 export type { ImagesCause } from '@/constants/engine'
 export const chatSessionImagesCauseAtom = atom((get) => {
   if (get(chatSessionCapabilitiesAtom).images) return null
-  const instance = get(chatEffectiveProviderAtom)
-  const model = get(chatSessionModelAtom) ?? instance?.default_model
-  const declared = (!get(chatSessionIdAtom) ? draftImageEvidence(get) : null) ?? {
-    ...instance?.capabilities,
-    ...instance?.models.find((entry) => entry.id === model)?.capabilities,
-    ...snapshotImageEvidence(get(chatSessionCapabilitiesSnapshotAtom)),
-  }
-  const effective = get(chatComposerEffectiveCapabilitiesAtom)
-  if (!get(chatSessionIdAtom) && !effective && get(chatRoutingModeAtom) !== 'primary') return 'routing_unprobed'
+  const diagnostic = get(chatSessionImageDiagnosticAtom)
+  if (!get(chatSessionIdAtom) && !diagnostic.effective && get(chatRoutingModeAtom) !== 'primary') return 'routing_unprobed'
   return imagesLimitation(
-    { ...declared, images: false },
-    effective,
-    get(chatSessionProviderAtom)?.kind ?? instance?.kind,
+    diagnostic.evidence,
+    diagnostic.effective ? { images: diagnostic.effective } : null,
+    get(chatSessionProviderAtom)?.kind ?? get(chatEffectiveProviderAtom)?.kind,
+    get(chatSessionEngineAtom).degraded.includes('images'),
   ) ?? 'unprobed'
 })
 

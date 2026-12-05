@@ -26,7 +26,7 @@
 
 import type { MessageKey } from '@/i18n'
 import { HOOK_POINTS, normalizeHookPoints, type HookPoint, type ProviderCapabilities, type ProviderKind } from '@/types/provider'
-import type { EffectiveCapability } from '@/types/chat'
+import type { EffectiveCapability, ImageDiagnostic } from '@/types/chat'
 
 export type DegradationCause = 'harness' | 'installation' | 'model' | 'unprobed' | 'routing'
 
@@ -34,6 +34,8 @@ export interface Degradation {
   /** Feature id (`message_queue`, `images`, `context_window`…). */
   id: string
   cause: DegradationCause
+  /** Codes actually received for this image route, never guessed from a generic sentence. */
+  unavailable_reasons?: readonly string[]
   /** For `hooks_points`: the points the engine applies and the ones it does not, as
    *  technical identifiers (the sentence around them is translated). */
   points?: { served: string; missing: string }
@@ -274,8 +276,22 @@ export function engineGaps(
   degraded: readonly string[],
   declared?: DeclaredCapabilities | null,
   kind?: ProviderKind | null,
+  imageDiagnostic?: ImageDiagnostic | null,
 ): Degradation[] {
-  return degraded.length === 0 ? [] : classifyDegradations(degraded, declared, kind)
+  if (degraded.length === 0) return []
+  const facts = imageDiagnostic
+    ? withEffectiveImages(
+        degraded,
+        { ...declared, ...imageDiagnostic.evidence },
+        imageDiagnostic.effective ? { images: imageDiagnostic.effective } : null,
+        kind,
+      )
+    : { degraded, declared }
+  const items = classifyDegradations(facts.degraded, facts.declared, kind)
+  const reasons = imageDiagnostic?.effective?.unavailable_reasons
+  return reasons?.length
+    ? items.map((item) => IMAGE_IDS.includes(item.id) ? { ...item, unavailable_reasons: [...new Set(reasons)] } : item)
+    : items
 }
 
 const HARNESS_KEYS: Readonly<Record<string, MessageKey>> = {

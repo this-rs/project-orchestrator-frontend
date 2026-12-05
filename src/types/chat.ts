@@ -377,6 +377,14 @@ export interface EffectiveCapability {
   via?: { provider: string; model: string }[]
 }
 
+/** Diagnostic facts for ONE attempted/displayed pair. Never an attachment permission.
+ * The evidence precedes routing widening; `effective` projects existing router facts only.
+ */
+export interface ImageDiagnostic {
+  evidence: Pick<ProviderCapabilities, 'images' | 'images_source'>
+  effective?: Pick<EffectiveCapability, 'value' | 'source' | 'cause' | 'unavailable_reasons'>
+}
+
 /** Capabilities that follow the routing candidates rather than the opening model (F-R4). */
 export interface EffectiveCapabilities {
   images: EffectiveCapability

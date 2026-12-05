@@ -26,6 +26,8 @@ export default {
     auto: 'اختار PO',
   },
   rejection: {
+    images_unknown: "دعم الصور غير معروف",
+    image_adapter_unavailable: "هذا المحوّل لا ينقل الصور",
     quota_exhausted: 'نفدت حصة الحساب',
     quota_exhausted_model: 'نفدت حصة النموذج',
     not_allowed: 'غير مسموح لهذا المشروع',

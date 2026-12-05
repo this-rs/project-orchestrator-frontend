@@ -26,6 +26,8 @@ export default {
     auto: 'PO đã chọn',
   },
   rejection: {
+    images_unknown: "Chưa rõ khả năng hỗ trợ hình ảnh",
+    image_adapter_unavailable: "Bộ điều hợp này không truyền hình ảnh",
     quota_exhausted: 'Đã hết hạn mức tài khoản',
     quota_exhausted_model: 'Đã hết hạn mức mô hình',
     not_allowed: 'Không được phép cho dự án này',

@@ -143,6 +143,8 @@ export type KnownRoutingRejection =
   | 'no_tools'
   | 'context_too_small'
   | 'no_images'
+  | 'images_unknown'
+  | 'image_adapter_unavailable'
   | 'over_budget'
   | 'trust_without_sandbox'
   | 'remote'
@@ -155,6 +157,8 @@ export const ROUTING_REJECTIONS: readonly KnownRoutingRejection[] = [
   'no_tools',
   'context_too_small',
   'no_images',
+  'images_unknown',
+  'image_adapter_unavailable',
   'over_budget',
   'trust_without_sandbox',
   'remote',

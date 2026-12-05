@@ -26,6 +26,8 @@ export default {
     auto: 'PO обрав',
   },
   rejection: {
+    images_unknown: "Підтримка зображень невідома",
+    image_adapter_unavailable: "Цей адаптер не передає зображення",
     quota_exhausted: 'Квоту облікового запису вичерпано',
     quota_exhausted_model: 'Квоту моделі вичерпано',
     not_allowed: 'Не дозволено для цього проєкту',
