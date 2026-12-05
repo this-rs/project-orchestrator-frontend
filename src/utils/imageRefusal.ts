@@ -56,5 +56,5 @@ const NEGATIVE_EXPLANATIONS: Readonly<Record<ImagesSource, MessageKey>> = {
 export function imageRefusalExplanationKey(diagnostic: ImageDiagnostic): MessageKey {
   return diagnostic.evidence.images
     ? 'chatA-messages.imageRefusal.noModelConclusion'
-    : NEGATIVE_EXPLANATIONS[diagnostic.evidence.images_source]
+    : NEGATIVE_EXPLANATIONS[diagnostic.evidence.images_source ?? 'unknown']
 }

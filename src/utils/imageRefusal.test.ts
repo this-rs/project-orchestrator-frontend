@@ -72,6 +72,7 @@ describe('G1 image refusal strict reader and operation semantics', () => {
   })
 
   it('negative explanations follow the six evidence sources not a provider kind', () => {
+    expect(imageRefusalExplanationKey({ evidence: { images: false } })).toBe('session.unprobed.images')
     const keys = {
       unknown: 'session.unprobed.images',
       adapter: 'chatA-messages.imageRefusal.adapterUnavailable',
