@@ -61,7 +61,7 @@ export default {
     capped: "Một chủ sở hữu báo giới hạn tốc độ. Những chủ sở hữu khác vẫn có thể hành động; hãy kiểm tra phiên trước khi thử lại.",
     uncertain: "Chưa rõ kết quả. Tín hiệu vẫn có thể được gửi; hãy kiểm tra phiên trước khi thử lại.",
     refused: "Đã nhận được từ chối từ một bộ máy.",
-    unsupported: "Nhà cung cấp này không thể dừng tất cả công cụ trong phiên này.",
+    unsupported: "Trong cuộc trò chuyện này, Project Orchestrator không cung cấp tính năng dừng công cụ mà không ngắt lượt. Trạng thái này không chứng minh rằng mô hình hay nhà cung cấp có giới hạn nội tại. Dừng phản hồi sẽ ngắt lượt, nhưng không xác nhận rằng tất cả tiến trình công cụ đã dừng.",
     ownerUnreachable: "Không liên hệ được chủ sở hữu; chưa xác nhận dừng. Hãy kiểm tra hoạt động phiên.",
     identityChanged: "Không gửi yêu cầu vì không thể xác minh danh tính đã xác thực. Hãy kiểm tra phiên và đăng nhập lại nếu cần.",
     reset: "Tôi đã kiểm tra phiên này — cho phép yêu cầu khác",

@@ -152,6 +152,91 @@ export interface ContextWindow {
   source: string
 }
 
+/** One point of `SessionHooks`, as the UI names it (the SDK's `HookPoint`). */
+export type HookPoint =
+  | 'before_tool'
+  | 'after_tool'
+  | 'before_compaction'
+  | 'session_start'
+  | 'user_prompt_submit'
+  | 'before_stop'
+  | 'before_subagent_stop'
+  | 'notification'
+
+/** Every point, in the SDK's order: the three of the tool/compaction loop first. */
+export const HOOK_POINTS: readonly HookPoint[] = [
+  'before_tool',
+  'after_tool',
+  'before_compaction',
+  'session_start',
+  'user_prompt_submit',
+  'before_stop',
+  'before_subagent_stop',
+  'notification',
+]
+
+/**
+ * The one normalisation of `hook_points`, shared by the normalizer and the banner: absent
+ * (`undefined`/`null`) ⇒ `undefined` (the old global meaning, derived from `hooks`); a value
+ * that is not an object (a string, an array…) ⇒ all `false`, conservative — nothing is trusted
+ * from a declaration that is not a shape; an object ⇒ each sub-field is a boolean or `false`.
+ */
+export function normalizeHookPoints(raw: unknown): HookPoints | undefined {
+  if (raw === undefined || raw === null) return undefined
+  if (typeof raw !== 'object' || Array.isArray(raw)) {
+    return {
+      session_start: false,
+      user_prompt_submit: false,
+      before_stop: false,
+      before_subagent_stop: false,
+      notification: false,
+    }
+  }
+  const hp = raw as Record<string, unknown>
+  return {
+    session_start: typeof hp.session_start === 'boolean' ? hp.session_start : false,
+    user_prompt_submit: typeof hp.user_prompt_submit === 'boolean' ? hp.user_prompt_submit : false,
+    before_stop: typeof hp.before_stop === 'boolean' ? hp.before_stop : false,
+    before_subagent_stop: typeof hp.before_subagent_stop === 'boolean' ? hp.before_subagent_stop : false,
+    notification: typeof hp.notification === 'boolean' ? hp.notification : false,
+  }
+}
+
+/**
+ * What the UI shows per point, all EIGHT of them. The SDK's `hook_points` only carries the
+ * five lifecycle ones; the three loop points are governed by `hooks` (`in_protocol` ⇒ the
+ * provider calls them). When `hook_points` is absent, the five fall back to `hooks` — the old
+ * global meaning — so nothing is lost and nothing is invented.
+ */
+export function hookPointSupport(caps: ProviderCapabilities): Readonly<Record<HookPoint, boolean>> {
+  const loop = caps.hooks === 'in_protocol'
+  const lifecycle = caps.hook_points
+  return {
+    before_tool: loop,
+    after_tool: loop,
+    before_compaction: loop,
+    session_start: lifecycle?.session_start ?? loop,
+    user_prompt_submit: lifecycle?.user_prompt_submit ?? loop,
+    before_stop: lifecycle?.before_stop ?? loop,
+    before_subagent_stop: lifecycle?.before_subagent_stop ?? loop,
+    notification: lifecycle?.notification ?? loop,
+  }
+}
+
+/** The lifecycle points of `SessionHooks` a provider serves outside its loop. */
+export interface HookPoints {
+  /** Called once, before the first turn. */
+  session_start: boolean
+  /** Called before the prompt reaches the model; a block sends no request. */
+  user_prompt_submit: boolean
+  /** Called at the end of a turn. Not ported by Codex/ACP: named, never served. */
+  before_stop: boolean
+  /** Called at the end of a sub-agent's turn. */
+  before_subagent_stop: boolean
+  /** Called (never awaited) when a call waits for a person. */
+  notification: boolean
+}
+
 /**
  * What a (provider, model) pair can do. PER MODEL, frozen on the session when
  * it opens. Each absent capability has a visible fallback in the interface —
@@ -169,6 +254,10 @@ export interface ProviderCapabilities {
   /** MCP servers can be attached per session. */
   per_session_mcp: boolean
   hooks: HooksSupport
+  /** The lifecycle points of `SessionHooks` the provider serves OUTSIDE its
+   *  tool/compaction loop (the boundaries it composes: before the first turn, before
+   *  the request, when a call waits for a person). Absent ⇒ derived from `hooks`. */
+  hook_points?: HookPoints
   subagents: SubagentsSupport
   /** The provider announces context compaction (start + boundary). */
   compaction_signal: boolean
@@ -207,6 +296,7 @@ export const CLAUDE_CODE_CAPABILITIES: Readonly<ProviderCapabilities> = Object.f
   secret_isolation: true,
   per_session_mcp: true,
   hooks: 'in_protocol',
+  hook_points: undefined,
   subagents: 'nested',
   compaction_signal: true,
   thinking: true,
@@ -236,6 +326,7 @@ export const MINIMAL_CAPABILITIES: Readonly<ProviderCapabilities> = Object.freez
   secret_isolation: false,
   per_session_mcp: false,
   hooks: 'none',
+  hook_points: undefined,
   subagents: 'none',
   compaction_signal: false,
   thinking: false,
@@ -273,6 +364,7 @@ export const CAPABILITY_KEYS = [
   'permission_scopes',
   'sandbox',
   'hooks',
+  'hook_points',
   'subagents',
   'context_window',
   'images_source',
@@ -348,6 +440,10 @@ export function normalizeCapabilities(
   }
   out.sandbox = oneOf<SandboxLevel>(r.sandbox, ['none', 'workspace', 'full']) ?? out.sandbox
   out.hooks = oneOf<HooksSupport>(r.hooks, ['in_protocol', 'command', 'none']) ?? out.hooks
+  // Always recomputed from the snapshot, never inherited from the base: a snapshot that
+  // declares `hooks` WITHOUT `hook_points` means the old global meaning, so a base value (a
+  // catalogue's, for instance) must not leak into this session.
+  out.hook_points = normalizeHookPoints(r.hook_points)
   out.subagents = oneOf<SubagentsSupport>(r.subagents, ['nested', 'separate_thread', 'none']) ?? out.subagents
   out.cost = toCostBasis(r.cost) ?? out.cost
   // Do not inherit a previous model's evidence when the wire supplies a new image gate.

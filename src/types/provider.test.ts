@@ -17,6 +17,7 @@ import {
   hasSandbox,
   supportsScope,
   isClaudeCodeProvider,
+  hookPointSupport,
   normalizeCapabilities,
   providerKindLabel,
   toCostBasis,
@@ -87,7 +88,7 @@ describe('capabilities', () => {
   it('lists every field of the contract exactly once', () => {
     expect([...CAPABILITY_KEYS].sort()).toEqual(Object.keys(CLAUDE_CODE_CAPABILITIES).sort())
     expect(Object.keys(MINIMAL_CAPABILITIES).sort()).toEqual(Object.keys(CLAUDE_CODE_CAPABILITIES).sort())
-    expect(CAPABILITY_KEYS).toHaveLength(19)
+    expect(CAPABILITY_KEYS).toHaveLength(20)
   })
 
   it('gives the full Claude profile when nothing is declared', () => {
@@ -135,6 +136,70 @@ describe('capabilities', () => {
   it('ignores a field of the wrong type rather than coercing it', () => {
     const caps = normalizeCapabilities({ images: 'yes', hooks: 7, cost: 'gratis', context_window: 'big', sandbox: true, permission_scopes: 'all' }, MINIMAL_CAPABILITIES)
     expect(caps).toEqual(MINIMAL_CAPABILITIES)
+  })
+
+  it('reads hook_points as known booleans and never fabricates an absent field', () => {
+    const caps = normalizeCapabilities(
+      { hooks: 'none', hook_points: { session_start: true, user_prompt_submit: true, notification: true, before_stop: 'yes', bogus: 1 } },
+      MINIMAL_CAPABILITIES,
+    )
+    expect(caps.hook_points).toEqual({
+      session_start: true,
+      user_prompt_submit: true,
+      before_stop: false, // 'yes' is not a boolean: conservative
+      before_subagent_stop: false,
+      notification: true,
+    })
+    // Absent stays absent: the UI derives it from `hooks`, it does not invent a value.
+    expect(normalizeCapabilities({ hooks: 'none' }, MINIMAL_CAPABILITIES).hook_points).toBeUndefined()
+  })
+
+  it('shows all EIGHT hook points, and an absent hook_points keeps the old global meaning', () => {
+    // Claude Code: loop hooks in protocol, no hook_points field ⇒ every point served.
+    const cc = hookPointSupport(CLAUDE_CODE_CAPABILITIES)
+    expect(cc).toEqual({
+      before_tool: true,
+      after_tool: true,
+      before_compaction: true,
+      session_start: true,
+      user_prompt_submit: true,
+      before_stop: true,
+      before_subagent_stop: true,
+      notification: true,
+    })
+    // Codex/ACP-like: no loop hook, three lifecycle points declared ⇒ the three loop
+    // points are NOT lost (they stay false) and the two stops stay false.
+    const codex = hookPointSupport({
+      ...MINIMAL_CAPABILITIES,
+      hooks: 'none',
+      hook_points: { session_start: true, user_prompt_submit: true, before_stop: false, before_subagent_stop: false, notification: true },
+    })
+    expect(codex).toEqual({
+      before_tool: false,
+      after_tool: false,
+      before_compaction: false,
+      session_start: true,
+      user_prompt_submit: true,
+      before_stop: false,
+      before_subagent_stop: false,
+      notification: true,
+    })
+    // Nothing declared, nothing invented.
+    expect(Object.values(hookPointSupport(MINIMAL_CAPABILITIES)).every((v) => v === false)).toBe(true)
+  })
+
+  it('treats a malformed hook_points as all-false, and never inherits a base value', () => {
+    // A wrong-typed declaration (string, array) is present but untrustable: all false.
+    expect(normalizeCapabilities({ hooks: 'none', hook_points: 'yes' }, MINIMAL_CAPABILITIES).hook_points).toEqual({
+      session_start: false, user_prompt_submit: false, before_stop: false, before_subagent_stop: false, notification: false,
+    })
+    expect(normalizeCapabilities({ hooks: 'none', hook_points: ['session_start'] }, MINIMAL_CAPABILITIES).hook_points).toEqual({
+      session_start: false, user_prompt_submit: false, before_stop: false, before_subagent_stop: false, notification: false,
+    })
+    // A snapshot that declares `hooks` WITHOUT `hook_points` means the old global meaning:
+    // a base's hook_points (a catalogue's) must not leak into the session.
+    const catalogueBase = { ...MINIMAL_CAPABILITIES, hook_points: { session_start: true, user_prompt_submit: true, before_stop: false, before_subagent_stop: false, notification: true } }
+    expect(normalizeCapabilities({ hooks: 'none' }, catalogueBase).hook_points).toBeUndefined()
   })
 
   it('reads the context window, and keeps "unknown" as null (never an implicit size)', () => {

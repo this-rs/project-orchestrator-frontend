@@ -61,7 +61,7 @@ export default {
     capped: "Un propietario notificó un límite de frecuencia. Otros aún pueden actuar; compruebe la sesión antes de volver a intentarlo.",
     uncertain: "Resultado desconocido. La señal aún puede enviarse; compruebe la sesión antes de volver a intentarlo.",
     refused: "Se recibió un rechazo de un motor.",
-    unsupported: "Este proveedor no puede detener todas las herramientas de esta sesión.",
+    unsupported: "Project Orchestrator no ofrece en esta conversación detener las herramientas sin interrumpir el turno. Esto no demuestra una limitación intrínseca del modelo o del proveedor. Detener la respuesta interrumpe el turno, sin confirmar que todos los procesos de las herramientas se hayan detenido.",
     ownerUnreachable: "Propietario inaccesible; no se confirmó ninguna detención. Compruebe la actividad de la sesión.",
     identityChanged: "No se envió ninguna solicitud: no se pudo verificar la identidad autenticada. Compruebe su sesión e inicie sesión de nuevo si es necesario.",
     reset: "He comprobado esta sesión: permitir otra solicitud",

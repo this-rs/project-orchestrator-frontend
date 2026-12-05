@@ -61,7 +61,7 @@ export default {
     capped: "Un propriétaire a signalé une limite de fréquence. D’autres peuvent encore agir ; vérifiez la session avant de réessayer.",
     uncertain: 'Résultat inconnu. Le signal peut encore être envoyé ; vérifiez la session avant de réessayer.',
     refused: "Un refus a été reçu d’un moteur.",
-    unsupported: "Ce fournisseur ne peut pas arrêter les outils indépendamment de la réponse. Arrêter la réponse interrompt le tour, mais ne confirme pas l’arrêt de tous les processus d’outils.",
+    unsupported: "L’arrêt des outils sans interrompre le tour n’est pas proposé dans cette conversation via Project Orchestrator. Ce statut ne permet pas de conclure à une limite du modèle ou du fournisseur. Arrêter la réponse interrompt le tour, sans confirmer l’arrêt de tous les processus d’outils.",
     ownerUnreachable: "Propriétaire injoignable ; aucun arrêt confirmé. Vérifiez l’activité de la session.",
     identityChanged: "Aucune demande envoyée : l’identité authentifiée n’a pas pu être vérifiée. Vérifiez votre session et reconnectez-vous si nécessaire.",
     reset: 'J’ai vérifié cette session — autoriser une nouvelle demande',

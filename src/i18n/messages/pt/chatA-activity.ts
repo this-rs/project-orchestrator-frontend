@@ -61,7 +61,7 @@ export default {
     capped: "Um proprietário comunicou um limite de frequência. Outros ainda podem agir; verifique a sessão antes de tentar novamente.",
     uncertain: "Resultado desconhecido. O sinal ainda pode ser enviado; verifique a sessão antes de tentar novamente.",
     refused: "Foi recebida uma recusa de um motor.",
-    unsupported: "Este fornecedor não consegue parar todas as ferramentas desta sessão.",
+    unsupported: "Nesta conversa, o Project Orchestrator não oferece a interrupção das ferramentas sem interromper o turno. Isso não demonstra uma limitação intrínseca do modelo ou do fornecedor. Parar a resposta interrompe o turno, sem confirmar que todos os processos das ferramentas foram encerrados.",
     ownerUnreachable: "Proprietário inacessível; nenhuma paragem foi confirmada. Verifique a atividade da sessão.",
     identityChanged: "Nenhum pedido foi enviado: não foi possível verificar a identidade autenticada. Verifique a sessão e inicie sessão novamente se necessário.",
     reset: "Verifiquei esta sessão — permitir outro pedido",
