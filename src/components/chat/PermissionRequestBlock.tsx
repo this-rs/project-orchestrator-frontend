@@ -201,6 +201,20 @@ function sessionGrantPreview(toolName: string, input: Record<string, unknown> | 
   return `${toolName} ${canonicalJson(input)}`
 }
 
+/** Durable command approval: the backend binds it to the executable, not its arguments. */
+function alwaysGrantPreview(toolName: string, input: Record<string, unknown> | undefined): string {
+  if (input && typeof input.command === 'string') {
+    const executable = input.command.trim().split(/\s+/, 1)[0] || input.command.trim()
+    const extras = Object.keys(input)
+      .filter((key) => key !== 'command' && key !== 'description')
+      .sort()
+      .map((key) => `${JSON.stringify(key)}=${canonicalJson(input[key])}`)
+    const scope = `${toolName}: ${executable} (arguments variables)`
+    return extras.length ? `${scope} [${extras.join(', ')}]` : scope
+  }
+  return sessionGrantPreview(toolName, input)
+}
+
 // ---------------------------------------------------------------------------
 // Category icons (compact)
 // ---------------------------------------------------------------------------
@@ -323,8 +337,7 @@ export function PermissionRequestBlock({
   // A refusal of `session` is deterministic (the same call is refused again): not offered twice.
   const sessionRefused = refused && scopeRefused?.scope === 'session'
   const showSession = offersSession && !sessionRefused
-  // The same for `always`: the backend approves for good only an exact read, or one read-only
-  // command without redirection or chaining; a refused call is not offered `always` twice.
+  // `always` is offered only for calls the backend can safely store as a durable rule.
   const alwaysRefused = refused && scopeRefused?.scope === 'always'
   // Offered only on a call the backend said it may approve for good (`always_eligible`,
   // per request): never on a file tool, a chained or sandbox-disabled command, Codex/ACP.
@@ -333,6 +346,7 @@ export function PermissionRequestBlock({
   // What "for the session" covers, shown BEFORE the click: this exact call, as the backend
   // describes its grant (`Bash: git status`).
   const sessionRule = sessionGrantPreview(toolName, toolInput)
+  const alwaysRule = alwaysGrantPreview(toolName, toolInput)
   // A call that names a network destination (N23b). PO may be asking about the DESTINATION
   // rather than about this call — a gate on an origin the project has not consented to raises
   // the very same `permission_request` (nexus `PermissionAsk` carries no subject on the wire),
@@ -620,8 +634,8 @@ export function PermissionRequestBlock({
             className="mt-1 flex items-baseline gap-1 text-[10px] text-gray-500 min-w-0"
           >
             <span className="shrink-0">{t('chatA-tools.permission.alwaysCovers')}</span>
-            <code className="font-mono text-gray-400 truncate" title={sessionRule}>
-              {sessionRule}
+            <code className="font-mono text-gray-400 truncate" title={alwaysRule}>
+              {alwaysRule}
             </code>
           </p>
         )}

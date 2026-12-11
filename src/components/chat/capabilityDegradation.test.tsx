@@ -116,7 +116,7 @@ describe('permission_scopes', () => {
     expect(onRespond).toHaveBeenCalledWith('c1', true, 'once')
   })
 
-  it('always (P11b): offered by the session, previewed as this exact call, sent with its scope, confirmed by the backend', () => {
+  it('always (P11b): previews the reusable command scope, sends it, and waits for backend confirmation', () => {
     const onRespond = vi.fn(() => true)
     const store = createStore()
     store.set(chatSessionIdAtom, 's1')
@@ -131,13 +131,13 @@ describe('permission_scopes', () => {
     )
     const { rerender } = render(view(withMeta({ always_eligible: true })))
     const always = screen.getByRole('button', { name: 'Always' })
-    expect(always.getAttribute('title')).toMatch(/this exact call/)
+    expect(always.getAttribute('title')).toMatch(/scope shown below/)
     // It says when it no longer holds (review of #714, A/B): another directory asks again.
-    expect(always.getAttribute("title")).toMatch(/asked again if the conversation has changed directory/)
+    expect(always.getAttribute("title")).toMatch(/asked again if the conversation changes directory/)
     const preview = screen.getByTestId('permission-always-scope')
     expect(always.getAttribute('aria-describedby')).toBe(preview.id)
-    expect(preview.textContent).toMatch(/^If granted/)
-    expect(preview.textContent).toContain('Bash: ls')
+    expect(preview.textContent).toMatch(/^Scope saved by/)
+    expect(preview.textContent).toContain('Bash: ls (arguments variables)')
     fireEvent.click(always)
     expect(onRespond).toHaveBeenCalledWith('c1', true, 'always')
     // Not shown as allowed before the backend says so.
