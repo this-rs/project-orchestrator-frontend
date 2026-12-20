@@ -35,6 +35,7 @@ import {
   aliasesForInstance,
   healthDotColor,
   healthLabel,
+  needsVaultKeyAccess,
   providerModelLabel,
   providerUnavailableReason,
   routedByLabel,
@@ -47,6 +48,7 @@ import {
   type ProviderInstance,
 } from '@/types/provider'
 import { ModelFamilyPicker, type ModelSelectOptions } from './ModelFamilyPicker'
+import { ProviderVaultLink } from './ProviderVaultLink'
 import { VaultUnlock } from './VaultUnlock'
 import { useVaultLocked } from './useVaultLocked'
 import { COMPOSER_CHIP } from './chipGeometry'
@@ -344,7 +346,7 @@ export function ProviderModelPicker({ sessionId, open, onOpenChange, onChangeMod
                     >
                       <span className="flex items-center gap-1.5">
                         <span className={`w-1.5 h-1.5 rounded-full shrink-0 ${healthDotColor(p.health?.status)}`} aria-hidden="true" />
-                        <span className="sr-only">{healthLabel(p.health?.status)}:</span>
+                        <span className="sr-only">{healthLabel(p.health, p)}:</span>
                         <span className="truncate">{providerDisplayName(p)}</span>
                         <span className="text-[10px] text-gray-500 shrink-0">{providerKindLabel(p.kind)}</span>
                         {!reason && (
@@ -360,6 +362,9 @@ export function ProviderModelPicker({ sessionId, open, onOpenChange, onChangeMod
                         </span>
                       )}
                     </button>
+                    {needsVaultKeyAccess(p) && (
+                      <div className="px-3 pb-1.5"><ProviderVaultLink providerId={p.id} /></div>
+                    )}
                     {isOpen && (
                       <div id={sectionId} className="border-l border-white/[0.08] ml-3 mb-1">
                         {choices(p, p.id === effectiveId && !autoActive ? activeModelId : '', true, p.id === effectiveId && !autoActive && sessionModel === null)}

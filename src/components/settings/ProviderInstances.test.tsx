@@ -55,7 +55,8 @@ describe('ProviderInstances (cards)', () => {
   })
 
   it.each([
-    [{ status: 'auth_required' as const }, {}, 'key_missing', 'Key missing'],
+    [{ status: 'auth_required' as const }, {}, 'vault_access_required', 'Vault key access required'],
+    [{ status: 'auth_required' as const }, { credential_ref: 'env:DS_KEY' as const }, 'key_missing', 'Key missing'],
     [
       { status: 'auth_required' as const, login_hint: 'codex login' },
       { credential_ref: 'none' as const },
@@ -90,6 +91,20 @@ describe('ProviderInstances (cards)', () => {
     })
     expect(card('deepseek').getAttribute('data-status')).toBe(key)
     expect(card('deepseek').textContent).toContain(label)
+  })
+
+  it('routes a vault refusal to the vault, never to a shell or a new sign-in', () => {
+    const health = {
+      state: 'auth_required', code: 'auth_required',
+      action: "store the provider key in the vault and grant it to provider instance 'deepseek'",
+    }
+    const { providers } = normalizeProvidersResponse({ providers: [{ ...DEEPSEEK, health }] })
+    mountSettings(<ProviderInstances />, { list, providers })
+    const row = card('deepseek')
+    expect(row.textContent).toContain('Vault key access required')
+    expect(row.textContent).not.toMatch(/sign-in|key missing|store the provider key/i)
+    expect(within(row).queryByRole('button', { name: /copy the command/i })).toBeNull()
+    expect(within(row).getByRole('link', { name: 'Open the vault' }).getAttribute('href')).toBe('/vault')
   })
 
   it('the built-in instance can be tested, but neither edited nor deleted', () => {

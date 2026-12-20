@@ -12,6 +12,7 @@ import {
   providerDisplayName,
   providerKindLabel,
   type ModelAlias,
+  type ProviderHealth,
   type ProviderHealthStatus,
   type ProviderId,
   type ProviderInstance,
@@ -20,6 +21,7 @@ import {
 } from '@/types/provider'
 import type { MessageKey } from '@/i18n'
 import { tr } from '@/i18n/lazy'
+import { authRequiredFix, healthAuthError, providerErrorTitle } from './providerErrors'
 
 /** Shown where a model would be named and the server named none. Never an invented id. */
 export const defaultModelLabel = (): string => tr('providers.defaultModel')
@@ -83,8 +85,14 @@ export function healthDotColor(status: string | null | undefined): string {
   return (HEALTH_DOT_COLORS as Record<string, string>)[status ?? ''] ?? HEALTH_DOT_COLORS.unknown
 }
 
-export function healthLabel(status: string | null | undefined): string {
-  return tr((HEALTH_LABEL_KEYS as Record<string, MessageKey>)[status ?? ''] ?? HEALTH_LABEL_KEYS.unknown)
+export function healthLabel(health: ProviderHealth | null | undefined, instance?: ProviderInstance): string {
+  const auth = health && healthAuthError(health)
+  return auth ? providerErrorTitle(auth, instance) : tr(HEALTH_LABEL_KEYS[health?.status ?? 'unknown'] ?? HEALTH_LABEL_KEYS.unknown)
+}
+
+export function needsVaultKeyAccess(instance: ProviderInstance): boolean {
+  const error = instance.health && healthAuthError(instance.health)
+  return instance.allowed_for_project !== false && error?.code === 'auth_required' && authRequiredFix(error, instance).kind === 'vault'
 }
 
 /**
@@ -97,7 +105,7 @@ export function healthLabel(status: string | null | undefined): string {
 export function providerUnavailableReason(instance: ProviderInstance): string | null {
   if (instance.allowed_for_project === false) return providerNotAllowedText()
   const health = instance.health
-  if (health?.status === 'auth_required') return providerSignInRequiredText()
+  if (health?.status === 'auth_required') return healthLabel(health, instance)
   if (health?.status === 'unhealthy') return health.error?.message || providerUnavailableText()
   return null
 }

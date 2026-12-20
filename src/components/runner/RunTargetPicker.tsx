@@ -73,7 +73,7 @@ export function RunTargetPicker({ target }: RunTargetPickerProps) {
               label={p.label || p.id}
               kind={providerKindLabel(p.kind)}
               dot={healthDotColor(p.health?.status)}
-              health={healthLabel(p.health?.status)}
+              health={healthLabel(p.health, p)}
               disabledReason={reason}
             />
           )

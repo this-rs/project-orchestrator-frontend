@@ -369,6 +369,23 @@ describe('ProviderWizard — the chain and the test', () => {
     expect(create).toHaveBeenCalledTimes(1)
   })
 
+  it.each([
+    // The API test verdict for a local key failure carries only state and code.
+    {},
+    { action: "store the provider key in the vault and grant it to provider instance 'ds'" },
+  ])('does not present a local vault failure as proof of reachability or a command: %j', async (hint) => {
+    test.mockResolvedValue({ ok: false, health: { state: 'auth_required', code: 'auth_required', ...hint } })
+    mount()
+    fireEvent.change(field('Identifier'), { target: { value: 'ds' } })
+    fireEvent.click(button('Next'))
+    await screen.findByTestId('wizard-vault-open')
+    fireEvent.change(field('API key'), { target: { value: 'fake-fixture' } })
+    fireEvent.click(button('Save and test'))
+    const result = await screen.findByTestId('wizard-test-result')
+    expect(result.textContent).not.toMatch(/Command to run|store the provider key|sign-in|Run the indicated command/i)
+    expect(result.textContent).toContain('Vault key access required')
+  })
+
   it('a new key: secret → instance → grant → test, in that order, with the reference only in the instance body', async () => {
     mount()
     fireEvent.change(field('Identifier'), { target: { value: 'ds' } })

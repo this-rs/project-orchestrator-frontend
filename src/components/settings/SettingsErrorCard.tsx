@@ -10,11 +10,12 @@ import { useCallback, useState } from 'react'
 import { Link } from 'react-router-dom'
 import { AlertTriangle, Check, ClipboardCopy } from 'lucide-react'
 import { Button } from '@/components/ui'
-import { providerErrorTitle, VAULT_PATH } from '@/constants/providerErrors'
+import { authRequiredFix, providerErrorExplanation, providerErrorTitle, VAULT_PATH } from '@/constants/providerErrors'
+import { ProviderVaultLink } from '@/components/chat/ProviderVaultLink'
 import { useT } from '@/i18n'
 import type { MessageKey } from '@/i18n'
 import { providerErrorFr } from '@/constants/providerWizard'
-import type { ProviderErrorInfo } from '@/types/provider'
+import type { ProviderErrorInfo, ProviderInstance } from '@/types/provider'
 import { VaultUnlock } from '@/components/chat/VaultUnlock'
 
 const RETRYABLE = new Set([
@@ -57,11 +58,13 @@ function Command({ command }: { command: string }) {
 
 export function SettingsErrorCard({
   error,
+  instance,
   className = '',
   testId,
   onUnlocked,
 }: {
   error: ProviderErrorInfo
+  instance?: ProviderInstance
   className?: string
   testId?: string
   /** `credentials_locked`: unlock the vault in place, then this runs (the check again). Without it, a link to the vault. */
@@ -73,7 +76,10 @@ export function SettingsErrorCard({
   // The settings' own wording of `endpoint_not_allowed` is the project's consent: a guard
   // refusal or the no-project consent take the title that says which one it is.
   const otherRefusal = error.code === 'endpoint_not_allowed' && error.consent_scope !== 'project'
-  const title = own !== titleKey && !otherRefusal ? own : providerErrorTitle(error)
+  const target = !error.provider_id || error.provider_id === instance?.id ? instance : undefined
+  const fix = error.code === 'auth_required' ? authRequiredFix(error, target) : null
+  const keyIssue = fix?.kind === 'vault' || fix?.kind === 'env'
+  const title = own !== titleKey && !otherRefusal && !keyIssue ? own : providerErrorTitle(error, target)
   return (
     <div
       role="alert"
@@ -85,13 +91,17 @@ export function SettingsErrorCard({
       <div className="min-w-0 flex-1">
         <p className="font-medium">{title}</p>
         <p className="mt-0.5 break-words text-amber-100/80">
-          {error.code === 'auth_required' && error.login_hint
+          {fix?.kind === 'login'
             ? t('settingsShared.errorCard.loginHint')
-            : providerErrorFr(error, t)}
+            : keyIssue ? providerErrorExplanation(error, null, target) : providerErrorFr(error, t)}
           {RETRYABLE.has(error.code) && ` ${t('settingsShared.errorCard.retryByTesting')}`}
         </p>
-        {error.code === 'auth_required' && error.login_hint && (
-          <Command command={error.login_hint} />
+        {fix?.kind === 'login' && <Command command={fix.command} />}
+        {fix?.kind === 'vault' && (
+          <div className="mt-1">
+            {t('providerErrors.authSteps.grant')}{' '}
+            <ProviderVaultLink providerId={error.provider_id ?? target?.id} />
+          </div>
         )}
         {error.code === 'credentials_locked' && onUnlocked && (
           <div className="mt-2" data-testid="settings-vault-unlock">

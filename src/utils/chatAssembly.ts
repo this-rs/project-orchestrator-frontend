@@ -522,7 +522,7 @@ export function refusedSendMetadata(evt: unknown): { code: string; provider_erro
  * Used by useChat to add `provider_error` metadata to `result_error` blocks,
  * enabling ProviderStateCard rendering for actionable errors (e.g. credentials_locked).
  */
-export function resultErrorToProviderError(data: Record<string, unknown>): ProviderErrorInfo | null {
+export function resultErrorToProviderError(data: Record<string, unknown>, runtimeProvider?: string): ProviderErrorInfo | null {
   // The result event uses `error_code` and `error_message` as field names
   const code = data.error_code
   const message = data.error_message ?? data.result_text ?? ''
@@ -531,7 +531,9 @@ export function resultErrorToProviderError(data: Record<string, unknown>): Provi
   const obj = {
     code,
     message,
-    provider_id: data.provider_id,
+    // Older native result events only carry code/message. Never use the draft selection.
+    provider_id: data.provider_id ?? (code === 'auth_required' ? runtimeProvider : undefined),
+    action: data.action,
     // Forward any additional fields the backend may have sent
     ...(typeof data.fallbacks !== 'undefined' ? { fallbacks: data.fallbacks } : {}),
     ...(typeof data.login_hint !== 'undefined' ? { login_hint: data.login_hint } : {}),
@@ -673,6 +675,7 @@ export function historyEventsToWindow(events: any[], opts: { refsEnabled?: boole
   // Track whether the previous event was a result/error_max_turns so we can
   // transform the following "Continue" user_message into a discreet indicator.
   let lastEventWasMaxTurns = false
+  let runtimeProvider: string | undefined
   // Timings stored before the tool_use of their call, until it comes. At each turn's
   // end the ones still waiting go to `unplacedTimings`: their call is not in this page.
   const earlyTimings = new EarlyToolTimings()
@@ -986,6 +989,7 @@ export function historyEventsToWindow(events: any[], opts: { refsEnabled?: boole
       case 'session_closed':
       case 'compaction_recovery':
       case 'provider_outage': {
+        if (type === 'conversation_relayed' || type === 'session_closed') runtimeProvider = undefined
         const block = sessionEventBlock(evt)
         if (block) lastAssistant(createdAt).blocks.push({ id: nextBlockId(), ...block, metadata: withCreatedAt(block.metadata, stamp) })
         break
@@ -1063,7 +1067,13 @@ export function historyEventsToWindow(events: any[], opts: { refsEnabled?: boole
         break
       }
 
+      case 'provider_switched': {
+        runtimeProvider = readRuntimeChange(evt)?.provider?.id
+        break
+      }
+
       case 'system_init': {
+        runtimeProvider = readRuntimeChange(evt)?.provider?.id
         // Dedup: only show the first system_init per conversation
         const alreadyHasInit = messages.some((m) =>
           m.blocks.some((b) => b.type === 'system_init'),
@@ -1116,7 +1126,7 @@ export function historyEventsToWindow(events: any[], opts: { refsEnabled?: boole
           lastEventWasMaxTurns = true
         } else if (rSubtype === 'error_during_execution' && !isUserStoppedTurn(evt)) {
           // Build provider_error metadata if the error_code is a known provider error
-          const providerError = resultErrorToProviderError(evt as Record<string, unknown>)
+          const providerError = resultErrorToProviderError(evt as Record<string, unknown>, runtimeProvider)
           rMsg.blocks.push({
             id: nextBlockId(),
             type: 'result_error',
@@ -1429,16 +1439,25 @@ export function readSystemInitRuntime(evt: unknown): SystemInitRuntime {
   }
 }
 
-/** Runtime of the LAST `system_init` in a raw history window, or `null` when it holds none. */
+/**
+ * An in-place switch can be the only frame naming the new provider. A matching
+ * init may already have arrived: retain its snapshot, never the old provider's.
+ */
+export function readRuntimeChange(event: unknown, currentId?: string): SystemInitRuntime | null {
+  const evt = event as { type?: string; data?: unknown; to_provider?: unknown } | null
+  if (evt?.type !== 'system_init' && evt?.type !== 'provider_switched') return null
+  const payload = typeof evt.data === 'object' && evt.data !== null ? { ...evt, ...evt.data } : evt
+  if (evt.type === 'system_init') return readSystemInitRuntime(payload)
+  const id = payload.to_provider
+  return typeof id === 'string' && id && id !== currentId ? readSystemInitRuntime({ provider: id }) : null
+}
+
+/** Last known runtime in a REST window, including a switch without another init. */
 export function lastSystemInitRuntime(rawEvents: ReadonlyArray<unknown>): SystemInitRuntime | null {
-  for (let i = rawEvents.length - 1; i >= 0; i--) {
-    const evt = rawEvents[i] as { type?: string; data?: unknown } | null
-    if (evt?.type !== 'system_init') continue
-    // A replayed record may nest its payload under `data`.
-    const nested = typeof evt.data === 'object' && evt.data !== null ? (evt.data as object) : null
-    return readSystemInitRuntime(nested ? { ...evt, ...nested } : evt)
-  }
-  return null
+  return rawEvents.reduce<SystemInitRuntime | null>(
+    (runtime, event) => readRuntimeChange(event, runtime?.provider?.id) ?? runtime,
+    null,
+  )
 }
 
 /**

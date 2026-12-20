@@ -14,6 +14,7 @@ import {
   providerErrorExplanation,
   providerInstancePath,
   authRequiredFix,
+  healthAuthError,
   isSandboxRefusal,
   harnessGapOf,
 } from '@/constants/providerErrors'
@@ -25,6 +26,7 @@ import { ApiError, apiErrorMessage } from '@/services/api'
 import { TRUST_FALLBACK_MODE } from '@/constants/toolPolicy'
 import { providerDisplayName, type ConsentScope, type ProviderErrorInfo, type ProviderFallback, type ProviderId } from '@/types/provider'
 import { VaultUnlock } from './VaultUnlock'
+import { ProviderVaultLink } from './ProviderVaultLink'
 
 export type ProviderCardTone = 'error' | 'warning'
 
@@ -124,7 +126,7 @@ type Recheck = { state: 'idle' } | { state: 'checking' } | { state: 'done'; text
  * Ask the server for the instance's health NOW and reload the list. PO never
  * drives a CLI login: the user runs the command, this only looks again.
  */
-function RecheckButton({ providerId, onRecovered }: { providerId?: string; onRecovered?: () => void }) {
+function RecheckButton({ providerId, keyIssue, onRecovered }: { providerId?: string; keyIssue: boolean; onRecovered: () => void }) {
   const { t } = useT()
   const refresh = useRefreshProviders()
   const [recheck, setRecheck] = useState<Recheck>({ state: 'idle' })
@@ -135,19 +137,20 @@ function RecheckButton({ providerId, onRecovered }: { providerId?: string; onRec
       const health = providerId ? await providersApi.status(providerId) : null
       await refresh()
       // The card must say it is over: a small line under a red "sign-in required" reads as "not seen".
-      if (health?.status === 'healthy') onRecovered?.()
+      if (health?.status === 'healthy') onRecovered()
+      const auth = health && healthAuthError(health)
       const text = !health
         ? t('siteChat.providerState.providerListReloaded')
         : health.status === 'healthy'
-          ? t('siteChat.providerState.signedIn')
-          : health.status === 'auth_required'
+          ? t(keyIssue ? 'providerAdmin.common.status.connected' : 'siteChat.providerState.signedIn')
+          : auth?.code === 'auth_required' && authRequiredFix(auth).kind === 'login'
             ? t('siteChat.providerState.stillNotSignedIn')
-            : t('siteChat.providerState.providerStatus', { status: healthLabel(health.status) })
+            : t('siteChat.providerState.providerStatus', { status: healthLabel(health) })
       setRecheck({ state: 'done', text })
     } catch {
       setRecheck({ state: 'done', text: t('siteChat.providerState.statusNotChecked') })
     }
-  }, [providerId, refresh, onRecovered, t])
+  }, [providerId, keyIssue, refresh, onRecovered, t])
   return (
     <>
       <button type="button" onClick={run} disabled={recheck.state === 'checking'} className={actionClass}>
@@ -220,17 +223,20 @@ export function ProviderStateCard({
   // Project Orchestrator's own gap (engine not ported yet): said as ours, never as the model's.
   const harnessGap = harnessGapOf(error, degraded)
   const harnessNote = harnessGap ? t('session.errors.harnessGap', { feature: humanizeFeature(harnessGap) }) : null
+  const remedy = error.code === 'auth_required' ? authRequiredFix(error, instance) : null
+  const keyIssue = remedy?.kind === 'vault' || remedy?.kind === 'env'
   // An `unsupported` on an engine feature would otherwise blame the provider: the note replaces it.
   const explanation = recovered
     ? t('providerErrors.recovered.body')
     : harnessNote && error.code === 'unsupported'
       ? harnessNote
-      : providerErrorExplanation(shown, projectSlug)
-  // The French explanation of a sandbox refusal says it all: no raw English sentence under it.
+      : remedy?.kind === 'unknown' ? null : providerErrorExplanation(shown, projectSlug, instance)
+  // The generic server sentence asks for a login even when the key was never read.
+  const genericLogin = remedy && remedy.kind !== 'login' && error.message === 'The provider requires a login before it can be used.'
   const serverSentence =
-    !recovered && error.message && error.message !== explanation && !isSandboxRefusal(error) ? error.message : null
+    !recovered && !genericLogin && error.message && error.message !== explanation && !sandboxRefusal ? error.message : null
   // Why a sign-in is asked (a CLI to log in to, a key in the vault, an env variable) decides what is shown.
-  const authFix = error.code === 'auth_required' && !recovered ? authRequiredFix(error) : null
+  const authFix = recovered ? null : remedy
   const credentialRef = instance?.credential_ref
   const secretName = credentialRef?.startsWith('vault:') ? credentialRef.slice('vault:'.length) : null
   const canRetry =
@@ -302,7 +308,10 @@ export function ProviderStateCard({
     case 'auth_required':
       action = (
         <>
-          <RecheckButton providerId={error.provider_id} onRecovered={() => setRecovered(true)} />
+          {authFix?.kind === 'unknown' && (
+            <SettingsLink to={providerInstancePath(error.provider_id)}>{t('providerErrors.authSteps.openInstance')}</SettingsLink>
+          )}
+          <RecheckButton providerId={error.provider_id} keyIssue={keyIssue} onRecovered={() => setRecovered(true)} />
           {recovered && onRetry && (
             <button type="button" onClick={onRetry} className={actionClass}>
               <RefreshCw className="h-3 w-3" aria-hidden="true" />
@@ -405,15 +414,15 @@ export function ProviderStateCard({
             {sandboxRefusal
               ? t('siteChat.providerState.rockRefused')
               : recovered
-                ? t('providerErrors.recovered.title')
-                : providerErrorTitle(error)}
+                ? t(keyIssue ? 'providerAdmin.common.status.connected' : 'providerErrors.recovered.title')
+                : remedy?.kind === 'unknown' ? t('providerErrors.titles.checkAccess') : providerErrorTitle(error, instance)}
           </p>
           {providerName && error.code !== 'provider_not_chosen' && error.code !== 'no_provider' && (
             <p data-testid="provider-error-provider" className={`mt-0.5 break-words ${textSecondary70}`}>
               {t('providerErrors.card.provider', { provider: providerName })}
             </p>
           )}
-          <p className={`mt-0.5 break-words ${textSecondary90}`}>{explanation}</p>
+          {explanation && <p className={`mt-0.5 break-words ${textSecondary90}`}>{explanation}</p>}
           {harnessNote && error.code !== 'unsupported' && (
             <p data-testid="harness-gap-note" className={`mt-0.5 break-words ${textSecondary90}`}>
               {harnessNote}
@@ -428,7 +437,7 @@ export function ProviderStateCard({
                 {secretName
                   ? t('providerErrors.authSteps.vaultCheckKnown', { secret: secretName })
                   : t('providerErrors.authSteps.vaultCheck')}{' '}
-                <SettingsLink to={VAULT_PATH}>{t('providerErrors.authSteps.openVault')}</SettingsLink>
+                <ProviderVaultLink providerId={error.provider_id} className={actionClass} />
               </li>
               <li>
                 {t('providerErrors.authSteps.grant')}{' '}

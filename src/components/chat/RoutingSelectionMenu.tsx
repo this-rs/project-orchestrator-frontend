@@ -47,12 +47,14 @@ import {
 import {
   aliasesForInstance,
   healthDotColor,
+  needsVaultKeyAccess,
   pickModelResolver,
   providerModelLabel,
   providerUnavailableReason,
   routedByKey,
 } from '@/constants/providers'
 import { ProviderQuotaNotice } from './ProviderQuotaNotice'
+import { ProviderVaultLink } from './ProviderVaultLink'
 import { useT } from '@/i18n'
 import {
   changeConversationRouting,
@@ -76,7 +78,7 @@ import {
 } from '@/utils/routingSelection'
 import { ProviderModelPicker, ProviderModelsStatus, RefreshClaudeModels, type ProviderModelMenu } from './ProviderModelPicker'
 import { COMPOSER_CHIP } from './chipGeometry'
-import { providerErrorExplanation, providerErrorTitle } from '@/constants/providerErrors'
+import { authRequiredFix, providerErrorExplanation, providerErrorTitle } from '@/constants/providerErrors'
 import { VaultUnlock } from './VaultUnlock'
 import { useVaultLocked } from './useVaultLocked'
 
@@ -266,14 +268,23 @@ function RoutingMenu({ sessionId, open, onOpenChange, onNewConversation, autoByD
   const [pendingSwitch, setPendingSwitch] = useAtom(chatPendingSwitchAtom)
   /** A move the server refused at send time, still pending: the chip shows it and the alert says why. */
   const refusedSwitch = pendingSwitch?.refusal && pendingSwitch.sessionId === sessionId ? pendingSwitch : null
-  const [switchRefusal, setSwitchRefusal] = useState<SwitchProviderRefusal | null>(null)
+  const [switchRefusal, setSwitchRefusal] = useState<{
+    sessionId: string; pick: RoutingPick; refusal: SwitchProviderRefusal
+  } | null>(null)
   /**
    * Why the last move was refused, said INLINE — never a modal. Two sources: the refusal that
    * came back with the send (`chatPendingSwitchAtom.refusal`) and the one of a move attempted
    * from the menu (`switchTo`). The pick is kept, so the chip still shows where it wanted to go
    * and the menu can be used again; a refusal is never silent.
    */
-  const shownSwitchRefusal = refusedSwitch ? refusedSwitch.refusal : switchRefusal
+  const failedMove = refusedSwitch ?? (switchRefusal?.sessionId === sessionId ? switchRefusal : null)
+  const shownSwitchRefusal = failedMove?.refusal
+  // A failed reopen may omit provider_id. Only the exact request that failed
+  // can fill that gap — not the live provider (the move was rolled back).
+  const refusedProviderId = shownSwitchRefusal?.kind === 'provider'
+    ? shownSwitchRefusal.info.provider_id ?? failedMove?.pick.provider
+    : undefined
+  const refusedInstance = list?.providers.find((p) => p.id === refusedProviderId)
   const dismissSwitchRefusal = () => {
     setSwitchRefusal(null)
     if (refusedSwitch) setPendingSwitch(null)
@@ -349,7 +360,7 @@ function RoutingMenu({ sessionId, open, onOpenChange, onNewConversation, autoByD
         follow({ sessionId: move.session_id, fromSessionId: sid, notice: null })
       })
       .catch((err) => {
-        setSwitchRefusal(switchProviderRefusal(err))
+        setSwitchRefusal({ sessionId: sid, pick, refusal: switchProviderRefusal(err) })
       })
       .finally(() => {
         setSwitching(null)
@@ -490,9 +501,13 @@ function RoutingMenu({ sessionId, open, onOpenChange, onNewConversation, autoByD
         >
           <p className="min-w-0 flex-1">
             {shownSwitchRefusal.kind === 'provider'
-              ? `${providerErrorTitle(shownSwitchRefusal.info)}. ${providerErrorExplanation(shownSwitchRefusal.info, projectSlug)}`
+              ? `${providerErrorTitle(shownSwitchRefusal.info, refusedInstance)}. ${providerErrorExplanation(shownSwitchRefusal.info, projectSlug, refusedInstance)}`
               : t(`routing.switch.refused.${shownSwitchRefusal.kind}`)}
           </p>
+          {shownSwitchRefusal.kind === 'provider' && shownSwitchRefusal.info.code === 'auth_required' &&
+            authRequiredFix(shownSwitchRefusal.info, refusedInstance).kind === 'vault' && (
+              <ProviderVaultLink providerId={refusedProviderId} />
+            )}
           <button type="button" onClick={dismissSwitchRefusal} className={BTN}>
             {t('routing.switch.cancel')}
           </button>
@@ -548,6 +563,12 @@ function RoutingMenu({ sessionId, open, onOpenChange, onNewConversation, autoByD
               <VaultUnlock onUnlocked={() => void refreshProviders()} />
             </div>
           )}
+          {/* Repairing access is independent of permission to change the model. */}
+          {instances.filter((p) => ((auto && !hasSession) || (liveLocked && p.id === targetId)) && needsVaultKeyAccess(p)).map((p) => (
+            <div key={p.id} className="px-3 py-1.5 text-xs text-gray-300">
+              {providerDisplayName(p)} · <ProviderVaultLink providerId={p.id} className={BTN} />
+            </div>
+          ))}
 
           {/* A draft on Auto: PO decides, the rest is off. An existing chat on Auto keeps
               its list usable: picking a model there takes the hand back. */}
@@ -646,6 +667,9 @@ function RoutingMenu({ sessionId, open, onOpenChange, onNewConversation, autoByD
                     </div>
                     <ProviderQuotaNotice providerId={p.id} name={providerDisplayName(p)} active={!!open} />
                     {reason && <p className={`px-3 pb-1.5 text-[10px] leading-snug text-gray-500 ${hasSession ? '' : 'pl-9'}`}>{reason}</p>}
+                    {needsVaultKeyAccess(p) && !sectionLocked && !(auto && !hasSession) && (
+                      <div className={`px-3 pb-1.5 ${hasSession ? '' : 'pl-9'}`}><ProviderVaultLink providerId={p.id} className={BTN} /></div>
+                    )}
                     {p.allowed_for_project === false && projectSlug && (
                       <Link
                         to={`/providers?project=${encodeURIComponent(projectSlug)}`}

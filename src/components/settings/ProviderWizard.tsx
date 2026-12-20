@@ -53,6 +53,7 @@ import {
   wizardErrorMessage,
 } from '@/constants/providerWizard'
 import { originOf } from '@/constants/providerSettings'
+import { authRequiredFix, healthAuthError, providerErrorTitle } from '@/constants/providerErrors'
 import {
   REMOTE_KIND,
   remoteInstanceId,
@@ -142,14 +143,19 @@ function initialKey(key: string): KeyState {
   }
 }
 
-function toVerdict(result: ProviderTestResult, id: string, t: T): VerdictView {
-  const health = normalizeProviderHealth(result.health, id)
+function toVerdict(result: ProviderTestResult, draft: ProviderDraft, t: T): VerdictView {
+  const health = normalizeProviderHealth(result.health, draft.id)
+  const auth = healthAuthError(health)
+  // The API test verdict may omit the action. Its credential reference is the
+  // one we just tested, not a possibly older copy in the provider list.
+  const fix = auth?.code === 'auth_required' ? authRequiredFix(auth, draft) : null
+  const localFailure = fix?.kind === 'vault' || fix?.kind === 'env' || auth?.code === 'credentials_locked'
   const models = result.models ?? []
   const reachable =
     health.status === 'healthy' || health.status === 'degraded'
       ? t('providerWizard.verdict.yes')
       : health.status === 'auth_required'
-        ? t('providerWizard.verdict.yesButAuth')
+        ? t(localFailure || fix?.kind === 'unknown' ? 'providerWizard.verdict.unknown' : 'providerWizard.verdict.yesButAuth')
         : health.status === 'unhealthy'
           ? t('providerWizard.verdict.no')
           : models.length > 0
@@ -159,7 +165,7 @@ function toVerdict(result: ProviderTestResult, id: string, t: T): VerdictView {
     .slice(0, 6)
     .map((m) => m.id)
     .join(', ')
-  const problem = health.error
+  const problem = localFailure && auth ? providerErrorTitle(auth, draft) : health.error
     ? (verdictCodeFr(health.error.code, t) ?? providerErrorFr(health.error, t))
     : null
   return {
@@ -187,7 +193,7 @@ function toVerdict(result: ProviderTestResult, id: string, t: T): VerdictView {
       (!health.error || health.error.code === 'model_no_tools')
         ? toolsNotCalledText(t)
         : (problem ?? (result.ok ? null : t('providerWizard.verdict.notPassed'))),
-    loginHint: health.login_hint ?? null,
+    loginHint: fix?.kind === 'login' ? fix.command : null,
   }
 }
 
@@ -697,7 +703,7 @@ export function ProviderWizard({ existingIds, onClose, onFinished }: ProviderWiz
     else onClose()
   }
 
-  const verdict = test ? toVerdict(test, instanceId, t) : null
+  const verdict = test ? toVerdict(test, draft(), t) : null
   const catalogue = (test?.models ?? []).map((m) => m.id)
   const proposed = identity.model.trim()
   const proposedMissing =

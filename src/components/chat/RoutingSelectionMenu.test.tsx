@@ -365,6 +365,30 @@ describe('RoutingSelectionMenu', () => {
     expect(within(screen.getByTestId('target-provider-local-llama')).getByText(/project|allowed/i)).toBeTruthy()
   })
 
+  it('shows the vault remedy in French instead of asking the user to sign in to DeepSeek', async () => {
+    await loadLocale('fr')
+    const store = mount('primary', {
+      locale: 'fr',
+      prepare: (s) => s.set(providersAtom, {
+        ...PROVIDERS,
+        providers: [PROVIDERS.providers[0], {
+          ...PROVIDERS.providers[1], id: 'deepseek', label: 'DeepSeek',
+          health: { status: 'auth_required', login_hint: "store the provider key in the vault and grant it to provider instance 'deepseek'" },
+        }],
+      }),
+    })
+    openMenu()
+    const row = screen.getByTestId('target-provider-deepseek')
+    expect(row.textContent).toContain('Accès à la clé du coffre requis')
+    expect(row.textContent).not.toContain('Connexion requise')
+    expect(within(row).getByRole('link', { name: 'Ouvrir le coffre' }).getAttribute('href')).toBe('/vault')
+    fireEvent.click(screen.getByTestId('routing-provider-check-deepseek'))
+    expect(store.get(chatDraftSelectionAtom)).toEqual([])
+    fireEvent.click(screen.getByRole('switch'))
+    expect(screen.getByTestId('routing-selection').hasAttribute('inert')).toBe(true)
+    expect(screen.getByRole('link', { name: 'Ouvrir le coffre' }).closest('[inert]')).toBeNull()
+  })
+
   it('switching the mode never writes the settings', () => {
     mount('executors_only')
     openMenu()

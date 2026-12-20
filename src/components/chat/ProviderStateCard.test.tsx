@@ -4,7 +4,7 @@
  * Run with: npx vitest run src/components/chat/ProviderStateCard.test.tsx
  */
 import { describe, it, expect, vi, beforeEach } from 'vitest'
-import { fireEvent, render, screen, waitFor, within } from '@testing-library/react'
+import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
 import { Provider, createStore } from 'jotai'
 import { MemoryRouter } from 'react-router-dom'
 import type { ProviderErrorInfo } from '@/types/provider'
@@ -99,22 +99,48 @@ describe('ProviderStateCard', () => {
     expect(within(card).queryByRole('button', { name: /^retry$/i })).toBeNull()
   })
 
-  it('auth_required for an unreadable vault key — gives the steps with links, not a command to copy', () => {
+  it('auth_required for an unreadable vault key — gives the steps with links, not a command to copy', async () => {
+    const login_hint = "store the provider key in the vault and grant it to provider instance 'deepseek'"
     const { card, link } = mount(
       err('auth_required', {
         provider_id: 'deepseek',
-        login_hint: "store the provider key in the vault and grant it to provider instance 'deepseek'",
+        login_hint,
+        message: 'The provider requires a login before it can be used.',
       }),
     )
+    expect(card.textContent).toContain('Vault key access required')
+    expect(card.textContent).not.toMatch(/sign-in required|requires a login/i)
     // A sentence about the vault is never offered as a shell command.
     expect(card.querySelector('code')).toBeNull()
     expect(within(card).queryByRole('button', { name: /copy the command/i })).toBeNull()
-    expect(card.textContent).toContain('has expired')
+    expect(card.textContent).toContain('Agent access does not cover providers')
+    expect(card.textContent).not.toContain('has expired')
     const steps = within(card).getByTestId('auth-vault-steps')
     expect(within(steps).getAllByRole('listitem')).toHaveLength(3)
     expect(link(/open the vault/i).getAttribute('href')).toBe('/vault')
     expect(link(/open the instance settings/i).getAttribute('href')).toBe('/providers?instance=deepseek')
-    expect(within(card).getByRole('button', { name: /re-check/i })).toBeTruthy()
+    status.mockResolvedValue({ status: 'auth_required', login_hint })
+    list.mockResolvedValue({ providers: [] })
+    fireEvent.click(within(card).getByRole('button', { name: /re-check/i }))
+    expect((await within(card).findByRole('status')).textContent).toContain('Vault key access required')
+  })
+
+  it('a native result without a hint uses only the named API instance and its credential reference', async () => {
+    const { card, store } = mount(err('auth_required', { provider_id: 'deepseek' }))
+    act(() => store.set(providersAtom, { providers: [{
+      id: 'deepseek', kind: 'openai_compatible', label: 'DeepSeek',
+      credential_ref: 'vault:ds-key', health: { status: 'unknown' }, models: [],
+    }] }))
+    expect(await within(card).findByTestId('auth-vault-steps')).toBeTruthy()
+    expect(card.textContent).toContain('ds-key')
+    expect(card.textContent).not.toMatch(/sign-in required/i)
+  })
+
+  it('an old anonymous auth failure does not invent a CLI command or target a provider', () => {
+    const { card } = mount(err('auth_required', { message: 'The provider requires a login before it can be used.' }))
+    expect(card.textContent).not.toMatch(/sign-in required|command below|requires a login/i)
+    expect(within(card).queryByTestId('auth-vault-steps')).toBeNull()
+    expect(within(card).getByRole('link', { name: /instance settings/i }).getAttribute('href')).toBe('/providers')
   })
 
   it('auth_required for a missing env variable — names the variable, no command', () => {
@@ -138,7 +164,8 @@ describe('ProviderStateCard', () => {
     )
     expect(card.getAttribute('data-tone')).toBe('error')
     fireEvent.click(within(card).getByRole('button', { name: /re-check/i }))
-    await waitFor(() => expect(card.textContent).toContain('Sign-in restored'))
+    await waitFor(() => expect(card.textContent).toContain('The provider answers again'))
+    expect(card.textContent).not.toMatch(/sign-in|signed in/i)
     // No more red alarm and no more procedure: the way is open.
     expect(card.getAttribute('data-tone')).toBe('warning')
     expect(within(card).queryByTestId('auth-vault-steps')).toBeNull()
