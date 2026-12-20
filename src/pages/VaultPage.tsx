@@ -13,6 +13,7 @@
 
 import { useCallback, useEffect, useState } from 'react'
 import { useT } from '@/i18n'
+import { ApiError } from '@/services/api'
 import { useProviders } from '@/hooks/useProviders'
 import { useLocation, useNavigate } from 'react-router-dom'
 import { ArrowLeft, Eye, EyeOff, KeyRound, Lock, LockOpen, Trash2 } from 'lucide-react'
@@ -148,14 +149,14 @@ function useVaultRefreshAt(deadline: number, refresh: () => void) {
 export function VaultPanel({ grantProviderId }: { grantProviderId?: string } = {}) {
   const { t: tr } = useT()
   const [overview, setOverview] = useState<VaultOverview | null>(null)
-  const [loadError, setLoadError] = useState<string | null>(null)
+  const [vaultError, setVaultError] = useState<string | null>(null)
 
   const refresh = useCallback(async () => {
     try {
       setOverview(await vaultApi.overview())
-      setLoadError(null)
+      setVaultError(null)
     } catch (e) {
-      setLoadError(vaultErrorMessage(e))
+      setVaultError(vaultErrorMessage(e))
     }
   }, [])
 
@@ -173,14 +174,25 @@ export function VaultPanel({ grantProviderId }: { grantProviderId?: string } = {
   // login, not that); after a reload the vault may be open without it.
   const canChange = unlocked && hasUnlockProof()
   const grants = overview?.initialized && (
-    <GrantsPanel overview={overview} canChange={canChange} onChange={refresh} grantProviderId={grantProviderId} />
+    <GrantsPanel
+      overview={overview}
+      canChange={canChange}
+      onChange={refresh}
+      grantProviderId={grantProviderId}
+      onProofRejected={(err) => {
+        // withProof already forgot the proof. Re-render the unlock form and
+        // disable writes immediately, even if the vault is open in another tab.
+        setVaultError(vaultErrorMessage(err))
+        if (err.status === 409) setOverview((current) => current && { ...current, unlocked_until: null })
+      }}
+    />
   )
 
   return (
     <div className="space-y-6">
-          {loadError && (
+          {vaultError && (
             <p className="text-sm text-red-400" role="alert">
-              {loadError}
+              {vaultError}
             </p>
           )}
           {overview?.unavailable && (
@@ -565,11 +577,13 @@ function GrantsPanel({
   overview,
   canChange,
   onChange,
+  onProofRejected,
   grantProviderId,
 }: {
   overview: VaultOverview
   canChange: boolean
   onChange: () => void
+  onProofRejected: (err: ApiError) => void
   grantProviderId?: string
 }) {
   const { t } = useT()
@@ -607,7 +621,8 @@ function GrantsPanel({
       onChange()
       if (scope.kind === 'provider') void refreshProviders()
     } catch (e) {
-      setError(vaultErrorMessage(e))
+      if (e instanceof ApiError && isVaultLockedError(e)) onProofRejected(e)
+      else setError(vaultErrorMessage(e))
     }
   }
 

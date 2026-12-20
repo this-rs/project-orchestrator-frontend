@@ -15,6 +15,7 @@ import type { VaultOverview } from '@/services/vault'
 
 let proofHeld = true
 const overview = vi.fn<() => Promise<VaultOverview>>()
+const unlock = vi.fn()
 const createGrant = vi.fn()
 const putSecret = vi.fn()
 const deleteSecret = vi.fn()
@@ -28,6 +29,7 @@ vi.mock('@/services/vault', async (orig) => ({
   ...(await orig<typeof import('@/services/vault')>()),
   vaultApi: {
     overview: () => overview(),
+    unlock: (...a: unknown[]) => unlock(...a),
     createGrant: (...a: unknown[]) => createGrant(...a),
     putSecret: (...a: unknown[]) => putSecret(...a),
     deleteSecret: (...a: unknown[]) => deleteSecret(...a),
@@ -73,6 +75,7 @@ function mount() {
 beforeEach(() => {
   proofHeld = true
   overview.mockReset()
+  unlock.mockReset().mockImplementation(async () => { proofHeld = true })
   createGrant.mockReset().mockResolvedValue({})
   putSecret.mockReset().mockResolvedValue(undefined)
   deleteSecret.mockReset().mockResolvedValue(undefined)
@@ -107,6 +110,46 @@ describe('VaultPage', () => {
     expect(await screen.findByText(/enter the passphrase to make changes/)).toBeTruthy()
     expect(screen.queryByLabelText('Secret value')).toBeNull()
     expect((screen.getByRole('button', { name: 'Grant' }) as HTMLButtonElement).disabled).toBe(true)
+  })
+
+  it.each([
+    [403, 'this change needs the vault passphrase', 'Confirm'],
+    [409, 'vault is locked', 'Unlock'],
+  ] as const)('asks again after a rejected grant (%s), preserving the choice without replaying it', async (status, message, action) => {
+    overview.mockResolvedValue(OPEN)
+    listProviders.mockResolvedValue({ providers: [
+      { id: 'deepseek', label: 'DeepSeek', credential_ref: 'vault:acme-api-token' },
+    ] })
+    createGrant.mockImplementationOnce(async () => {
+      // withProof forgets the rejected proof before returning the error.
+      proofHeld = false
+      throw new ApiError(status, message)
+    })
+    mount()
+    fireEvent.change(await screen.findByLabelText('Scope'), { target: { value: 'provider' } })
+    await screen.findByRole('option', { name: 'DeepSeek' })
+    fireEvent.change(screen.getByLabelText('Provider instance'), { target: { value: 'deepseek' } })
+    fireEvent.change(screen.getByLabelText('Duration'), { target: { value: '60' } })
+    const grant = screen.getByRole('button', { name: 'Grant' }) as HTMLButtonElement
+    fireEvent.click(grant)
+
+    const pass = await screen.findByLabelText('Vault passphrase')
+    expect(grant.disabled).toBe(true)
+    expect(screen.queryByLabelText('Secret value')).toBeNull()
+    expect(unlock).not.toHaveBeenCalled()
+    fireEvent.change(pass, { target: { value: 'test-only' } })
+    fireEvent.click(screen.getByRole('button', { name: action }))
+    await waitFor(() => expect(grant.disabled).toBe(false))
+    expect(unlock).toHaveBeenCalledTimes(1)
+    expect(createGrant).toHaveBeenCalledTimes(1)
+    expect(revokeGrant).not.toHaveBeenCalled()
+    expect(putSecret).not.toHaveBeenCalled()
+    fireEvent.click(grant)
+    await waitFor(() => expect(createGrant).toHaveBeenNthCalledWith(2, {
+      secrets: { kind: 'names', names: ['acme-api-token'] },
+      scope: { kind: 'provider', value: 'deepseek' },
+      minutes: 60,
+    }))
   })
 
   it('says so when the vault file cannot be read', async () => {
