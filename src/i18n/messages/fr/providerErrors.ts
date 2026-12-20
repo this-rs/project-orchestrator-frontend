@@ -85,7 +85,7 @@ export default {
     unsupported: 'Ce provider ne prend pas en charge ce qui a été demandé.',
     no_provider: 'Aucune instance de provider n\'est en bonne santé et autorisée pour ce projet : impossible de démarrer une conversation. Ajoutez-en une ou réparez-en une dans les réglages des providers.',
     auth_required: 'Ce provider demande que vous vous connectiez. Lancez la commande ci-dessous dans un terminal, puis revérifiez. Project Orchestrator ne se connecte pas à votre place.',
-    auth_required_vault: "Le serveur ne peut pas lire la clé dans le coffre. Elle est absente ou l’instance n’a pas d’autorisation valide pour l’utiliser.",
+    auth_required_vault: "Le serveur ne peut pas lire la clé. Dans le coffre, vérifiez que la clé existe et que cette instance est autorisée à l’utiliser. L’accès « tout agent » ne couvre pas les fournisseurs.",
     auth_required_env: "Ce provider lit sa clé dans la variable d’environnement {variable} du serveur, qui n’est pas définie. Définissez-la sur le serveur, redémarrez-le, puis revérifiez.",
     credentials_locked: 'L\'identifiant de ce provider est dans le coffre, et le coffre est verrouillé. Déverrouillez-le pour continuer. Il n\'y a pas de repli sur un autre provider.',
     credentialsLockedAuto: "Auto routerait vers des providers dont la clé est dans le coffre, et le coffre est verrouillé. Déverrouillez-le pour envoyer votre message.",

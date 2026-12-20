@@ -85,7 +85,7 @@ export default {
     unsupported: 'Este proveedor no admite lo que se pidió.',
     no_provider: 'Ninguna instancia de proveedor está sana y permitida para este proyecto, así que no se puede iniciar una conversación. Añade o repara una en los ajustes de proveedores.',
     auth_required: 'Este proveedor necesita que inicies sesión. Ejecuta el comando de abajo en un terminal y vuelve a comprobar. Project Orchestrator no inicia sesión por ti.',
-    auth_required_vault: "La clave de este proveedor no se puede leer: falta en la bóveda, o su concesión a esta instancia no existe o ha caducado (una concesión dura un tiempo limitado). Siga los pasos de abajo y vuelva a comprobar.",
+    auth_required_vault: "El servidor no puede leer la clave. Comprueba que esté en la bóveda y que esta instancia tenga su propio permiso. El acceso de los agentes no se aplica a los proveedores.",
     auth_required_env: "Este proveedor lee su clave de la variable de entorno {variable} del servidor, que no está definida. Defínala en el servidor, reinícielo y vuelva a comprobar.",
     credentials_locked: 'La credencial de este proveedor está en la bóveda, y la bóveda está bloqueada. Desbloquéala para continuar. No hay respaldo en otro proveedor.',
     credentialsLockedAuto: "Auto enrutaría a proveedores cuya clave está en la bóveda, y la bóveda está bloqueada. Desbloquéala para enviar tu mensaje.",

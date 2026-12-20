@@ -113,7 +113,8 @@ describe('ProviderStateCard', () => {
     // A sentence about the vault is never offered as a shell command.
     expect(card.querySelector('code')).toBeNull()
     expect(within(card).queryByRole('button', { name: /copy the command/i })).toBeNull()
-    expect(card.textContent).toContain('has expired')
+    expect(card.textContent).toContain('Agent access does not cover providers')
+    expect(card.textContent).not.toContain('has expired')
     const steps = within(card).getByTestId('auth-vault-steps')
     expect(within(steps).getAllByRole('listitem')).toHaveLength(3)
     expect(link(/open the vault/i).getAttribute('href')).toBe('/vault')

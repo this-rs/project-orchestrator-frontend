@@ -83,7 +83,7 @@ export default {
     unsupported: 'This provider does not support what was asked.',
     no_provider: 'No provider instance is healthy and allowed for this project, so a conversation cannot be started. Add or repair one in the provider settings.',
     auth_required: 'This provider needs you to sign in. Run the command below in a terminal, then re-check. Project Orchestrator does not sign in for you.',
-    auth_required_vault: "The server cannot read the key. It is missing from the vault, or this instance’s grant is missing or has expired.",
+    auth_required_vault: "The server cannot read the key. Check that the key is in the vault and this instance has its own grant. Agent access does not cover providers.",
     auth_required_env: 'This provider reads its key from the server environment variable {variable}, which is not set. Set it on the server, restart the server, then re-check.',
     credentials_locked: 'The credential of this provider is in the vault, and the vault is locked. Unlock it to continue. There is no fallback to another provider.',
     credentialsLockedAuto: "Auto would route to providers whose key is in the vault, and the vault is locked. Unlock it to send your message.",

@@ -6,7 +6,7 @@
  * passphrase when this tab holds no unlock proof (e.g. after a reload).
  */
 import { describe, it, expect, vi, beforeEach } from 'vitest'
-import { fireEvent, render, screen, waitFor } from '@testing-library/react'
+import { act, fireEvent, render, screen, waitFor } from '@testing-library/react'
 import { ApiError } from '@/services/api'
 import { MemoryRouter, Route, Routes } from 'react-router-dom'
 import { SettingsErrorCard } from '@/components/settings/SettingsErrorCard'
@@ -156,6 +156,80 @@ describe('VaultPage', () => {
       scope: { kind: 'provider', value: 'deepseek' },
       minutes: 60,
     }))
+  })
+
+  it.each([false, true])('distinguishes the every-agent deadline from this instance’s grant (has grant: %s)', async (hasGrant) => {
+    const example = OPEN.grants[0]
+    const instanceGrant = {
+      ...example, id: 'target', scope: { kind: 'provider', value: 'deepseek' }, expires_at: '2099-01-12T12:00:00Z',
+    }
+    overview.mockResolvedValue({
+      ...OPEN, grants: [
+        { ...example, scope: { kind: 'anywhere' }, expires_at: '2099-01-19T12:00:00Z' },
+        { ...instanceGrant, id: 'wrong-instance', scope: { kind: 'provider', value: 'other' } },
+        { ...instanceGrant, id: 'wrong-key', secrets: { kind: 'names', names: ['unrelated'] } },
+        ...(hasGrant ? [instanceGrant] : []),
+      ],
+    })
+    listProviders.mockResolvedValue({ providers: [
+      { id: 'deepseek', label: 'DeepSeek', credential_ref: 'vault:acme-api-token' },
+    ] })
+    mount()
+    await screen.findByLabelText('Scope')
+    fireEvent.change(screen.getByLabelText('Scope'), { target: { value: 'provider' } })
+    await screen.findByRole('option', { name: 'DeepSeek' })
+    fireEvent.change(screen.getByLabelText('Provider instance'), { target: { value: 'deepseek' } })
+    const note = screen.getByTestId('provider-grant-status').textContent
+    expect(note).toContain(hasGrant ? 'DeepSeek has a grant' : 'does not authorize DeepSeek')
+    const deadline = new Date(hasGrant ? instanceGrant.expires_at : '2099-01-19T12:00:00Z')
+    expect(note).toContain(deadline.toLocaleString([], { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' }))
+    fireEvent.change(screen.getByLabelText('Secrets'), { target: { value: '' } })
+    expect(screen.queryByTestId('provider-grant-status')).toBeNull()
+    expect(createGrant).not.toHaveBeenCalled()
+    expect(revokeGrant).not.toHaveBeenCalled()
+  })
+
+  it('re-reads grant deadlines before the vault itself locks', async () => {
+    vi.useFakeTimers()
+    try {
+      const deadline = new Date(Date.now() + 15 * 60_000).toISOString()
+      const base = { ...OPEN, unlocked_until: new Date(Date.now() + 2 * 60 * 60_000).toISOString() }
+      overview.mockResolvedValueOnce({ ...base, grants: [{ ...OPEN.grants[0], expires_at: deadline }] })
+        .mockResolvedValue({ ...base, grants: [] })
+      await act(async () => mount())
+      expect(screen.getByText(/→ project po/)).toBeTruthy()
+      await act(async () => { await vi.advanceTimersByTimeAsync(14 * 60_000) })
+      expect(overview).toHaveBeenCalledTimes(1)
+      await act(async () => { await vi.advanceTimersByTimeAsync(61_000) })
+      expect(overview).toHaveBeenCalledTimes(2)
+      expect(screen.queryByText(/→ project po/)).toBeNull()
+      expect(screen.getByText(/Open until/)).toBeTruthy()
+    } finally {
+      vi.useRealTimers()
+    }
+  })
+
+  it('never widens a named secret to all secrets on a scope change', async () => {
+    overview.mockResolvedValue(OPEN)
+    mount()
+    const secrets = await screen.findByLabelText('Secrets') as HTMLSelectElement
+    fireEvent.change(secrets, { target: { value: 'acme-api-token' } })
+    for (const value of ['anywhere', 'project', 'provider', 'anywhere']) {
+      fireEvent.change(screen.getByLabelText('Scope'), { target: { value } })
+      expect(secrets.value).toBe('acme-api-token')
+    }
+    expect(createGrant).not.toHaveBeenCalled()
+  })
+
+  it('keeps the legal vault name "__all__" distinct from an all-secrets grant', async () => {
+    overview.mockResolvedValue({ ...OPEN, secrets: [{ ...OPEN.secrets[0], name: '__all__' }] })
+    mount()
+    fireEvent.change(await screen.findByLabelText('Scope'), { target: { value: 'anywhere' } })
+    fireEvent.change(screen.getByLabelText('Secrets'), { target: { value: '__all__' } })
+    fireEvent.click(screen.getByRole('button', { name: 'Grant' }))
+    expect(createGrant).toHaveBeenCalledExactlyOnceWith({
+      secrets: { kind: 'names', names: ['__all__'] }, scope: { kind: 'anywhere' }, minutes: 1440,
+    })
   })
 
   it('grants a secret to a provider instance (server-side read), for one named secret only', async () => {

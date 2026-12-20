@@ -79,6 +79,20 @@ function describeSecrets(t: T, s: SecretSelector): string {
   return s.kind === 'all' ? t('vault.grants.allSecrets') : s.names.join(', ')
 }
 
+// The overview contains active grants only. An agent deadline may explain
+// the confusion, but it never extends (or replaces) an instance grant.
+function providerGrantStatus(t: T, grants: VaultGrant[], id: string, label: string, key: string) {
+  const matching = grants
+    .filter(({ secrets }) => secrets.kind === 'all' || secrets.names.includes(key))
+    .sort((a, b) => Date.parse(b.expires_at) - Date.parse(a.expires_at))
+  const grant = matching.find(({ scope }) => scope.kind === 'provider' && scope.value === id)
+    ?? matching.find(({ scope }) => scope.kind === 'anywhere')
+  if (!grant) return null
+  return t(grant.scope.kind === 'provider' ? 'vault.grants.providerUntil' : 'vault.grants.agentsOnlyUntil', {
+    provider: label, time: formatUntil(grant.expires_at),
+  })
+}
+
 /** "15 min", "4 h", "7 days": the service gives the minutes, the words come from the catalog. */
 function durationLabel(t: T, minutes: number): string {
   if (minutes < 60) return t('vault.duration.minutes', { n: minutes })
@@ -113,6 +127,20 @@ export function VaultPage() {
   )
 }
 
+function useVaultRefreshAt(deadline: number, refresh: () => void) {
+  useEffect(() => {
+    if (!Number.isFinite(deadline)) return
+    // A 30-day grant can exceed the browser's signed 32-bit timer limit.
+    let timer: number
+    const schedule = () => {
+      const delay = Math.max(deadline - Date.now(), 0) + 500
+      timer = delay > 0x7fffffff ? window.setTimeout(schedule, 0x7fffffff) : window.setTimeout(refresh, delay)
+    }
+    schedule()
+    return () => window.clearTimeout(timer)
+  }, [deadline, refresh])
+}
+
 /**
  * The whole vault UI without page chrome — embedded in "Sharing & privacy"
  * (where users look for it) and in the stand-alone `/vault` page.
@@ -135,14 +163,10 @@ export function VaultPanel({ grantProviderId }: { grantProviderId?: string } = {
     void refresh()
   }, [refresh])
 
-  // Re-read when the auto-lock deadline passes, so the page never shows a
-  // vault as open after it locked itself.
-  useEffect(() => {
-    if (!overview?.unlocked_until) return
-    const ms = new Date(overview.unlocked_until).getTime() - Date.now()
-    const t = window.setTimeout(() => void refresh(), Math.max(ms, 0) + 500)
-    return () => window.clearTimeout(t)
-  }, [overview?.unlocked_until, refresh])
+  // Keep the lock timer independent: a grant may expire while the vault is open.
+  useVaultRefreshAt(overview?.unlocked_until ? Date.parse(overview.unlocked_until) : Infinity, refresh)
+  const firstExpiry = overview?.grants.reduce((next, g) => Math.min(next, Date.parse(g.expires_at)), Infinity)
+  useVaultRefreshAt(firstExpiry ?? Infinity, refresh)
 
   const unlocked = !!overview?.unlocked_until
   // Changes need proof that THIS tab typed the passphrase (agents can forge a
@@ -534,6 +558,9 @@ function RequestsPanel({ overview, onChange }: { overview: VaultOverview; onChan
   )
 }
 
+// "*" cannot be a vault name; "__all__" is a valid, individual secret.
+const ALL_SECRETS = '*'
+
 function GrantsPanel({
   overview,
   canChange,
@@ -557,14 +584,17 @@ function GrantsPanel({
   const target = instances.find((p) => p.id === (chosenInstance ?? grantProviderId))
   const instance = target?.id ?? (instances.length ? '' : chosenInstance ?? '')
   const keyName = overview.secrets.find((s) => target?.credential_ref === `vault:${s.name}`)?.name
-  const which = chosenSecret ?? (scopeKind === 'provider' ? keyName ?? '' : '__all__')
+  const which = chosenSecret ?? (scopeKind === 'provider' ? keyName ?? '' : ALL_SECRETS)
+  const grantStatus = scopeKind === 'provider' && target && keyName && which === keyName
+    ? providerGrantStatus(t, overview.grants, target.id, target.label || target.id, keyName)
+    : null
   const [minutes, setMinutes] = useState(1440)
   const [error, setError] = useState<string | null>(null)
   const [confirmRevoke, setConfirmRevoke] = useState<string | null>(null)
 
   const create = async () => {
     setError(null)
-    const secrets: SecretSelector = scopeKind !== 'provider' && which === '__all__'
+    const secrets: SecretSelector = scopeKind !== 'provider' && which === ALL_SECRETS
       ? { kind: 'all' } : { kind: 'names', names: [which] }
     const scope: GrantScope =
       scopeKind === 'anywhere'
@@ -630,11 +660,8 @@ function GrantsPanel({
         <div className="flex flex-wrap items-center gap-2 p-4 text-sm text-gray-400">
           <span>{t('vault.grants.allow')}</span>
           <select className={select} value={which} onChange={(e) => setWhich(e.target.value)} aria-label={t('vault.grants.secretsAria')}>
-            {scopeKind === 'provider' ? (
-              <option value="">{t('vault.grants.chooseSecret')}</option>
-            ) : (
-              <option value="__all__">{t('vault.grants.allSecrets')}</option>
-            )}
+            {(scopeKind === 'provider' || !which) && <option value="">{t('vault.grants.chooseSecret')}</option>}
+            {scopeKind !== 'provider' && <option value={ALL_SECRETS}>{t('vault.grants.allSecrets')}</option>}
             {overview.secrets.map((s) => (
               <option key={s.name} value={s.name}>
                 {s.name}
@@ -648,8 +675,10 @@ function GrantsPanel({
             onChange={(e) => {
               const kind = e.target.value as 'anywhere' | 'project' | 'provider'
               setScopeKind(kind)
-              // A provider reads ONE named secret: "all secrets" cannot carry over to it.
-              setWhich(null)
+              // Preserve a named choice, never silently widen it to all secrets.
+              // Do not pair it with an unrelated previously selected provider.
+              if (kind === 'provider' && which && which !== ALL_SECRETS && which !== keyName) setInstance('')
+              setWhich(which === ALL_SECRETS ? null : which)
             }}
             aria-label={t('vault.grants.scopeAria')}
           >
@@ -695,13 +724,18 @@ function GrantsPanel({
               </option>
             ))}
           </select>
-          <Button size="sm" onClick={create} disabled={!canChange || (scopeKind === 'project' && !project.trim()) || (scopeKind === 'provider' && (!instance.trim() || !which))}>
+          <Button size="sm" onClick={create} disabled={!canChange || !which || (scopeKind === 'project' && !project.trim()) || (scopeKind === 'provider' && !instance.trim())}>
             {t('vault.grants.grant')}
           </Button>
         </div>
       </div>
       {scopeKind === 'provider' && (
         <p className="mt-2 text-xs text-gray-500">
+          {grantStatus && (
+            <span data-testid="provider-grant-status" role="status" className="mb-1 block text-gray-200">
+              {grantStatus}
+            </span>
+          )}
           {t('vault.grants.providerNote')}
           {target?.origin && <span className="mt-1 block break-all font-mono">{target.origin}</span>}
           {(!instance.trim() || !which) && (

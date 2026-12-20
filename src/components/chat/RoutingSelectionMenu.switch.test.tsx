@@ -192,6 +192,8 @@ describe('RoutingSelectionMenu - move an existing conversation to another provid
     pickOther('local-llama', /Local llama/, 'phi')
     const refusal = await screen.findByTestId('switch-refusal')
     expect(refusal.textContent).toContain('Vault key access required')
+    expect(refusal.textContent).toContain('Agent access does not cover providers')
+    expect(refusal.textContent).not.toContain('has expired')
     expect(refusal.textContent).not.toMatch(/sign-in|requires a login/i)
     expect(within(refusal).getByRole('link', { name: 'Open the vault' }).getAttribute('href')).toBe('/vault')
     expect(store.get(chatDraftInputAtom)).toBe('hello')

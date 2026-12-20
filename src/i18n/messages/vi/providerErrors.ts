@@ -85,7 +85,7 @@ export default {
     unsupported: 'Nhà cung cấp này không hỗ trợ điều được yêu cầu.',
     no_provider: 'Không có phiên bản nhà cung cấp nào vừa ổn định vừa được phép cho dự án này, nên không thể bắt đầu cuộc trò chuyện. Hãy thêm hoặc sửa một phiên bản trong cài đặt nhà cung cấp.',
     auth_required: 'Nhà cung cấp này cần bạn đăng nhập. Hãy chạy lệnh bên dưới trong terminal, rồi kiểm tra lại. Project Orchestrator không đăng nhập thay bạn.',
-    auth_required_vault: "Không đọc được khóa của provider này: khóa không có trong kho (vault), hoặc quyền cấp cho instance này chưa có hoặc đã hết hạn (quyền cấp có thời hạn). Hãy làm theo các bước bên dưới rồi kiểm tra lại.",
+    auth_required_vault: "Máy chủ không đọc được khóa. Hãy kiểm tra xem khóa có trong kho và phiên bản này có quyền riêng hay không. Quyền của tác tử không áp dụng cho nhà cung cấp.",
     auth_required_env: "Provider này đọc khóa từ biến môi trường {variable} trên máy chủ, nhưng biến này chưa được đặt. Hãy đặt biến trên máy chủ, khởi động lại máy chủ rồi kiểm tra lại.",
     credentials_locked: 'Thông tin xác thực của nhà cung cấp này nằm trong kho, mà kho đang khóa. Hãy mở khóa để tiếp tục. Sẽ không chuyển sang nhà cung cấp khác.',
     credentialsLockedAuto: "Auto sẽ định tuyến tới các nhà cung cấp có khóa nằm trong kho, mà kho đang khóa. Hãy mở khóa để gửi tin nhắn của bạn.",
