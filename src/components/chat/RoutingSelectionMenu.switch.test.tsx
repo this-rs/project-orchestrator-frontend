@@ -8,6 +8,7 @@
  */
 import { describe, it, expect, vi, beforeEach } from 'vitest'
 import { fireEvent, render, screen, waitFor, within } from '@testing-library/react'
+import { MemoryRouter, Route, Routes, useLocation } from 'react-router-dom'
 import { Provider, createStore } from 'jotai'
 import { clearModelCatalogCache } from '@/components/settings/useModelCatalog'
 import { providersApi } from '@/services/providers'
@@ -62,7 +63,7 @@ const MODELS = [{ id: 'qwen' }, { id: 'phi' }]
 const PROVIDERS: ProvidersResponse = {
   providers: [
     { id: 'claude-code', kind: 'claude_code', label: 'Claude Code', builtin: true, health: { status: 'healthy' }, models: [], default_model: 'claude-sonnet-5' },
-    { id: 'local-llama', kind: 'openai_compatible', label: 'Local llama', health: { status: 'healthy' }, default_model: 'qwen', models: MODELS },
+    { id: 'local-llama', kind: 'openai_compatible', label: 'Local llama', health: { status: 'healthy' }, credential_ref: 'vault:llama-key', default_model: 'qwen', models: MODELS },
     { id: 'broken', kind: 'openai_compatible', label: 'Broken one', health: { status: 'unhealthy', error: { code: 'endpoint_unreachable', message: 'Endpoint unreachable' } }, models: [{ id: 'x' }] },
   ],
   default: { provider: 'claude-code', model: 'claude-sonnet-5', routed_by: 'default' },
@@ -71,6 +72,11 @@ const PROVIDERS: ProvidersResponse = {
 const SETTINGS: RoutingSettingsResponse = { mode: 'primary', stage: 'auto', primary: null, exploration_epsilon: 0, cost_weight: 0, latency_weight: 0, demote_after: 0, scope: 'global' }
 
 const MOVE = { session_id: 's2', stream_url: '/ws/chat/s2', previous_session_id: 's1', relayed_entries: 12, omitted_entries: 3, conversation_id: 'conv-1' }
+
+function VaultTarget() {
+  const { state } = useLocation()
+  return <output data-testid="vault-target">{state?.grantProviderId ?? 'no instance'}</output>
+}
 
 /** A conversation running on Claude Code (s1), with `draft` in its composer. */
 function mount({ draft = '', setModelLive = true }: { draft?: string; setModelLive?: boolean } = {}) {
@@ -89,7 +95,12 @@ function mount({ draft = '', setModelLive = true }: { draft?: string; setModelLi
   if (draft) store.set(chatDraftInputAtom, draft)
   render(
     <Provider store={store}>
-      <ChatInput onSend={() => {}} onQueue={() => {}} onQueueOp={() => {}} onInterrupt={() => {}} isStreaming={false} sessionId="s1" />
+      <MemoryRouter>
+        <Routes>
+          <Route path="/" element={<ChatInput onSend={() => {}} onQueue={() => {}} onQueueOp={() => {}} onInterrupt={() => {}} isStreaming={false} sessionId="s1" />} />
+          <Route path="/vault" element={<VaultTarget />} />
+        </Routes>
+      </MemoryRouter>
     </Provider>,
   )
   return store
@@ -197,6 +208,42 @@ describe('RoutingSelectionMenu - move an existing conversation to another provid
     expect(refusal.textContent).not.toMatch(/sign-in|requires a login/i)
     expect(within(refusal).getByRole('link', { name: 'Open the vault' }).getAttribute('href')).toBe('/vault')
     expect(store.get(chatDraftInputAtom)).toBe('hello')
+  })
+
+  it.each(['menu', 'send'] as const)('opens the attempted instance after a %s refusal without provider_id', async (source) => {
+    const store = mount({ draft: source === 'menu' ? 'hello' : '' })
+    if (source === 'menu') {
+      switchConversationProvider.mockRejectedValue(new ApiError(424, JSON.stringify({
+        code: 'auth_required', action: "store the provider key in the vault and grant it to provider instance 'local-llama'",
+      })))
+      openMenu()
+      pickOther('local-llama', /Local llama/, 'phi')
+    } else {
+      // The pending move carries the pick, even on a server that omits both id and action.
+      store.set(chatPendingSwitchAtom, {
+        sessionId: 's1', pick: { provider: 'local-llama', model: 'phi' }, message: 'go on',
+        refusal: { kind: 'provider', info: { code: 'auth_required', message: '' } },
+      })
+      openMenu()
+    }
+    const refusal = await screen.findByTestId('switch-refusal')
+    expect(refusal.textContent).toContain('Vault key access required')
+    expect(refusal.textContent).toContain('Agent access does not cover providers')
+    fireEvent.click(within(refusal).getByRole('link', { name: 'Open the vault' }))
+    expect((await screen.findByTestId('vault-target')).textContent).toBe('local-llama')
+  })
+
+  it('honours the instance named by the server over the pick', async () => {
+    switchConversationProvider.mockRejectedValue(new ApiError(424, JSON.stringify({
+      code: 'auth_required', provider_id: 'broken',
+      action: "store the provider key in the vault and grant it to provider instance 'broken'",
+    })))
+    mount({ draft: 'hello' })
+    openMenu()
+    pickOther('local-llama', /Local llama/, 'phi')
+    const refusal = await screen.findByTestId('switch-refusal')
+    fireEvent.click(within(refusal).getByRole('link', { name: 'Open the vault' }))
+    expect((await screen.findByTestId('vault-target')).textContent).toBe('broken')
   })
 
   it('a typed refusal (consent / endpoint guard) is said inline, and nothing moves', async () => {

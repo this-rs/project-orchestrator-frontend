@@ -264,6 +264,27 @@ describe('VaultPage', () => {
     expect(createGrant).not.toHaveBeenCalled()
   })
 
+  it.each(['anywhere', 'provider'])('clears a deleted named secret before granting to scope %s', async (scope) => {
+    overview.mockResolvedValueOnce(OPEN).mockResolvedValue({ ...OPEN, secrets: [], secret_count: 0 })
+    mount()
+    fireEvent.change(await screen.findByLabelText('Scope'), { target: { value: scope } })
+    if (scope === 'provider') {
+      await screen.findByRole('option', { name: 'DeepSeek' })
+      fireEvent.change(screen.getByLabelText('Provider instance'), { target: { value: 'deepseek' } })
+    }
+    const secrets = screen.getByLabelText('Secrets') as HTMLSelectElement
+    fireEvent.change(secrets, { target: { value: 'acme-api-token' } })
+    const grant = screen.getByRole('button', { name: 'Grant' }) as HTMLButtonElement
+    expect(grant.disabled).toBe(false)
+    fireEvent.click(screen.getByRole('button', { name: 'Delete the secret acme-api-token' }))
+    fireEvent.click(screen.getByRole('button', { name: 'Confirm deletion' }))
+    await waitFor(() => expect(screen.queryByRole('option', { name: 'acme-api-token' })).toBeNull())
+    expect(secrets.value).toBe('')
+    expect(grant.disabled).toBe(true)
+    fireEvent.click(grant)
+    expect(createGrant).not.toHaveBeenCalled()
+  })
+
   it('keeps the legal vault name "__all__" distinct from an all-secrets grant', async () => {
     overview.mockResolvedValue({ ...OPEN, secrets: [{ ...OPEN.secrets[0], name: '__all__' }] })
     mount()

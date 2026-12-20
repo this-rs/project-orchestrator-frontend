@@ -598,7 +598,10 @@ function GrantsPanel({
   const target = instances.find((p) => p.id === (chosenInstance ?? grantProviderId))
   const instance = target?.id ?? (instances.length ? '' : chosenInstance ?? '')
   const keyName = overview.secrets.find((s) => target?.credential_ref === `vault:${s.name}`)?.name
-  const which = chosenSecret ?? (scopeKind === 'provider' ? keyName ?? '' : ALL_SECRETS)
+  // A refresh may remove the named option (e.g. after deletion). Never submit
+  // its stale name or let the browser fall back to the first option ("all").
+  const selection = chosenSecret ?? (scopeKind === 'provider' ? keyName ?? '' : ALL_SECRETS)
+  const which = selection === ALL_SECRETS || overview.secrets.some((s) => s.name === selection) ? selection : ''
   const grantStatus = scopeKind === 'provider' && target && keyName && which === keyName
     ? providerGrantStatus(t, overview.grants, target.id, target.label || target.id, keyName)
     : null

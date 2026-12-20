@@ -268,14 +268,23 @@ function RoutingMenu({ sessionId, open, onOpenChange, onNewConversation, autoByD
   const [pendingSwitch, setPendingSwitch] = useAtom(chatPendingSwitchAtom)
   /** A move the server refused at send time, still pending: the chip shows it and the alert says why. */
   const refusedSwitch = pendingSwitch?.refusal && pendingSwitch.sessionId === sessionId ? pendingSwitch : null
-  const [switchRefusal, setSwitchRefusal] = useState<SwitchProviderRefusal | null>(null)
+  const [switchRefusal, setSwitchRefusal] = useState<{
+    sessionId: string; pick: RoutingPick; refusal: SwitchProviderRefusal
+  } | null>(null)
   /**
    * Why the last move was refused, said INLINE — never a modal. Two sources: the refusal that
    * came back with the send (`chatPendingSwitchAtom.refusal`) and the one of a move attempted
    * from the menu (`switchTo`). The pick is kept, so the chip still shows where it wanted to go
    * and the menu can be used again; a refusal is never silent.
    */
-  const shownSwitchRefusal = refusedSwitch ? refusedSwitch.refusal : switchRefusal
+  const failedMove = refusedSwitch ?? (switchRefusal?.sessionId === sessionId ? switchRefusal : null)
+  const shownSwitchRefusal = failedMove?.refusal
+  // A failed reopen may omit provider_id. Only the exact request that failed
+  // can fill that gap — not the live provider (the move was rolled back).
+  const refusedProviderId = shownSwitchRefusal?.kind === 'provider'
+    ? shownSwitchRefusal.info.provider_id ?? failedMove?.pick.provider
+    : undefined
+  const refusedInstance = list?.providers.find((p) => p.id === refusedProviderId)
   const dismissSwitchRefusal = () => {
     setSwitchRefusal(null)
     if (refusedSwitch) setPendingSwitch(null)
@@ -351,7 +360,7 @@ function RoutingMenu({ sessionId, open, onOpenChange, onNewConversation, autoByD
         follow({ sessionId: move.session_id, fromSessionId: sid, notice: null })
       })
       .catch((err) => {
-        setSwitchRefusal(switchProviderRefusal(err))
+        setSwitchRefusal({ sessionId: sid, pick, refusal: switchProviderRefusal(err) })
       })
       .finally(() => {
         setSwitching(null)
@@ -492,12 +501,12 @@ function RoutingMenu({ sessionId, open, onOpenChange, onNewConversation, autoByD
         >
           <p className="min-w-0 flex-1">
             {shownSwitchRefusal.kind === 'provider'
-              ? `${providerErrorTitle(shownSwitchRefusal.info)}. ${providerErrorExplanation(shownSwitchRefusal.info, projectSlug)}`
+              ? `${providerErrorTitle(shownSwitchRefusal.info, refusedInstance)}. ${providerErrorExplanation(shownSwitchRefusal.info, projectSlug, refusedInstance)}`
               : t(`routing.switch.refused.${shownSwitchRefusal.kind}`)}
           </p>
           {shownSwitchRefusal.kind === 'provider' && shownSwitchRefusal.info.code === 'auth_required' &&
-            authRequiredFix(shownSwitchRefusal.info).kind === 'vault' && (
-              <ProviderVaultLink providerId={shownSwitchRefusal.info.provider_id} />
+            authRequiredFix(shownSwitchRefusal.info, refusedInstance).kind === 'vault' && (
+              <ProviderVaultLink providerId={refusedProviderId} />
             )}
           <button type="button" onClick={dismissSwitchRefusal} className={BTN}>
             {t('routing.switch.cancel')}
