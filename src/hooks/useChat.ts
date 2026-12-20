@@ -2277,9 +2277,9 @@ export function useChat() {
               ? await fetchWindow(sessionId, loadOffset, PAGE_SIZE, store.get(refsEnabledAtom))
               : await fetchRenderableTail(sessionId, total, store.get(refsEnabledAtom))
             if (cancelled) return
-            // A `system_init` in the loaded window is more precise than the
-            // session record (it carries the frozen capabilities).
-            if (win.runtime) applySessionRuntime(win.runtime)
+            // A search hit describes its own past turns, not the live session.
+            // Only a tail window can refine the runtime from the session record.
+            if (!isCentered && win.runtime) applySessionRuntime(win.runtime)
 
             setMessages(win.messages)
             unplacedTimingsRef.current = win.unplacedTimings

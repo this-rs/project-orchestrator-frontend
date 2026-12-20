@@ -155,6 +155,32 @@ describe('a stopped turn shows no error block', () => {
     })
   })
 
+  it.each(['jumpToTail', 'loadNewerMessages'] as const)('keeps a search hit’s provider local to its past error after %s', async (backToTail) => {
+    const { emit, result: hook } = await setup()
+    const failure = { ...realError, error_code: 'auth_required' }
+    const history = [
+      { type: 'user_message', content: 'old turn', created_at: T },
+      { type: 'provider_switched', to_provider: 'past', created_at: T + 1 },
+      { ...failure, created_at: T + 2 },
+      ...Array.from({ length: 47 }, (_, i) => ({ type: 'assistant_text', content: 'more', created_at: T + 3 + i })),
+      { type: 'provider_switched', to_provider: 'current', created_at: T + 50 },
+      { type: 'user_message', content: 'new turn', created_at: T + 51 },
+    ]
+    vi.mocked(chatApi.getSession).mockResolvedValueOnce({ provider_id: 'current' } as never)
+    await vi.mocked(chatApi.getMessages).withImplementation(async (_sid, opts) => {
+      const offset = opts?.offset ?? 0
+      return { total_count: history.length, messages: history.slice(offset, offset + (opts?.limit ?? 50)) } as never
+    }, async () => {
+      await act(async () => { await hook.current.loadSession('sess-2', T + 1) })
+      await waitFor(() => expect(hook.current.hasNewerMessages).toBe(true))
+      expect(errorBlocks(hook.current.messages)[0]).toMatchObject({ metadata: { provider_error: { provider_id: 'past' } } })
+      emit({ ...failure, seq: 53, created_at: T + 52 })
+      await act(async () => { await hook.current[backToTail]() })
+      expect(hook.current.hasNewerMessages).toBe(false)
+      expect(errorBlocks(hook.current.messages).at(-1)).toMatchObject({ metadata: { provider_error: { provider_id: 'current' } } })
+    })
+  })
+
   it('live: a real execution error still shows its block', async () => {
     const { emit, result: hook } = await setup()
     emit({ ...use, seq: 0, created_at: T + 1 })
