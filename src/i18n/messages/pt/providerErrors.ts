@@ -17,6 +17,8 @@ export default {
     provider_unknown: 'Provedor desconhecido',
     provider_unavailable: 'Provedor indisponível',
     auth_required: 'Login necessário',
+    vaultKeyAccess: 'É necessário acesso à chave do cofre',
+    checkAccess: 'Verifique o acesso ao provedor',
     credentials_locked: 'Cofre bloqueado',
     unauthorized: 'Credencial recusada',
     endpoint_unreachable: 'Endpoint inacessível',

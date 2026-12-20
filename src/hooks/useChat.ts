@@ -1681,7 +1681,10 @@ export function useChat() {
           ) {
             // Build provider_error metadata if the error_code is a known provider error
             // This enables ProviderStateCard rendering for actionable errors (e.g. credentials_locked)
-            const providerError = resultErrorToProviderError(rData as Record<string, unknown>)
+            const providerError = resultErrorToProviderError(
+              rData as Record<string, unknown>,
+              store.get(chatSessionProviderAtom)?.id,
+            )
             lastMsg.blocks.push({
               id: nextBlockId(),
               type: 'result_error',

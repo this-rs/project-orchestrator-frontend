@@ -404,6 +404,20 @@ describe('historyEventsToMessages — result_error carries the provider error ca
     expect(block.metadata?.result_text).toBeUndefined()
   })
 
+  it('keeps the active runtime, not the first one, and prefers the error’s own instance and action', () => {
+    const blocks = errorBlocks(historyEventsToMessages([
+      { type: 'system_init', provider: 'codex' },
+      { type: 'system_init', provider: { id: 'deepseek', kind: 'openai_compatible' } },
+      ...failedTurn({ error_code: 'auth_required' }),
+      ...failedTurn({ error_code: 'auth_required', provider_id: 'other', action: 'codex login' }),
+      { type: 'system_init' },
+      ...failedTurn({ error_code: 'auth_required' }),
+    ]))
+    expect(blocks[0].metadata?.provider_error).toMatchObject({ provider_id: 'deepseek' })
+    expect(blocks[1].metadata?.provider_error).toMatchObject({ provider_id: 'other', login_hint: 'codex login' })
+    expect(blocks[2].metadata?.provider_error).toMatchObject({ provider_id: undefined })
+  })
+
   it('still falls back to the generic execution error when neither result_text nor error_message is present', () => {
     const [block] = errorBlocks(historyEventsToMessages(failedTurn({})))
     expect(block).toBeDefined()

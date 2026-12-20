@@ -17,6 +17,8 @@ export default {
     provider_unknown: '알 수 없는 제공자',
     provider_unavailable: '제공자 사용 불가',
     auth_required: '로그인 필요',
+    vaultKeyAccess: '보관함의 키에 접근할 권한이 필요합니다',
+    checkAccess: '공급자 접근 권한을 확인하세요',
     credentials_locked: '보관함 잠김',
     unauthorized: '자격 증명 거부됨',
     endpoint_unreachable: '엔드포인트에 연결할 수 없음',

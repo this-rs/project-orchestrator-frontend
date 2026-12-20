@@ -8,7 +8,8 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest'
 import { fireEvent, render, screen, waitFor } from '@testing-library/react'
 import { ApiError } from '@/services/api'
-import { MemoryRouter } from 'react-router-dom'
+import { MemoryRouter, Route, Routes } from 'react-router-dom'
+import { SettingsErrorCard } from '@/components/settings/SettingsErrorCard'
 import { VaultPage } from '../VaultPage'
 import type { VaultOverview } from '@/services/vault'
 
@@ -112,6 +113,49 @@ describe('VaultPage', () => {
     overview.mockResolvedValue({ ...OPEN, unavailable: 'malformed file' })
     mount()
     expect((await screen.findByRole('alert')).textContent).toContain('malformed file')
+  })
+
+  it.each([true, false])('opens the actual provider grant from a refusal, without writing on navigation (proof: %s)', async (proof) => {
+    proofHeld = proof
+    overview.mockResolvedValue(OPEN)
+    listProviders.mockResolvedValue({ providers: [
+      { id: 'deepseek', label: 'DeepSeek', origin: 'https://api.deepseek.com', credential_ref: 'vault:acme-api-token' },
+      { id: 'other', label: 'Other', credential_ref: 'vault:not-stored' },
+    ] })
+    const error = {
+      code: 'auth_required' as const, message: '', provider_id: 'deepseek',
+      login_hint: "store the provider key in the vault and grant it to provider instance 'deepseek'",
+    }
+    render(
+      <MemoryRouter>
+        <Routes>
+          <Route path="/" element={<SettingsErrorCard error={error} />} />
+          <Route path="/vault" element={<VaultPage />} />
+        </Routes>
+      </MemoryRouter>,
+    )
+    fireEvent.click(screen.getByRole('link', { name: 'Open the vault' }))
+    await screen.findByText('https://api.deepseek.com')
+    const field = (name: string) => screen.getByLabelText(name) as HTMLSelectElement
+    expect(field('Scope').value).toBe('provider')
+    expect(field('Provider instance').value).toBe('deepseek')
+    expect(field('Secrets').value).toBe('acme-api-token')
+    expect(createGrant).not.toHaveBeenCalled()
+    expect(putSecret).not.toHaveBeenCalled()
+    const grant = screen.getByRole('button', { name: 'Grant' }) as HTMLButtonElement
+    expect(grant.disabled).toBe(!proof)
+    if (!proof) return
+    fireEvent.change(field('Provider instance'), { target: { value: 'other' } })
+    expect(field('Secrets').value).toBe('')
+    expect(grant.disabled).toBe(true)
+    fireEvent.change(field('Provider instance'), { target: { value: 'deepseek' } })
+    fireEvent.change(field('Duration'), { target: { value: '60' } })
+    fireEvent.click(grant)
+    await waitFor(() => expect(createGrant).toHaveBeenCalledExactlyOnceWith({
+      secrets: { kind: 'names', names: ['acme-api-token'] },
+      scope: { kind: 'provider', value: 'deepseek' },
+      minutes: 60,
+    }))
   })
 
   it('grants a secret to a provider instance (server-side read), for one named secret only', async () => {

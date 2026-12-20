@@ -17,6 +17,8 @@ export default {
     provider_unknown: 'Unbekannter Provider',
     provider_unavailable: 'Provider nicht verfügbar',
     auth_required: 'Anmeldung erforderlich',
+    vaultKeyAccess: 'Zugriff auf den Schlüssel im Tresor erforderlich',
+    checkAccess: 'Zugriff auf den Anbieter prüfen',
     credentials_locked: 'Tresor gesperrt',
     unauthorized: 'Zugangsdaten abgelehnt',
     endpoint_unreachable: 'Endpunkt nicht erreichbar',

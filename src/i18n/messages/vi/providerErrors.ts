@@ -17,6 +17,8 @@ export default {
     provider_unknown: 'Nhà cung cấp không xác định',
     provider_unavailable: 'Nhà cung cấp không khả dụng',
     auth_required: 'Cần đăng nhập',
+    vaultKeyAccess: 'Cần quyền truy cập khóa trong kho bí mật',
+    checkAccess: 'Kiểm tra quyền truy cập nhà cung cấp',
     credentials_locked: 'Kho đang khóa',
     unauthorized: 'Thông tin xác thực bị từ chối',
     endpoint_unreachable: 'Không kết nối được endpoint',

@@ -17,6 +17,8 @@ export default {
     provider_unknown: '未知的提供方',
     provider_unavailable: '提供方不可用',
     auth_required: '需要登录',
+    vaultKeyAccess: '需要访问保管库中的密钥',
+    checkAccess: '请检查提供方的访问权限',
     credentials_locked: '保险库已锁定',
     unauthorized: '凭据被拒绝',
     endpoint_unreachable: '无法访问端点',

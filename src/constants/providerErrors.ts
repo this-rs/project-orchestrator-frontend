@@ -7,7 +7,7 @@
 // and a sentence that says what the user can DO about it; the action itself
 // (link, command to copy, retry) is rendered by `ProviderStateCard`.
 
-import type { ProviderErrorCode, ProviderErrorInfo } from '@/types/provider'
+import type { ProviderErrorCode, ProviderErrorInfo, ProviderHealth, ProviderInstance } from '@/types/provider'
 import { HARNESS_FEATURES } from './engine'
 import { lazyTexts, tr } from '@/i18n/lazy'
 
@@ -33,7 +33,15 @@ export function providerInstancePath(providerId: string | null | undefined): str
  * (backend #722): the project's consent, the consent of the chats outside any
  * project, or the endpoint guard (no `consent_scope`).
  */
-export function providerErrorTitle(error: Pick<ProviderErrorInfo, 'code' | 'consent_scope'>): string {
+export function providerErrorTitle(
+  error: Pick<ProviderErrorInfo, 'code' | 'consent_scope' | 'login_hint'>,
+  instance?: ProviderInstance | null,
+): string {
+  if (error.code === 'auth_required') {
+    const fix = authRequiredFix(error, instance)
+    if (fix.kind === 'vault') return tr('providerErrors.titles.vaultKeyAccess')
+    if (fix.kind === 'env') return tr('providerAdmin.common.status.keyMissing')
+  }
   if (error.code === 'endpoint_not_allowed') {
     if (!error.consent_scope) return tr('providerErrors.titles.endpointRefused')
     if (error.consent_scope === 'no_project') return tr('providerErrors.titles.endpointNotAllowedNoProject')
@@ -151,8 +159,13 @@ export type AuthFix =
  * "set the environment variable X on the server"). Showing that sentence as a
  * copyable command misleads, so the three cases are told apart here, once.
  */
-export function authRequiredFix(error: { login_hint?: string | null }): AuthFix {
+export function authRequiredFix(error: { login_hint?: string | null }, instance?: ProviderInstance | null): AuthFix {
   const hint = error.login_hint?.trim()
+  // Native turn results can omit the hint. An API adapter has no CLI login:
+  // a remote 401/403 is 'unauthorized', not 'auth_required'. Never guess for
+  // a remote CLI, which may need to sign in even when its SSH key is granted.
+  if (!hint && (instance?.kind === 'openai_compatible' || instance?.kind === 'anthropic')
+    && instance.credential_ref?.startsWith('vault:')) return { kind: 'vault' }
   if (!hint) return { kind: 'unknown' }
   if (hint.startsWith('store the provider key in the vault')) return { kind: 'vault' }
   const env = /^set the environment variable (\S+) on the server$/.exec(hint)
@@ -160,10 +173,22 @@ export function authRequiredFix(error: { login_hint?: string | null }): AuthFix 
   return { kind: 'login', command: hint }
 }
 
+/** The wire groups vault failures, rejected keys and CLI logins under one health state. */
+export function healthAuthError(health: ProviderHealth): ProviderErrorInfo | null {
+  if (health.status !== 'auth_required' && health.error?.code !== 'auth_required') return null
+  return {
+    code: 'auth_required',
+    message: '',
+    ...health.error,
+    login_hint: health.error?.login_hint ?? health.login_hint ?? undefined,
+  }
+}
+
 /** What happened and what to do, in one or two sentences. Never carries a credential. */
 export function providerErrorExplanation(
   error: ProviderErrorInfo,
-  projectSlug?: string | null
+  projectSlug?: string | null,
+  instance?: ProviderInstance | null,
 ): string {
   switch (error.code) {
     case 'endpoint_not_allowed': {
@@ -217,7 +242,7 @@ export function providerErrorExplanation(
       return tr('providerErrors.explain.credentials_locked')
     case 'auth_required': {
       // What to do depends on WHY: a key that cannot be read (vault / env), or a program to sign in to.
-      const fix = authRequiredFix(error)
+      const fix = authRequiredFix(error, instance)
       if (fix.kind === 'vault') return tr('providerErrors.explain.auth_required_vault')
       if (fix.kind === 'env') return tr('providerErrors.explain.auth_required_env', { variable: fix.variable })
       return tr('providerErrors.explain.auth_required')

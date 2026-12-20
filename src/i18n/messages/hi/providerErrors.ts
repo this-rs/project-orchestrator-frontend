@@ -17,6 +17,8 @@ export default {
     provider_unknown: 'अज्ञात प्रदाता',
     provider_unavailable: 'प्रदाता उपलब्ध नहीं',
     auth_required: 'साइन-इन आवश्यक है',
+    vaultKeyAccess: 'वॉल्ट में रखी कुंजी का ऐक्सेस ज़रूरी है',
+    checkAccess: 'प्रदाता का ऐक्सेस जाँचें',
     credentials_locked: 'वॉल्ट लॉक है',
     unauthorized: 'क्रेडेंशियल अस्वीकृत',
     endpoint_unreachable: 'एंडपॉइंट तक पहुँच नहीं हो रही',

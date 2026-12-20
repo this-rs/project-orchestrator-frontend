@@ -17,6 +17,8 @@ export default {
     provider_unknown: 'مزوّد غير معروف',
     provider_unavailable: 'المزوّد غير متاح',
     auth_required: 'تسجيل الدخول مطلوب',
+    vaultKeyAccess: 'يلزم الوصول إلى المفتاح في الخزنة',
+    checkAccess: 'تحقّق من الوصول إلى المزوّد',
     credentials_locked: 'الخزنة مقفلة',
     unauthorized: 'رُفضت بيانات الاعتماد',
     endpoint_unreachable: 'تعذّر الوصول إلى نقطة النهاية',

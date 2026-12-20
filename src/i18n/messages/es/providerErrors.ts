@@ -17,6 +17,8 @@ export default {
     provider_unknown: 'Proveedor desconocido',
     provider_unavailable: 'Proveedor no disponible',
     auth_required: 'Inicio de sesión requerido',
+    vaultKeyAccess: 'Se necesita acceso a la clave de la bóveda',
+    checkAccess: 'Comprueba el acceso al proveedor',
     credentials_locked: 'Bóveda bloqueada',
     unauthorized: 'Credencial rechazada',
     endpoint_unreachable: 'Endpoint inaccesible',

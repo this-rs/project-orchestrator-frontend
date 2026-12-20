@@ -14,6 +14,7 @@ import {
 } from '@/constants/providerWizard'
 import { useT } from '@/i18n'
 import { credentialLabel } from '@/constants/providerSettings'
+import { healthAuthError } from '@/constants/providerErrors'
 import {
   isClaudeCodeProvider,
   providerDisplayName,
@@ -26,18 +27,10 @@ import { SettingsErrorCard } from './SettingsErrorCard'
 import { ProviderInstanceForm } from './ProviderInstanceForm'
 import { QuotaStatus } from './QuotaStatus'
 
-/** The error card of a not-healthy instance. `auth_required` always gets one: it carries the login command. */
+/** Keep the remedy even if the server provided it alongside a nested error. */
 function healthError(instance: ProviderInstance, health: ProviderHealth): ProviderErrorInfo | null {
-  if (health.error) return { ...health.error, provider_id: health.error.provider_id ?? instance.id }
-  if (health.status === 'auth_required') {
-    return {
-      code: 'auth_required',
-      message: '',
-      provider_id: instance.id,
-      login_hint: health.login_hint ?? undefined,
-    }
-  }
-  return null
+  const error = healthAuthError(health) ?? health.error
+  return error ? { ...error, provider_id: error.provider_id ?? instance.id } : null
 }
 
 /**
@@ -172,6 +165,7 @@ function InstanceCard({
       {error && (
         <SettingsErrorCard
           error={error}
+          instance={instance}
           className="mt-3"
           testId={`instance-error-${instance.id}`}
           onUnlocked={() => void recheck()}

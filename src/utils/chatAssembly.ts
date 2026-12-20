@@ -522,7 +522,7 @@ export function refusedSendMetadata(evt: unknown): { code: string; provider_erro
  * Used by useChat to add `provider_error` metadata to `result_error` blocks,
  * enabling ProviderStateCard rendering for actionable errors (e.g. credentials_locked).
  */
-export function resultErrorToProviderError(data: Record<string, unknown>): ProviderErrorInfo | null {
+export function resultErrorToProviderError(data: Record<string, unknown>, runtimeProvider?: string): ProviderErrorInfo | null {
   // The result event uses `error_code` and `error_message` as field names
   const code = data.error_code
   const message = data.error_message ?? data.result_text ?? ''
@@ -531,7 +531,9 @@ export function resultErrorToProviderError(data: Record<string, unknown>): Provi
   const obj = {
     code,
     message,
-    provider_id: data.provider_id,
+    // Older native result events only carry code/message. Never use the draft selection.
+    provider_id: data.provider_id ?? (code === 'auth_required' ? runtimeProvider : undefined),
+    action: data.action,
     // Forward any additional fields the backend may have sent
     ...(typeof data.fallbacks !== 'undefined' ? { fallbacks: data.fallbacks } : {}),
     ...(typeof data.login_hint !== 'undefined' ? { login_hint: data.login_hint } : {}),
@@ -673,6 +675,7 @@ export function historyEventsToWindow(events: any[], opts: { refsEnabled?: boole
   // Track whether the previous event was a result/error_max_turns so we can
   // transform the following "Continue" user_message into a discreet indicator.
   let lastEventWasMaxTurns = false
+  let runtimeProvider: string | undefined
   // Timings stored before the tool_use of their call, until it comes. At each turn's
   // end the ones still waiting go to `unplacedTimings`: their call is not in this page.
   const earlyTimings = new EarlyToolTimings()
@@ -986,6 +989,7 @@ export function historyEventsToWindow(events: any[], opts: { refsEnabled?: boole
       case 'session_closed':
       case 'compaction_recovery':
       case 'provider_outage': {
+        if (type === 'conversation_relayed' || type === 'session_closed') runtimeProvider = undefined
         const block = sessionEventBlock(evt)
         if (block) lastAssistant(createdAt).blocks.push({ id: nextBlockId(), ...block, metadata: withCreatedAt(block.metadata, stamp) })
         break
@@ -1064,6 +1068,7 @@ export function historyEventsToWindow(events: any[], opts: { refsEnabled?: boole
       }
 
       case 'system_init': {
+        runtimeProvider = readSystemInitRuntime(evt).provider?.id
         // Dedup: only show the first system_init per conversation
         const alreadyHasInit = messages.some((m) =>
           m.blocks.some((b) => b.type === 'system_init'),
@@ -1116,7 +1121,7 @@ export function historyEventsToWindow(events: any[], opts: { refsEnabled?: boole
           lastEventWasMaxTurns = true
         } else if (rSubtype === 'error_during_execution' && !isUserStoppedTurn(evt)) {
           // Build provider_error metadata if the error_code is a known provider error
-          const providerError = resultErrorToProviderError(evt as Record<string, unknown>)
+          const providerError = resultErrorToProviderError(evt as Record<string, unknown>, runtimeProvider)
           rMsg.blocks.push({
             id: nextBlockId(),
             type: 'result_error',

@@ -17,6 +17,8 @@ export default {
     provider_unknown: 'Неизвестный провайдер',
     provider_unavailable: 'Провайдер недоступен',
     auth_required: 'Требуется вход',
+    vaultKeyAccess: 'Нужен доступ к ключу в хранилище',
+    checkAccess: 'Проверьте доступ к провайдеру',
     credentials_locked: 'Хранилище заблокировано',
     unauthorized: 'Учётные данные отклонены',
     endpoint_unreachable: 'Конечная точка недоступна',

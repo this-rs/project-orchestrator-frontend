@@ -14,7 +14,7 @@
 import { useCallback, useEffect, useState } from 'react'
 import { useT } from '@/i18n'
 import { useProviders } from '@/hooks/useProviders'
-import { useNavigate } from 'react-router-dom'
+import { useLocation, useNavigate } from 'react-router-dom'
 import { ArrowLeft, Eye, EyeOff, KeyRound, Lock, LockOpen, Trash2 } from 'lucide-react'
 import { SecretRequestCard } from '@/components/chat/SecretRequestTray'
 import { Button, ConceptIntro, PageContainer, PageHeader, Section, surface } from '@/components/ui'
@@ -90,6 +90,8 @@ function durationLabel(t: T, minutes: number): string {
 /** Stand-alone page (`/vault`, linked from chat cards): page chrome + panel. */
 export function VaultPage() {
   const navigate = useNavigate()
+  const { state } = useLocation()
+  const grantProviderId = typeof state?.grantProviderId === 'string' ? state.grantProviderId : undefined
   const { t } = useT()
   const explain = useVaultExplain()
   return (
@@ -104,7 +106,7 @@ export function VaultPage() {
             <PageHeader title={t('vault.title')} description={t('vault.description')} />
             <ConceptIntro concept={explain} storageKey="vault" />
           </div>
-          <VaultPanel />
+          <VaultPanel grantProviderId={grantProviderId} />
         </PageContainer>
       </div>
     </div>
@@ -115,7 +117,7 @@ export function VaultPage() {
  * The whole vault UI without page chrome — embedded in "Sharing & privacy"
  * (where users look for it) and in the stand-alone `/vault` page.
  */
-export function VaultPanel() {
+export function VaultPanel({ grantProviderId }: { grantProviderId?: string } = {}) {
   const { t: tr } = useT()
   const [overview, setOverview] = useState<VaultOverview | null>(null)
   const [loadError, setLoadError] = useState<string | null>(null)
@@ -146,6 +148,9 @@ export function VaultPanel() {
   // Changes need proof that THIS tab typed the passphrase (agents can forge a
   // login, not that); after a reload the vault may be open without it.
   const canChange = unlocked && hasUnlockProof()
+  const grants = overview?.initialized && (
+    <GrantsPanel overview={overview} canChange={canChange} onChange={refresh} grantProviderId={grantProviderId} />
+  )
 
   return (
     <div className="space-y-6">
@@ -165,9 +170,10 @@ export function VaultPanel() {
           {overview?.initialized && (
             <>
               <LockPanel overview={overview} onChange={refresh} />
+              {grantProviderId && grants}
               <SecretsPanel overview={overview} unlocked={canChange} onChange={refresh} />
               <RequestsPanel overview={overview} onChange={refresh} />
-              <GrantsPanel overview={overview} canChange={canChange} onChange={refresh} />
+              {!grantProviderId && grants}
             </>
           )}
     </div>
@@ -532,25 +538,34 @@ function GrantsPanel({
   overview,
   canChange,
   onChange,
+  grantProviderId,
 }: {
   overview: VaultOverview
   canChange: boolean
   onChange: () => void
+  grantProviderId?: string
 }) {
   const { t } = useT()
-  const [which, setWhich] = useState<string>('__all__')
-  const [scopeKind, setScopeKind] = useState<'anywhere' | 'project' | 'provider'>('project')
+  const [chosenSecret, setWhich] = useState<string | null>(null)
+  const [scopeKind, setScopeKind] = useState<'anywhere' | 'project' | 'provider'>(grantProviderId ? 'provider' : 'project')
   const [project, setProject] = useState('')
-  const [instance, setInstance] = useState('')
-  const { providers } = useProviders()
+  const [chosenInstance, setInstance] = useState<string | null>(null)
+  const { providers, refresh: refreshProviders } = useProviders()
   const instances = providers.filter((p) => !p.builtin)
+  // Navigation is not authority: preselect only a listed instance and the one
+  // named secret it references, never "all". The person still chooses Grant.
+  const target = instances.find((p) => p.id === (chosenInstance ?? grantProviderId))
+  const instance = target?.id ?? (instances.length ? '' : chosenInstance ?? '')
+  const keyName = overview.secrets.find((s) => target?.credential_ref === `vault:${s.name}`)?.name
+  const which = chosenSecret ?? (scopeKind === 'provider' ? keyName ?? '' : '__all__')
   const [minutes, setMinutes] = useState(1440)
   const [error, setError] = useState<string | null>(null)
   const [confirmRevoke, setConfirmRevoke] = useState<string | null>(null)
 
   const create = async () => {
     setError(null)
-    const secrets: SecretSelector = which === '__all__' ? { kind: 'all' } : { kind: 'names', names: [which] }
+    const secrets: SecretSelector = scopeKind !== 'provider' && which === '__all__'
+      ? { kind: 'all' } : { kind: 'names', names: [which] }
     const scope: GrantScope =
       scopeKind === 'anywhere'
         ? { kind: 'anywhere' }
@@ -560,6 +575,7 @@ function GrantsPanel({
     try {
       await vaultApi.createGrant({ secrets, scope, minutes })
       onChange()
+      if (scope.kind === 'provider') void refreshProviders()
     } catch (e) {
       setError(vaultErrorMessage(e))
     }
@@ -633,7 +649,7 @@ function GrantsPanel({
               const kind = e.target.value as 'anywhere' | 'project' | 'provider'
               setScopeKind(kind)
               // A provider reads ONE named secret: "all secrets" cannot carry over to it.
-              setWhich(kind === 'provider' ? '' : '__all__')
+              setWhich(null)
             }}
             aria-label={t('vault.grants.scopeAria')}
           >
@@ -643,7 +659,10 @@ function GrantsPanel({
           </select>
           {scopeKind === 'provider' &&
             (instances.length > 0 ? (
-              <select className={select} value={instance} onChange={(e) => setInstance(e.target.value)} aria-label={t('vault.grants.instanceAria')}>
+              <select className={select} value={instance} onChange={(e) => {
+                setInstance(e.target.value)
+                setWhich(null)
+              }} aria-label={t('vault.grants.instanceAria')}>
                 <option value="">{t('vault.grants.chooseInstance')}</option>
                 {instances.map((p) => (
                   <option key={p.id} value={p.id}>
@@ -684,6 +703,7 @@ function GrantsPanel({
       {scopeKind === 'provider' && (
         <p className="mt-2 text-xs text-gray-500">
           {t('vault.grants.providerNote')}
+          {target?.origin && <span className="mt-1 block break-all font-mono">{target.origin}</span>}
           {(!instance.trim() || !which) && (
             <span data-testid="provider-grant-why" className="mt-1 block text-amber-300">
               {t(!instance.trim() && !which ? 'vault.grants.disabledBoth' : !instance.trim() ? 'vault.grants.disabledInstance' : 'vault.grants.disabledSecret')}

@@ -17,6 +17,8 @@ export default {
     provider_unknown: '不明なプロバイダー',
     provider_unavailable: 'プロバイダーを利用できません',
     auth_required: 'サインインが必要です',
+    vaultKeyAccess: '保管庫のキーへのアクセスが必要です',
+    checkAccess: 'プロバイダーへのアクセスを確認してください',
     credentials_locked: '保管庫がロックされています',
     unauthorized: '認証情報が拒否されました',
     endpoint_unreachable: 'エンドポイントに接続できません',

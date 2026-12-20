@@ -240,6 +240,22 @@ describe('ProviderModelPicker — new conversation', () => {
     expect(menu.getByTestId('target-auto').getAttribute('aria-pressed')).toBe('true')
   })
 
+  it('keeps vault recovery separate from selecting an unavailable model', () => {
+    const health = {
+      status: 'auth_required' as const,
+      error: { code: 'auth_required' as const, message: '', login_hint: "store the provider key in the vault and grant it to provider instance 'deepseek'" },
+    }
+    mount({ prepare: withProviders({
+      ...PROVIDERS,
+      providers: [PROVIDERS.providers[0], { ...PROVIDERS.providers[2], allowed_for_project: true, health }],
+    }) })
+    openTarget()
+    const row = section('deepseek')
+    expect(row.getByRole('button').getAttribute('aria-disabled')).toBe('true')
+    expect(row.getByRole('button').textContent).not.toMatch(/sign-in required/i)
+    expect(row.getByRole('link', { name: 'Open the vault' }).getAttribute('href')).toBe('/vault')
+  })
+
   it('remembers an explicit pick of another provider, and drops the model picked for the previous one', () => {
     const { store } = mount({
       prepare: (s) => {

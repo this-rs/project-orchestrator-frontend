@@ -16,6 +16,7 @@ import {
   routedByLabel,
 } from './providers'
 import { catalogDefaultModel, type ModelDefinition } from './models'
+import { normalizeProviderHealth } from '@/services/providers'
 
 const instance = (patch: Partial<ProviderInstance> = {}): ProviderInstance => ({
   id: 'local-llama',
@@ -52,6 +53,18 @@ describe('providerUnavailableReason', () => {
 
   it('says sign-in is required', () => {
     expect(providerUnavailableReason(instance({ health: { status: 'auth_required' } }))).toBe(providerSignInRequiredText())
+  })
+
+  it.each([
+    ['auth_required', "store the provider key in the vault and grant it to provider instance 'deepseek'", 'Vault key access required'],
+    ['auth_required', 'set the environment variable DS_KEY on the server', 'Key missing'],
+    ['auth_required', 'codex login', 'Sign-in required'],
+    ['credentials_locked', undefined, 'Vault locked'],
+    ['unauthorized', undefined, 'Credential refused'],
+  ])('distinguishes auth_required state from its cause: %s / %s', (code, action, expected) => {
+    const health = normalizeProviderHealth({ state: 'auth_required', code, action }, 'deepseek')
+    expect(providerUnavailableReason(instance({ health }))).toBe(expected)
+    expect(providerUnavailableReason(instance({ health, allowed_for_project: false }))).toBe(providerNotAllowedText())
   })
 
   it('gives the last error of an unhealthy instance, or says it is unavailable', () => {

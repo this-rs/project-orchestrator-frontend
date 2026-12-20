@@ -17,6 +17,8 @@ export default {
     provider_unknown: 'Невідомий провайдер',
     provider_unavailable: 'Провайдер недоступний',
     auth_required: 'Потрібен вхід',
+    vaultKeyAccess: 'Потрібен доступ до ключа в сховищі',
+    checkAccess: 'Перевірте доступ до постачальника',
     credentials_locked: 'Сховище заблоковано',
     unauthorized: 'Облікові дані відхилено',
     endpoint_unreachable: 'Кінцева точка недосяжна',

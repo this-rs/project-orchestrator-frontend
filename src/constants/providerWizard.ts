@@ -248,6 +248,7 @@ export function wizardErrorMessage(err: unknown, t: T): string {
 export type InstanceStatusKey =
   | 'connected'
   | 'key_missing'
+  | 'vault_access_required'
   | 'login_required'
   | 'vault_locked'
   | 'key_refused'
@@ -272,8 +273,10 @@ export function instanceStatus(instance: ProviderInstance, health: ProviderHealt
     // A key reference that cannot be read (missing from the vault, not granted, expired) vs. a program to sign in to.
     // The server DOES send a hint for an unreadable vault key (a sentence, not a command), so "no hint" is not the test.
     const usesKey = !!instance.credential_ref && instance.credential_ref !== 'none'
-    const fix = authRequiredFix({ login_hint: health.login_hint })
-    return usesKey && (!health.login_hint || fix.kind === 'vault' || fix.kind === 'env')
+    const fix = authRequiredFix({ login_hint: health.error?.login_hint ?? health.login_hint }, instance)
+    if (fix.kind === 'vault')
+      return { key: 'vault_access_required', label: 'providerErrors.titles.vaultKeyAccess', variant: 'warning' }
+    return fix.kind === 'env' || (usesKey && fix.kind === 'unknown')
       ? { key: 'key_missing', label: 'providerAdmin.common.status.keyMissing', variant: 'warning' }
       : { key: 'login_required', label: 'providerAdmin.common.status.loginRequired', variant: 'warning' }
   }

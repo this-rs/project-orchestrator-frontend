@@ -135,6 +135,15 @@ describe('a stopped turn shows no error block', () => {
     expect(hook.current.isStreaming).toBe(false)
   })
 
+  it('live: a result without an action still names the runtime that failed', async () => {
+    const { emit, result: hook } = await setup()
+    emit({ type: 'system_init', provider: { id: 'deepseek', kind: 'openai_compatible' }, seq: 0, created_at: T })
+    emit({ ...realError, error_code: 'auth_required', seq: 1, created_at: T + 1 })
+    expect(errorBlocks(hook.current.messages)[0]).toMatchObject({
+      metadata: { provider_error: { code: 'auth_required', provider_id: 'deepseek' } },
+    })
+  })
+
   it('live: a real execution error still shows its block', async () => {
     const { emit, result: hook } = await setup()
     emit({ ...use, seq: 0, created_at: T + 1 })

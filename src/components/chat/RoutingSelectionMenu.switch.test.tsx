@@ -181,6 +181,22 @@ describe('RoutingSelectionMenu - move an existing conversation to another provid
     expect(screen.queryByTestId('switch-refusal')).toBeNull()
   })
 
+  it('a 424 with a vault action points to the vault without discarding the draft', async () => {
+    switchConversationProvider.mockRejectedValue(new ApiError(424, JSON.stringify({
+      code: 'auth_required', provider_id: 'local-llama',
+      action: "store the provider key in the vault and grant it to provider instance 'local-llama'",
+      error: 'The provider requires a login before it can be used.',
+    })))
+    const store = mount({ draft: 'hello' })
+    openMenu()
+    pickOther('local-llama', /Local llama/, 'phi')
+    const refusal = await screen.findByTestId('switch-refusal')
+    expect(refusal.textContent).toContain('Vault key access required')
+    expect(refusal.textContent).not.toMatch(/sign-in|requires a login/i)
+    expect(within(refusal).getByRole('link', { name: 'Open the vault' }).getAttribute('href')).toBe('/vault')
+    expect(store.get(chatDraftInputAtom)).toBe('hello')
+  })
+
   it('a typed refusal (consent / endpoint guard) is said inline, and nothing moves', async () => {
     switchConversationProvider.mockRejectedValue(
       new ApiError(403, JSON.stringify({ code: 'endpoint_not_allowed', error: 'not allowed', origin: 'http://10.0.0.5:8080', project_slug: 'po', consent_scope: 'project' })),
