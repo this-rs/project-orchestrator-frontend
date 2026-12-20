@@ -143,10 +143,12 @@ function initialKey(key: string): KeyState {
   }
 }
 
-function toVerdict(result: ProviderTestResult, id: string, t: T): VerdictView {
-  const health = normalizeProviderHealth(result.health, id)
+function toVerdict(result: ProviderTestResult, draft: ProviderDraft, t: T): VerdictView {
+  const health = normalizeProviderHealth(result.health, draft.id)
   const auth = healthAuthError(health)
-  const fix = auth?.code === 'auth_required' ? authRequiredFix(auth) : null
+  // The API test verdict may omit the action. Its credential reference is the
+  // one we just tested, not a possibly older copy in the provider list.
+  const fix = auth?.code === 'auth_required' ? authRequiredFix(auth, draft) : null
   const localFailure = fix?.kind === 'vault' || fix?.kind === 'env' || auth?.code === 'credentials_locked'
   const models = result.models ?? []
   const reachable =
@@ -163,7 +165,7 @@ function toVerdict(result: ProviderTestResult, id: string, t: T): VerdictView {
     .slice(0, 6)
     .map((m) => m.id)
     .join(', ')
-  const problem = localFailure && auth ? providerErrorTitle(auth) : health.error
+  const problem = localFailure && auth ? providerErrorTitle(auth, draft) : health.error
     ? (verdictCodeFr(health.error.code, t) ?? providerErrorFr(health.error, t))
     : null
   return {
@@ -701,7 +703,7 @@ export function ProviderWizard({ existingIds, onClose, onFinished }: ProviderWiz
     else onClose()
   }
 
-  const verdict = test ? toVerdict(test, instanceId, t) : null
+  const verdict = test ? toVerdict(test, draft(), t) : null
   const catalogue = (test?.models ?? []).map((m) => m.id)
   const proposed = identity.model.trim()
   const proposedMissing =

@@ -14,6 +14,9 @@ import { lazyTexts, tr } from '@/i18n/lazy'
 export const PROVIDER_SETTINGS_PATH = '/providers'
 export const VAULT_PATH = '/vault'
 
+/** Both a saved instance and the wizard's tested draft have this information. */
+type CredentialSource = Pick<ProviderInstance, 'kind' | 'credential_ref'>
+
 /** Where a project's consent to send content to an endpoint is given. */
 export function providerConsentPath(projectSlug: string | null | undefined): string {
   return projectSlug
@@ -35,7 +38,7 @@ export function providerInstancePath(providerId: string | null | undefined): str
  */
 export function providerErrorTitle(
   error: Pick<ProviderErrorInfo, 'code' | 'consent_scope' | 'login_hint'>,
-  instance?: ProviderInstance | null,
+  instance?: CredentialSource | null,
 ): string {
   if (error.code === 'auth_required') {
     const fix = authRequiredFix(error, instance)
@@ -159,7 +162,7 @@ export type AuthFix =
  * "set the environment variable X on the server"). Showing that sentence as a
  * copyable command misleads, so the three cases are told apart here, once.
  */
-export function authRequiredFix(error: { login_hint?: string | null }, instance?: ProviderInstance | null): AuthFix {
+export function authRequiredFix(error: { login_hint?: string | null }, instance?: CredentialSource | null): AuthFix {
   const hint = error.login_hint?.trim()
   // Native turn results can omit the hint. An API adapter has no CLI login:
   // a remote 401/403 is 'unauthorized', not 'auth_required'. Never guess for

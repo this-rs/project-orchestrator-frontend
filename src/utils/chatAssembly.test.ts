@@ -6,7 +6,7 @@
  * (F5).
  */
 import { describe, it, expect } from 'vitest'
-import { historyEventsToMessages } from './chatAssembly'
+import { historyEventsToMessages, lastSystemInitRuntime } from './chatAssembly'
 
 describe('historyEventsToMessages — background_output grouping (F6)', () => {
   it('attaches a background_output to its parent tool_use by correlation_id', () => {
@@ -416,6 +416,28 @@ describe('historyEventsToMessages — result_error carries the provider error ca
     expect(blocks[0].metadata?.provider_error).toMatchObject({ provider_id: 'deepseek' })
     expect(blocks[1].metadata?.provider_error).toMatchObject({ provider_id: 'other', login_hint: 'codex login' })
     expect(blocks[2].metadata?.provider_error).toMatchObject({ provider_id: undefined })
+  })
+
+  it('attributes history failures before and after an in-place switch to their own instances', () => {
+    const events = [
+      { type: 'system_init', provider: 'codex', capabilities: { tools: true } },
+      ...failedTurn({ error_code: 'auth_required' }),
+      { type: 'provider_switched', from_provider: 'codex', to_provider: 'deepseek', model: 'deepseek-chat' },
+      ...failedTurn({ error_code: 'auth_required' }),
+      ...failedTurn({ error_code: 'auth_required', provider_id: 'third' }),
+    ]
+    const blocks = errorBlocks(historyEventsToMessages(events))
+    expect(blocks.map((b) => b.metadata?.provider_error)).toMatchObject([
+      { provider_id: 'codex' }, { provider_id: 'deepseek' }, { provider_id: 'third' },
+    ])
+    expect(lastSystemInitRuntime(events)).toMatchObject({ provider: { id: 'deepseek' }, capabilities: null })
+  })
+
+  it('restores a switched provider from a partial tail without losing a matching init snapshot', () => {
+    const move = { type: 'provider_switched', data: { from_provider: 'codex', to_provider: 'deepseek' } }
+    const init = { type: 'system_init', provider: 'deepseek', capabilities: { tools: true } }
+    expect(lastSystemInitRuntime([move])?.provider?.id).toBe('deepseek')
+    expect(lastSystemInitRuntime([init, move])?.capabilities).toEqual({ tools: true })
   })
 
   it('still falls back to the generic execution error when neither result_text nor error_message is present', () => {

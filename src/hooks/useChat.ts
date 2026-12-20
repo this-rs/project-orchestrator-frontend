@@ -34,7 +34,7 @@ import {
   resultErrorToProviderError,
   toolsCancelledText,
   sessionEventBlock,
-  readSystemInitRuntime,
+  readRuntimeChange,
   lastSystemInitRuntime,
   systemInitProviderMetadata,
   systemInitToolMetadata,
@@ -100,7 +100,7 @@ interface LoadedWindow {
   totalCount: number
   /** Last raw event, to tell a finished turn from a live one. */
   lastEvent?: { type?: string }
-  /** Provider runtime of the last `system_init` in the window, if it holds one. */
+  /** Provider runtime of the last init or in-place switch in the window. */
   runtime: SystemInitRuntime | null
 }
 
@@ -843,6 +843,17 @@ export function useChat() {
       })
       return
     }
+
+    // Apply runtime frames in wire order, outside React's deferred updaters.
+    // A result must keep its own provider even if the same burst switches again.
+    if (event.type === 'system_init' || event.type === 'provider_switched') {
+      const runtime = readRuntimeChange(event, store.get(chatSessionProviderAtom)?.id)
+      if (runtime) applySessionRuntime(runtime)
+      const payload = event.replaying ? (event as { data?: { model?: string } }).data ?? event : event
+      if (payload.model) setSessionModel(payload.model)
+      if (event.type === 'provider_switched') return
+    }
+    const resultProvider = event.type === 'result' ? store.get(chatSessionProviderAtom)?.id : undefined
 
     // The conversation moved to another provider while this tab shows the session it
     // LEFT: follow it to `to_session_id` (the server closes this one right after) instead
@@ -1620,14 +1631,6 @@ export function useChat() {
           const siTools = (siData as { tools?: string[] }).tools
           const siMcpServers = (siData as { mcp_servers?: { name: string }[] }).mcp_servers
           const siPermMode = (siData as { permission_mode?: string }).permission_mode
-          // Set the initial model from system_init
-          if (siModel) {
-            setSessionModel(siModel)
-          }
-          // Provider, capabilities and policy: read on EVERY system_init (the
-          // block below is deduped, this state is not). No provider on the
-          // event = a pre-provider session = Claude Code, full profile.
-          applySessionRuntime(readSystemInitRuntime(siData))
           // Dedup: only show the first system_init per conversation
           const alreadyHasSystemInit = updated.some((m) =>
             m.blocks.some((b) => b.type === 'system_init'),
@@ -1683,7 +1686,7 @@ export function useChat() {
             // This enables ProviderStateCard rendering for actionable errors (e.g. credentials_locked)
             const providerError = resultErrorToProviderError(
               rData as Record<string, unknown>,
-              store.get(chatSessionProviderAtom)?.id,
+              resultProvider,
             )
             lastMsg.blocks.push({
               id: nextBlockId(),

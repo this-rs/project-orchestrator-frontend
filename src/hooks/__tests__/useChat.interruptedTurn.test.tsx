@@ -144,6 +144,17 @@ describe('a stopped turn shows no error block', () => {
     })
   })
 
+  it.each([false, true])('uses the in-place switch target for an anonymous auth failure (replaying: %s)', async (replaying) => {
+    const { emit, result: hook } = await setup()
+    emit({ type: 'system_init', provider: 'codex', seq: 1, created_at: T })
+    const move = { session_id: 'sess-1', from_provider: 'codex', to_provider: 'deepseek', model: 'deepseek-chat' }
+    emit({ type: 'provider_switched', ...(replaying ? { replaying, data: move } : move), seq: 2, created_at: T + 1 })
+    emit({ ...realError, error_code: 'auth_required', seq: 3, created_at: T + 2 })
+    expect(errorBlocks(hook.current.messages)[0]).toMatchObject({
+      metadata: { provider_error: { code: 'auth_required', provider_id: 'deepseek' } },
+    })
+  })
+
   it('live: a real execution error still shows its block', async () => {
     const { emit, result: hook } = await setup()
     emit({ ...use, seq: 0, created_at: T + 1 })

@@ -1067,8 +1067,13 @@ export function historyEventsToWindow(events: any[], opts: { refsEnabled?: boole
         break
       }
 
+      case 'provider_switched': {
+        runtimeProvider = readRuntimeChange(evt)?.provider?.id
+        break
+      }
+
       case 'system_init': {
-        runtimeProvider = readSystemInitRuntime(evt).provider?.id
+        runtimeProvider = readRuntimeChange(evt)?.provider?.id
         // Dedup: only show the first system_init per conversation
         const alreadyHasInit = messages.some((m) =>
           m.blocks.some((b) => b.type === 'system_init'),
@@ -1434,16 +1439,25 @@ export function readSystemInitRuntime(evt: unknown): SystemInitRuntime {
   }
 }
 
-/** Runtime of the LAST `system_init` in a raw history window, or `null` when it holds none. */
+/**
+ * An in-place switch can be the only frame naming the new provider. A matching
+ * init may already have arrived: retain its snapshot, never the old provider's.
+ */
+export function readRuntimeChange(event: unknown, currentId?: string): SystemInitRuntime | null {
+  const evt = event as { type?: string; data?: unknown; to_provider?: unknown } | null
+  if (evt?.type !== 'system_init' && evt?.type !== 'provider_switched') return null
+  const payload = typeof evt.data === 'object' && evt.data !== null ? { ...evt, ...evt.data } : evt
+  if (evt.type === 'system_init') return readSystemInitRuntime(payload)
+  const id = payload.to_provider
+  return typeof id === 'string' && id && id !== currentId ? readSystemInitRuntime({ provider: id }) : null
+}
+
+/** Last known runtime in a REST window, including a switch without another init. */
 export function lastSystemInitRuntime(rawEvents: ReadonlyArray<unknown>): SystemInitRuntime | null {
-  for (let i = rawEvents.length - 1; i >= 0; i--) {
-    const evt = rawEvents[i] as { type?: string; data?: unknown } | null
-    if (evt?.type !== 'system_init') continue
-    // A replayed record may nest its payload under `data`.
-    const nested = typeof evt.data === 'object' && evt.data !== null ? (evt.data as object) : null
-    return readSystemInitRuntime(nested ? { ...evt, ...nested } : evt)
-  }
-  return null
+  return rawEvents.reduce<SystemInitRuntime | null>(
+    (runtime, event) => readRuntimeChange(event, runtime?.provider?.id) ?? runtime,
+    null,
+  )
 }
 
 /**
