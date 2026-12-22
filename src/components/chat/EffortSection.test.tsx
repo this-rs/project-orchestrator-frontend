@@ -180,6 +180,10 @@ describe('a new conversation', () => {
     expect(status()).toBe('This model has no effort setting. Your choice (max) is kept if you change model.')
     expect(effortChip()).toBeNull()
     expect(store.get(chatDraftEffortAtom)).toBe('max')
+    pick('Back to the model’s own level')
+    expect(store.get(chatDraftEffortAtom)).toBeNull()
+    expect(document.activeElement).toBe(screen.getByTestId('effort-section'))
+    expect(changeConversationEffort).not.toHaveBeenCalled()
   })
 
   it('several models: their common levels; an unknown model: only Auto, with an explanation', () => {
@@ -265,6 +269,19 @@ describe('an existing conversation', () => {
     record(store, { id: 's1', effort: null, effort_applied: 'high' })
     return store
   }
+
+  it('can withdraw a saved choice even when the new model offers no levels', async () => {
+    const store = mount({ sessionId: 's1', models: [{ id: 'tiny', supported_efforts: [] }] })
+    record(store, { effort: 'max', effort_applied: null })
+    // Let ChatInput complete the initial session-switch autofocus before the user opens the menu.
+    await waitFor(() => expect(document.activeElement?.tagName).toBe('TEXTAREA'))
+    open()
+    expect(status()).toContain('Your choice (max) is kept')
+    pick('Back to the model’s own level')
+    expect(changeConversationEffort).toHaveBeenCalledWith('s1', null)
+    await waitFor(() => expect(status()).toBe('This model has no effort setting.'))
+    expect(document.activeElement).toBe(screen.getByTestId('effort-section'))
+  })
 
   it('asks the server, shows its answer, and says it starts with the next message', async () => {
     const store = session((s) => s.set(chatStreamingAtom, true))

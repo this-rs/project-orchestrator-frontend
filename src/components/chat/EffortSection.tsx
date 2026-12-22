@@ -40,6 +40,7 @@ export function EffortSection({ effort }: { effort: ConversationEffort }) {
   const { t } = useT()
   const titleId = useId()
   const helpId = useId()
+  const group = useRef<HTMLDivElement>(null)
   const first = useRef<HTMLButtonElement>(null)
   const { state, refusal, choose, offered, none, several, unknown, autoAvailable, saving } = effort
   if (!effort.supported) return null
@@ -82,7 +83,7 @@ export function EffortSection({ effort }: { effort: ConversationEffort }) {
   }
 
   return (
-    <div role="group" aria-labelledby={titleId} aria-describedby={none ? undefined : helpId} aria-busy={saving || undefined} data-testid="effort-section" className="space-y-1.5 border-b border-white/[0.06] px-3 py-2.5">
+    <div ref={group} tabIndex={-1} role="group" aria-labelledby={titleId} aria-describedby={none ? undefined : helpId} aria-busy={saving || undefined} data-testid="effort-section" className="space-y-1.5 border-b border-white/[0.06] px-3 py-2.5">
       <div>
         <p id={titleId} className="text-xs text-gray-100">{t('routing.effort.title')}</p>
         {!none && <p id={helpId} className="text-[10px] leading-snug text-gray-500">{t('routing.effort.help')}</p>}
@@ -101,13 +102,14 @@ export function EffortSection({ effort }: { effort: ConversationEffort }) {
           <EffortRefusalText refusal={refusal} />
         </p>
       )}
-      {choice !== null && !none && (
+      {choice !== null && (
         <button
           type="button"
           aria-disabled={saving || undefined}
           onClick={() => {
             // This button goes away with the choice: the focus stays in the section.
-            first.current?.focus()
+            const focusTarget = first.current ?? group.current
+            focusTarget?.focus()
             choose(null)
           }}
           className={`inline-flex min-h-6 items-center rounded text-[11px] text-indigo-300 underline underline-offset-2 hover:text-indigo-200 pointer-coarse:min-h-11 ${FOCUS}`}
