@@ -182,12 +182,13 @@ describe('a new conversation', () => {
     expect(store.get(chatDraftEffortAtom)).toBe('max')
   })
 
-  it('several models: their common levels; a model that says nothing: Auto, low, medium, high', () => {
+  it('several models: their common levels; an unknown model: only Auto, with an explanation', () => {
     const store = mount({ prepare: (s) => s.set(chatDraftSelectionAtom, [{ provider: 'codex', model: 'big' }, { provider: 'codex', model: 'mid' }]) })
     open()
     expect(names()).toEqual(['Auto', 'Low', 'Medium', 'High'])
     act(() => store.set(chatDraftSelectionAtom, [{ provider: 'codex', model: 'mystery' }]))
-    expect(names()).toEqual(['Auto', 'Low', 'Medium', 'High'])
+    expect(names()).toEqual(['Auto'])
+    expect(status()).toContain('Effort levels have not been announced yet.')
     act(() => store.set(chatDraftSelectionAtom, [{ provider: 'codex', model: 'big' }, { provider: 'codex', model: 'tiny' }]))
     expect(names()).toEqual(['Auto'])
     expect(status()).toContain('These models have no level in common.')
@@ -205,7 +206,7 @@ describe('a new conversation', () => {
     })
     expect(getModelCatalog).not.toHaveBeenCalled()
     open()
-    expect(names()).toEqual(['Auto', 'Low', 'Medium', 'High'])
+    expect(names()).toEqual(['Auto'])
     await waitFor(() => expect(names()).toEqual(['Auto', 'Low', 'Max']))
     expect(effortChip()).toBe('· default (low)')
     expect(getModelCatalog).toHaveBeenCalledTimes(1)
@@ -214,9 +215,11 @@ describe('a new conversation', () => {
   it('stays usable when PO chooses the model', () => {
     const store = mount({ prepare: (s) => s.set(chatDraftAutoAtom, true) })
     open()
-    pick('High')
-    expect(store.get(chatDraftEffortAtom)).toBe('high')
-    expect(section().getByRole('button', { name: 'High' }).closest('[inert]')).toBeNull()
+    expect(names()).toEqual(['Auto'])
+    pick('Auto')
+    expect(store.get(chatDraftEffortAtom)).toBe('auto')
+    expect(status()).toContain('segment')
+    expect(section().getByRole('button', { name: 'Auto' }).closest('[inert]')).toBeNull()
   })
 
   it('is in the plain model menu too, while the routing settings are not there', () => {
@@ -225,6 +228,26 @@ describe('a new conversation', () => {
     pick('Extra high')
     expect(store.get(chatDraftEffortAtom)).toBe('xhigh')
     expect(chip().getAttribute('aria-label')).toMatch(/Effort: extra high$/)
+  })
+
+  it('keeps low selectable without offering Auto below its floor', () => {
+    mount({ models: [{ id: 'weak', supported_efforts: ['low'] }] })
+    open()
+    expect(names()).toEqual(['Low'])
+    pick('Low')
+    expect(pressed()).toEqual(['Low'])
+    pick('Back to the model’s own level')
+    expect(document.activeElement).toBe(section().getByRole('button', { name: 'Low' }))
+  })
+
+  it('says when switching to a low-only model makes the previous Auto choice unavailable', () => {
+    const store = mount({ models: [...MODELS, { id: 'weak', supported_efforts: ['low'] }] })
+    open()
+    pick('Auto')
+    act(() => store.set(chatDraftSelectionAtom, [{ provider: 'codex', model: 'weak' }]))
+    expect(names()).toEqual(['Low'])
+    expect(status()).toContain('This model does not offer auto.')
+    expect(status()).not.toContain('each work segment')
   })
 
   it('reads in French', async () => {
@@ -275,6 +298,25 @@ describe('an existing conversation', () => {
     act(() => store.set(effortTurnAtom, 'started'))
     act(() => store.set(effortTurnAtom, 'ended'))
     expect(effortChip()).toBe('· high (you chose max)')
+  })
+
+  it('never presents a request as a confirmation after the engine reports unknown', () => {
+    const store = session()
+    record(store, { effort: 'max', effort_applied: 'high' })
+    act(() => store.set(applyEffortChangedAtom, { sessionId: 's1', live: true, event: {
+      effort: null, requested: 'max', source: 'user', reason: 'not_supported',
+    } }))
+    expect(effortChip()).toBe('· max requested · not confirmed')
+    expect(chip().getAttribute('aria-label')).toContain('max requested · not confirmed')
+  })
+
+  it('distinguishes confirmed and requested effort in the French accessible name', async () => {
+    await loadLocale('fr')
+    const store = mount({ sessionId: 's1', locale: 'fr' })
+    record(store, { effort: 'max', effort_applied: null })
+    await waitFor(() => expect(chip().getAttribute('aria-label')).toContain('maximum demandé · non confirmé'))
+    record(store, { effort: 'max', effort_applied: 'max' })
+    expect(effortChip()).toBe('· maximum')
   })
 
   it('a refusal keeps the previous state and says why, inline', async () => {

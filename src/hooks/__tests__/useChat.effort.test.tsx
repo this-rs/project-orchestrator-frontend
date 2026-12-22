@@ -6,7 +6,8 @@ import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { act, renderHook, waitFor } from '@testing-library/react'
 import type { ReactNode } from 'react'
 import { Provider, createStore } from 'jotai'
-import { applySessionEffortAtom, authModeAtom, chatDraftEffortAtom, chatEffortSupportedAtom, chatSessionEffortAtom, chatSessionIdAtom, chatSessionOpenErrorAtom, chatStreamingAtom } from '@/atoms'
+import { applySessionEffortAtom, chatDraftWorkspaceAtom, effortSeenAtom, forgetEffortSupportAtom, providersAtom, chatDraftEffortAtom, chatEffortSupportedAtom, chatSessionEffortAtom, chatSessionIdAtom, chatSessionOpenErrorAtom, chatStreamingAtom } from '@/atoms'
+import { normalizeProvidersResponse } from '@/services/providers'
 import { ApiError } from '@/services/api'
 import { historyEventsToMessages } from '@/utils/chatAssembly'
 import { EFFORT_BY_AUTO, EFFORT_BY_USER, EFFORT_CLAMPED, EFFORT_UNKNOWN_REASON } from '@/utils/__fixtures__/effortFrames'
@@ -37,8 +38,6 @@ vi.mock('@/services', () => {
   }
 })
 vi.mock('@/services/chat', async (importOriginal) => ({ ...(await importOriginal<typeof import('@/services/chat')>()), chatApi: { getSession } }))
-const effortRouteExists = vi.hoisted(() => vi.fn())
-vi.mock('@/services/effortSupport', () => ({ effortRouteExists }))
 vi.mock('@/services/routing', () => ({ routingApi: { get: vi.fn().mockRejectedValue(new Error('none')), getProject: vi.fn() } }))
 
 import { chatApi } from '@/services'
@@ -60,34 +59,62 @@ function setup(sessionId: string | null = null) {
 beforeEach(() => {
   sockets.length = 0
   createSession.mockReset().mockResolvedValue({ session_id: 'new-1', stream_url: '' })
-  effortRouteExists.mockReset().mockResolvedValue(false)
+  vi.mocked(chatApi.getMessages).mockResolvedValue({ total_count: 0, messages: [] } as never)
   getSession.mockReset().mockResolvedValue({ cwd: '/tmp' })
 })
 
 describe('support', () => {
-  it('is known from the route alone, before any model or conversation says anything', async () => {
-    effortRouteExists.mockResolvedValue(true)
+  it('uses the additive providers flag, not a string, without probing a fake session', () => {
     const { store } = setup()
-    act(() => store.set(authModeAtom, 'none'))
-    await waitFor(() => expect(store.get(chatEffortSupportedAtom)).toBe(true))
-  })
-
-  it('stays off on a server without the route', async () => {
-    const { store } = setup()
-    act(() => store.set(authModeAtom, 'none'))
-    await waitFor(() => expect(effortRouteExists).toHaveBeenCalled())
-    expect(store.get(chatEffortSupportedAtom)).toBe(false)
+    for (const flag of [undefined, 'true', false, true]) {
+      act(() => store.set(providersAtom, normalizeProvidersResponse({ providers: [], conversation_effort: flag })))
+      expect(store.get(chatEffortSupportedAtom)).toBe(flag === true)
+    }
   })
 })
 
 describe('creation', () => {
   it('sends the chosen effort once, and the next conversation starts without it', async () => {
     const { store, send } = setup()
+    act(() => store.set(effortSeenAtom, true))
     act(() => store.set(chatDraftEffortAtom, 'auto'))
     await send()
     expect(createSession.mock.calls[0][0]).toMatchObject({ effort: 'auto' })
     expect(store.get(chatDraftEffortAtom)).toBeNull()
     expect(store.get(chatSessionEffortAtom)).toMatchObject({ sessionId: 'new-1', choice: 'auto', applied: null })
+  })
+
+  it('keeps drafts separate even if opening another workspace resolves late with the same choice', async () => {
+    let finish!: (value: never) => void
+    createSession.mockReturnValueOnce(new Promise((resolve) => { finish = resolve }))
+    const { store, result } = setup()
+    act(() => {
+      store.set(effortSeenAtom, true)
+      store.set(chatDraftWorkspaceAtom, 'a')
+      store.set(chatDraftEffortAtom, 'high')
+    })
+    let request!: Promise<void>
+    act(() => { request = result.current.sendMessage('test', { cwd: '/tmp' }) })
+    await waitFor(() => expect(createSession).toHaveBeenCalled())
+    act(() => store.set(chatDraftWorkspaceAtom, 'b'))
+    expect(store.get(chatDraftEffortAtom)).toBeNull()
+    act(() => store.set(chatDraftEffortAtom, 'high'))
+    await act(async () => { finish({ session_id: 'a1' } as never); await request })
+    expect(store.get(chatDraftEffortAtom)).toBe('high')
+    act(() => store.set(chatDraftWorkspaceAtom, 'a'))
+    expect(store.get(chatDraftEffortAtom)).toBeNull()
+  })
+
+  it('does not send a hidden draft to an old server, and forgets it on account change', async () => {
+    const { store, send } = setup()
+    act(() => store.set(chatDraftEffortAtom, 'max'))
+    await send()
+    expect(createSession.mock.calls[0][0]).not.toHaveProperty('effort')
+    act(() => {
+      store.set(chatDraftEffortAtom, 'high')
+      store.set(forgetEffortSupportAtom)
+    })
+    expect(store.get(chatDraftEffortAtom)).toBeNull()
   })
 
   it('sends no field at all when nothing was chosen', async () => {
@@ -99,6 +126,7 @@ describe('creation', () => {
   it('a refused creation keeps the choice and the text, and says why in words', async () => {
     createSession.mockRejectedValue(new ApiError(400, JSON.stringify({ error: 'raw', code: 'effort_not_supported', supported: ['low'] })))
     const { store, send } = setup()
+    act(() => store.set(effortSeenAtom, true))
     act(() => store.set(chatDraftEffortAtom, 'max'))
     await send()
     expect(store.get(chatDraftEffortAtom)).toBe('max')
@@ -118,6 +146,29 @@ describe('the record of the session', () => {
     const { store } = setup('s1')
     await waitFor(() => expect(store.get(chatSessionEffortAtom)).not.toBeNull())
     expect(store.get(chatEffortSupportedAtom)).toBe(false)
+  })
+
+  it('a delayed loadSession record cannot undo a new choice or a live confirmation', async () => {
+    let answer!: (s: object) => void
+    getSession.mockReturnValueOnce(new Promise((r) => { answer = r })).mockReturnValue(new Promise(() => {}))
+    const { store, result, emit } = setup()
+    await act(async () => { await result.current.loadSession('s1') })
+    await waitFor(() => expect(result.current.isLoadingHistory).toBe(false))
+    act(() => store.set(applySessionEffortAtom, { session: { effort: 'max' }, sessionId: 's1', asked: true }))
+    emit(EFFORT_BY_USER)
+    await act(async () => answer({ cwd: '/tmp', effort: 'low', effort_applied: 'low' }))
+    expect(store.get(chatSessionEffortAtom)).toMatchObject({ choice: 'max', applied: 'max' })
+  })
+
+  it('a first record still provides the choice if a newer confirmation arrived first', async () => {
+    let answer!: (s: object) => void
+    getSession.mockReturnValueOnce(new Promise((r) => { answer = r })).mockReturnValue(new Promise(() => {}))
+    const { store, result, emit } = setup()
+    await act(async () => { await result.current.loadSession('s1') })
+    await waitFor(() => expect(result.current.isLoadingHistory).toBe(false))
+    emit(EFFORT_BY_AUTO)
+    await act(async () => answer({ cwd: '/tmp', effort: 'auto', effort_applied: 'medium' }))
+    expect(store.get(chatSessionEffortAtom)).toMatchObject({ choice: 'auto', applied: 'high' })
   })
 
   it('an answer that left before a change made here does not undo it', async () => {
@@ -142,7 +193,24 @@ describe('effort_changed', () => {
       all.map(({ type, metadata: m }) => ({ type, effort: m?.effort, requested: m?.requested, source: m?.source, reason: m?.reason }))
     const history = shape(historyEventsToMessages(frames as never[]).flatMap((m) => m.blocks))
     expect(history).toHaveLength(4)
-    expect(shape(blocks())).toEqual([...history, ...history])
+    expect(shape(blocks())).toEqual(history)
+  })
+
+  it('deduplicates repeated running snapshots against REST but not against a previous turn', async () => {
+    const history = [{ type: 'user_message', content: 'first' }, EFFORT_BY_AUTO]
+    vi.mocked(chatApi.getMessages).mockResolvedValue({ total_count: history.length, messages: history } as never)
+    const { result, emit, blocks } = setup('s1')
+    await waitFor(() => expect(result.current.isLoadingHistory).toBe(false))
+    const count = () => blocks().filter((b) => b.type === 'effort_changed').length
+    expect(count()).toBe(1)
+    const snapshot = { ...EFFORT_BY_AUTO, replaying: true, seq: 0 }
+    emit(snapshot)
+    emit(snapshot)
+    expect(count()).toBe(1)
+    emit({ type: 'result', duration_ms: 100, session_id: 's1' })
+    emit({ type: 'user_message', content: 'second' })
+    emit(snapshot)
+    expect(count()).toBe(2)
   })
 
   it('updates the level in use, never the choice', async () => {

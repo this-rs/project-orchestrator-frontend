@@ -3,13 +3,9 @@ import { EFFORT_LEVELS, readEffortChanged, readEffortLevel, type EffortChoice, t
 
 type Translate = Translator['t']
 
-/** Offered for a model that says nothing about its levels: the server refuses what it cannot do. */
-const UNKNOWN_MODEL_LEVELS: readonly EffortLevel[] = ['low', 'medium', 'high']
-
-/** The levels common to every model the conversation may run on. */
+/** Manual levels must be attested by every model. An unknown list is not a promise. */
 export function offeredEfforts(models: readonly ModelEfforts[]): EffortLevel[] {
-  const lists = models.length > 0 ? models.map((m) => m.supported ?? UNKNOWN_MODEL_LEVELS) : [UNKNOWN_MODEL_LEVELS]
-  return EFFORT_LEVELS.filter((level) => lists.every((list) => list.includes(level)))
+  return models.length ? EFFORT_LEVELS.filter((level) => models.every((m) => m.supported?.includes(level))) : []
 }
 
 /** True when every model SAID it has no effort setting. */
@@ -22,6 +18,8 @@ export interface EffortState {
   applied: EffortLevel | null
   /** Chosen, but no turn has run with it yet. */
   awaiting: boolean
+  /** A conversation has a manual choice, but no confirmed level. Not a draft. */
+  unconfirmed?: boolean
   /** The model's own level, when it announces one. */
   modelDefault: EffortLevel | null
 }
@@ -38,6 +36,7 @@ export function effortSummary(t: Translate, state: EffortState): string {
   const chosen = effortName(t, choice)
   if (applied && awaiting) return t('routing.effort.chip.next', { applied: effortName(t, applied), chosen })
   if (applied && effortDiffers(state)) return t('routing.effort.chip.differs', { applied: effortName(t, applied), chosen })
+  if (state.unconfirmed) return t('routing.effort.chip.unconfirmed', { chosen })
   if (choice !== null && choice !== 'auto') return chosen
   const level = applied ?? (choice === null ? modelDefault : null)
   if (level) return t('routing.effort.chip.at', { chosen, level: effortName(t, level) })
@@ -47,6 +46,7 @@ export function effortSummary(t: Translate, state: EffortState): string {
 /** Where there is no room: the level in use, and "auto" when it is Auto's. The menu and the chip's name say the rest. */
 export function effortShort(t: Translate, state: EffortState): string {
   const { choice, applied } = state
+  if (state.unconfirmed) return `${effortName(t, choice)} ?`
   if (choice === 'auto' && !state.awaiting) return applied ? effortSummary(t, state) : effortName(t, choice)
   return effortName(t, applied ?? choice ?? state.modelDefault)
 }

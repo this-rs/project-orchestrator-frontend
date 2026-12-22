@@ -10,8 +10,7 @@ export type EffortChoice = 'auto' | EffortLevel
 
 /**
  * `effort_changed` on the chat stream, persisted and replayed like `model_changed`: the level
- * in use changed, or it is not the one asked for. Not in the vendored contract copy yet, hence
- * outside `ChatEvent`: when `server-events.json` carries it, the contract test asks for the move.
+ * in use changed, or it is not the one asked for.
  */
 export interface EffortChangedEvent {
   type: 'effort_changed'

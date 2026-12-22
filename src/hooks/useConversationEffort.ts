@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useState } from 'react'
-import { useAtom, useAtomValue, useSetAtom } from 'jotai'
+import { useAtom, useAtomValue, useSetAtom, useStore } from 'jotai'
 import {
   applySessionEffortAtom,
   chatDraftEffortAtom,
@@ -34,6 +34,8 @@ export interface ConversationEffort {
   /** The model(s) said they have no effort setting. */
   none: boolean
   several: boolean
+  unknown: boolean
+  autoAvailable: boolean
   offered: EffortLevel[]
   state: EffortState
   /** A reply is being written and does not use the choice. */
@@ -51,6 +53,7 @@ export interface ConversationEffort {
  * @param open   the menu is on screen.
  */
 export function useConversationEffort(sessionId: string | null | undefined, models: readonly { provider: string | null; model: string }[], open: boolean): ConversationEffort {
+  const store = useStore()
   const supported = useAtomValue(chatEffortSupportedAtom)
   const effortsOf = useAtomValue(modelEffortsAtom)
   const session = useAtomValue(chatSessionEffortAtom)
@@ -67,6 +70,7 @@ export function useConversationEffort(sessionId: string | null | undefined, mode
     choice: sessionId ? (session?.choice ?? null) : draft,
     applied: sessionId ? (session?.applied ?? null) : null,
     awaiting: !!sessionId && !!session?.awaiting,
+    unconfirmed: !!sessionId && !!session?.choice && session.choice !== 'auto' && !session.applied,
     modelDefault: infos.length === 1 ? (infos[0].default ?? null) : null,
   }
 
@@ -78,8 +82,9 @@ export function useConversationEffort(sessionId: string | null | undefined, mode
     if (saving) return
     setSaving(true)
     setRefusal(null)
+    const before = store.get(chatSessionEffortAtom)
     changeConversationEffort(sessionId, choice)
-      .then((answer) => applySession({ session: answer, sessionId, asked: true }))
+      .then((answer) => applySession({ session: answer, sessionId, asked: true, before }))
       .catch((err) => setRefusal({ sessionId, asked: choice, reason: effortRefusal(err) }))
       .finally(() => setSaving(false))
   }
@@ -88,6 +93,9 @@ export function useConversationEffort(sessionId: string | null | undefined, mode
     supported,
     none: hasNoEffortSetting(infos),
     several: models.length > 1,
+    unknown: !infos.length || infos.some((m) => !m.supported),
+    // Auto never requests low in a conversation. A manual low remains valid.
+    autoAvailable: !infos.some((m) => m.supported?.length === 1 && m.supported[0] === 'low'),
     offered: offeredEfforts(infos),
     state,
     running: !!sessionId && streaming,

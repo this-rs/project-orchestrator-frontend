@@ -41,24 +41,25 @@ export function EffortSection({ effort }: { effort: ConversationEffort }) {
   const titleId = useId()
   const helpId = useId()
   const first = useRef<HTMLButtonElement>(null)
-  const { state, refusal, choose, offered, none, several, saving } = effort
+  const { state, refusal, choose, offered, none, several, unknown, autoAvailable, saving } = effort
   if (!effort.supported) return null
   const { choice, applied, awaiting, modelDefault } = state
   const level = readEffortLevel(choice)
-  const notOffered = level !== null && !offered.includes(level)
+  const notOffered = choice === 'auto' ? !autoAvailable : !unknown && level !== null && !offered.includes(level)
 
   const status = none
     ? [t('routing.effort.status.none'), choice ? t('routing.effort.status.kept', { chosen: effortName(t, choice) }) : '']
     : [
-        several && offered.length === 0 ? t('routing.effort.status.noCommon') : '',
+        unknown ? t('routing.effort.status.unknown') : several && offered.length === 0 ? t('routing.effort.status.noCommon') : '',
+        state.unconfirmed ? effortSummary(t, state) : '',
         choice === null
           ? modelDefault
             ? t('routing.effort.status.defaultAt', { level: effortName(t, modelDefault) })
             : t('routing.effort.status.default')
-          : choice === 'auto'
+          : choice === 'auto' && autoAvailable
             ? t('routing.effort.status.auto')
             : '',
-        effortDiffers(state) ? t('routing.effort.status.differs', { chosen: effortName(t, choice), applied: effortName(t, applied) }) : notOffered ? t('routing.effort.status.notOffered', { level: effortName(t, level) }) : '',
+        effortDiffers(state) ? t('routing.effort.status.differs', { chosen: effortName(t, choice), applied: effortName(t, applied) }) : notOffered ? t('routing.effort.status.notOffered', { level: effortName(t, choice) }) : '',
         awaiting ? t(effort.running ? 'routing.effort.status.nextRunning' : 'routing.effort.status.next') : '',
       ]
 
@@ -67,7 +68,7 @@ export function EffortSection({ effort }: { effort: ConversationEffort }) {
     return (
       <button
         key={value}
-        ref={value === 'auto' ? first : undefined}
+        ref={value === (autoAvailable ? 'auto' : offered[0]) ? first : undefined}
         type="button"
         aria-pressed={on}
         // Not `disabled`: the focus must stay here while the change is saved.
@@ -88,7 +89,7 @@ export function EffortSection({ effort }: { effort: ConversationEffort }) {
       </div>
       {!none && (
         <div className="flex flex-wrap gap-1.5">
-          {option('auto')}
+          {autoAvailable && option('auto')}
           {offered.map(option)}
         </div>
       )}

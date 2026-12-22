@@ -41,7 +41,7 @@ export function useEffectiveCapabilities(): void {
         setState({ sessionId, capabilities: session.effective_capabilities ?? null })
         // The same record says the effort (another tab may have changed it). Anything learned
         // while it was on its way (a change made here, an event) is newer and stays.
-        if (store.get(chatSessionEffortAtom) === effortBefore) store.set(applySessionEffortAtom, { session, sessionId })
+        store.set(applySessionEffortAtom, { session, sessionId, before: effortBefore })
       })
       .catch(() => {
         if (alive) setState({ sessionId, capabilities: null })

@@ -224,6 +224,13 @@
       }
     },
     {
+      "type": "effort_changed",
+      "effort": "high",
+      "requested": "xhigh",
+      "source": "user",
+      "reason": "not_supported"
+    },
+    {
       "type": "model_changed",
       "model": "claude-opus-4-5"
     },

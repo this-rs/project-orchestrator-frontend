@@ -880,6 +880,8 @@ export interface ModelAlias {
 }
 
 export interface ProvidersResponse {
+  /** Server support, not a promise that any particular model accepts a level. */
+  conversation_effort?: boolean
   providers: ProviderInstance[]
   /** What a new session gets when nothing is chosen. `null` = no usable provider. */
   default?: ResolvedDefault | null

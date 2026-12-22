@@ -756,6 +756,7 @@ export type ChatEvent =
     } & Nested)
   | { type: 'streaming_status'; is_streaming: boolean }
   | { type: 'permission_mode_changed'; mode: string; tool_policy?: ToolPolicy | ToolPolicyMode; policy_mode?: ToolPolicyMode }
+  | EffortChangedEvent
   | { type: 'model_changed'; model: string; reason?: string | null }
   | { type: 'compaction_started'; trigger: string }
   /** Emitted by `close_session`: the session is gone, do not reconnect. `reason`: `closed`, `idle` or `error`. */
@@ -823,6 +824,8 @@ export type ChatEvent =
       policy_mode?: ToolPolicyMode
       /** Engine running the session: `agent`; absent = the legacy Claude Code engine. */
       engine?: string
+      /** Diagnostic codes from the host context at session opening. */
+      host_context_diagnostics?: string[]
       /** Feature ids the engine cannot provide for this session. Only present when Claude Code is forced onto `agent`. */
       degraded_features?: string[]
     }
@@ -933,6 +936,7 @@ export const CHAT_EVENT_FIELDS = {
   error: { message: 'required', code: 'optional', index: 'optional', reason: 'optional', image_diagnostic: 'optional', parent_tool_use_id: 'optional', request_id: 'optional' },
   streaming_status: { is_streaming: 'required' },
   permission_mode_changed: { mode: 'required', tool_policy: 'optional', policy_mode: 'optional' },
+  effort_changed: { effort: 'required', requested: 'required', source: 'required', reason: 'required' },
   model_changed: { model: 'required', reason: 'optional' },
   compaction_started: { trigger: 'required' },
   session_closed: { session_id: 'required', reason: 'optional' },
@@ -958,7 +962,7 @@ export const CHAT_EVENT_FIELDS = {
   },
   compaction_recovery: { hint_tokens: 'required', build_latency_ms: 'required', recovery_success: 'required' },
   compact_boundary: { trigger: 'required', pre_tokens: 'optional' },
-  system_init: { cli_session_id: 'optional', model: 'optional', tools: 'optional', mcp_servers: 'optional', permission_mode: 'optional', provider: 'optional', capabilities: 'optional', tool_policy: 'optional', policy_mode: 'optional', engine: 'optional', degraded_features: 'optional' },
+  system_init: { cli_session_id: 'optional', model: 'optional', tools: 'optional', mcp_servers: 'optional', permission_mode: 'optional', provider: 'optional', capabilities: 'optional', tool_policy: 'optional', policy_mode: 'optional', engine: 'optional', host_context_diagnostics: 'optional', degraded_features: 'optional' },
   auto_continue: { session_id: 'required', delay_ms: 'required' },
   auto_continue_state_changed: { session_id: 'required', enabled: 'required' },
   system_hint: { content: 'required' },
@@ -1002,7 +1006,6 @@ export type ChatStreamEvent =
   | ChatEvent
   | Extract<ChatControlFrame, { type: 'partial_text' }>
   | ChatLocalEvent
-  | EffortChangedEvent
 
 /**
  * How far an interrupt reaches.

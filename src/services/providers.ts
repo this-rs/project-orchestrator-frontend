@@ -487,6 +487,7 @@ export function normalizeProvidersResponse(raw: unknown): ProvidersResponse {
   }
 
   const out: ProvidersResponse = { providers }
+  if (typeof r.conversation_effort === 'boolean') out.conversation_effort = r.conversation_effort
   if (resolved !== undefined) out.default = resolved
   if (aliases.length > 0) out.aliases = aliases
   const routing = normalizeRoutingSummary(r.routing)

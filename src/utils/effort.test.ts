@@ -11,15 +11,15 @@ const { t } = activeTranslator()
 const state = (s: Partial<EffortState>): EffortState => ({ choice: null, applied: null, awaiting: false, modelDefault: null, ...s })
 
 describe('levels offered', () => {
-  it('offers what the model announces, in order, and three levels when it says nothing', () => {
+  it('offers what the model announces, in order, and no manual level when it says nothing', () => {
     expect(offeredEfforts([{ supported: ['low', 'max'] }])).toEqual(['low', 'max'])
-    expect(offeredEfforts([{}])).toEqual(['low', 'medium', 'high'])
-    expect(offeredEfforts([])).toEqual(['low', 'medium', 'high'])
+    expect(offeredEfforts([{}])).toEqual([])
+    expect(offeredEfforts([])).toEqual([])
   })
 
   it('offers only what every ticked model has', () => {
     expect(offeredEfforts([{ supported: ['low', 'medium', 'high', 'max'] }, { supported: ['medium', 'high', 'xhigh'] }])).toEqual(['medium', 'high'])
-    expect(offeredEfforts([{ supported: ['high', 'max'] }, {}])).toEqual(['high'])
+    expect(offeredEfforts([{ supported: ['high', 'max'] }, {}])).toEqual([])
     expect(offeredEfforts([{ supported: ['max'] }, { supported: [] }])).toEqual([])
   })
 
@@ -60,6 +60,7 @@ describe('effortSummary', () => {
 it('effortShort: the level in use, for a phone', () => {
   expect(effortShort(t, state({ choice: 'max', applied: 'high' }))).toBe('high')
   expect(effortShort(t, state({ choice: 'max' }))).toBe('max')
+  expect(effortShort(t, state({ choice: 'max', unconfirmed: true }))).toBe('max ?')
   expect(effortShort(t, state({ choice: 'auto' }))).toBe('auto')
   expect(effortShort(t, state({ choice: 'auto', applied: 'high' }))).toBe('auto (high)')
   expect(effortShort(t, state({ modelDefault: 'medium' }))).toBe('medium')
