@@ -14,6 +14,7 @@
 import type { ChatMessage, ContentBlock } from '@/types'
 import type { RoutingDecision } from '@/types/routing'
 import { activeTranslator } from '@/i18n'
+import { effortChangedText } from '@/utils/effort'
 import { pairOutages, readOutageEvent, type OutageEvent } from './outage'
 
 /** A label of the timeline in the language on screen (this module is not a component). */
@@ -501,6 +502,20 @@ export function buildTimeline(input: TimelineInput): Timeline {
           laneId: sessionId,
           requestId,
           output: reason,
+          ...ran(),
+        })
+      } else if (block.type === 'effort_changed') {
+        const { t } = activeTranslator()
+        const { level, details } = effortChangedText(t, block.metadata)
+        push({
+          id: stableId(block),
+          kind: 'marker',
+          status: 'done',
+          label: `${t('routing.effort.title')} → ${level}`,
+          startedAt: blockTime(block, msgTime),
+          laneId: sessionId,
+          requestId,
+          output: details.join(' · ') || undefined,
           ...ran(),
         })
       } else if (block.type === 'conversation_relayed') {

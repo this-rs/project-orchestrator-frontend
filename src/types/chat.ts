@@ -1,3 +1,4 @@
+import type { EffortChangedEvent, EffortChoice, EffortLevel } from './effort'
 import type { MessageAttachment } from '@/utils/messageAttachments'
 import type { ChatReference, CitesResolvedEvent, EntityRef, RefsResolvedEvent } from '@/refs/types'
 import type { CostBasis, LegacyPermissionMode, ProviderCapabilities, ProviderId, ProviderKind, RoutedBy, ToolCategory, ToolPolicy, ToolPolicyMode } from './provider'
@@ -453,6 +454,10 @@ export interface ChatSession {
   routing_pool?: { provider: ProviderId; model: string }[] | null
   /** Readable reason of an automatic choice (`routed_by: 'auto'`); `null` otherwise. */
   route_reason?: string | null
+  /** The effort the person chose for this conversation; `null` / absent = the model's default. */
+  effort?: EffortChoice | null
+  /** The level the engine last confirmed; `null` / absent = not known. */
+  effort_applied?: EffortLevel | null
   /** Where the session's cost figure comes from. Absent = `reported` (Claude Code). */
   cost_basis?: CostBasis | null
   /** Additional directories exposed to Claude CLI (--add-dir) */
@@ -502,6 +507,8 @@ export interface CreateSessionRequest {
    * Omitted = no restriction beyond the mode.
    */
   routing_pool?: { provider: ProviderId; model: string }[]
+  /** How hard the model thinks in this conversation. Omitted = the model's default. */
+  effort?: EffortChoice
   /**
    * Permission mode override for this session (default: from server config).
    * Legacy string, or a neutral `ToolPolicyMode` once the backend accepts both.
@@ -995,6 +1002,7 @@ export type ChatStreamEvent =
   | ChatEvent
   | Extract<ChatControlFrame, { type: 'partial_text' }>
   | ChatLocalEvent
+  | EffortChangedEvent
 
 /**
  * How far an interrupt reaches.
@@ -1189,7 +1197,7 @@ export interface MessageSearchResult {
 
 export interface ContentBlock {
   id: string
-  type: 'text' | 'thinking' | 'tool_use' | 'tool_result' | 'permission_request' | 'ask_user_question' | 'error' | 'compact_boundary' | 'model_changed' | 'result_max_turns' | 'result_error' | 'system_init' | 'system_hint' | 'continue_indicator' | 'retry_indicator' | 'viz' | 'background_activity' | 'conversation_relayed' | 'session_closed' | 'compaction_recovery' | 'provider_outage'
+  type: 'text' | 'thinking' | 'tool_use' | 'tool_result' | 'permission_request' | 'ask_user_question' | 'error' | 'compact_boundary' | 'model_changed' | 'effort_changed' | 'result_max_turns' | 'result_error' | 'system_init' | 'system_hint' | 'continue_indicator' | 'retry_indicator' | 'viz' | 'background_activity' | 'conversation_relayed' | 'session_closed' | 'compaction_recovery' | 'provider_outage'
   content: string
   metadata?: Record<string, unknown>
 }

@@ -219,6 +219,12 @@ describe('model and provider', () => {
     expect(items.find((i) => i.id === 'b')?.model).toBe('claude-haiku-4-5')
   })
 
+  it('marks an effort change with the level and its reason', () => {
+    const block = { id: 'ec', type: 'effort_changed' as const, content: '', metadata: { effort: 'high', requested: 'high', source: 'auto', reason: 'stalled_turn' } }
+    const { items } = buildTimeline({ messages: [user('m1', 'go', 0), assistant('m2', [block], 1)], sessionId: 's' })
+    expect(items.find((i) => i.id === 'ec')).toMatchObject({ kind: 'marker', label: 'Effort → high', output: 'chosen by Auto · the last reply was stuck' })
+  })
+
   it('carries the session context on its lane', () => {
     const tl = buildTimeline({ messages: [], sessionId: 's', session: { provider: 'native', model: 'deepseek-chat', routedBy: 'auto' } })
     expect(tl.lanes.find((l) => l.id === 's')?.context).toMatchObject({ provider: 'native', routedBy: 'auto' })

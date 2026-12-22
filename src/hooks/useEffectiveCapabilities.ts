@@ -1,7 +1,9 @@
 import { useEffect } from 'react'
-import { useAtomValue, useSetAtom } from 'jotai'
+import { useAtomValue, useSetAtom, useStore } from 'jotai'
 import {
+  applySessionEffortAtom,
   chatSessionCapabilitiesSnapshotAtom,
+  chatSessionEffortAtom,
   chatSessionEffectiveCapabilitiesStateAtom,
   chatSessionEngineAtom,
   chatSessionIdAtom,
@@ -24,16 +26,22 @@ export function useEffectiveCapabilities(): void {
   const engine = useAtomValue(chatSessionEngineAtom)
   const snapshot = useAtomValue(chatSessionCapabilitiesSnapshotAtom)
   const streaming = useAtomValue(chatStreamingAtom)
+  const store = useStore()
   const setState = useSetAtom(chatSessionEffectiveCapabilitiesStateAtom)
 
   useEffect(() => {
     if (!sessionId || streaming) return
     let alive = true
+    const effortBefore = store.get(chatSessionEffortAtom)
     // A sync throw (a service without the route) is a failed read like any other.
     Promise.resolve()
       .then(() => chatApi.getSession(sessionId))
       .then((session) => {
-        if (alive) setState({ sessionId, capabilities: session.effective_capabilities ?? null })
+        if (!alive) return
+        setState({ sessionId, capabilities: session.effective_capabilities ?? null })
+        // The same record says the effort (another tab may have changed it). Anything learned
+        // while it was on its way (a change made here, an event) is newer and stays.
+        if (store.get(chatSessionEffortAtom) === effortBefore) store.set(applySessionEffortAtom, { session, sessionId })
       })
       .catch(() => {
         if (alive) setState({ sessionId, capabilities: null })
@@ -41,5 +49,5 @@ export function useEffectiveCapabilities(): void {
     return () => {
       alive = false
     }
-  }, [sessionId, routing, engine, snapshot, streaming, setState])
+  }, [sessionId, routing, engine, snapshot, streaming, setState, store])
 }

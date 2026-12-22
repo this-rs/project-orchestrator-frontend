@@ -198,7 +198,9 @@ describe('B4 - the capability is known before the first socket', () => {
     await waitFor(() => expect(store.get(chatServerFeaturesAtom)).toEqual(['refs_v1']))
     apiGet.mockRejectedValue(new Error('network'))
     act(() => store.set(currentUserAtom, { id: 'u2' } as never))
-    await waitFor(() => expect(apiGet).toHaveBeenCalledTimes(2))
+    // Only this capability's own request is counted: other things may be asked per account too.
+    const asked = () => apiGet.mock.calls.filter(([path]) => String(path).startsWith('/refs/search')).length
+    await waitFor(() => expect(asked()).toBe(2))
     expect(store.get(chatServerFeaturesAtom)).toBeNull()
   })
   it('a disconnection drops what the socket announced', async () => {

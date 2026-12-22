@@ -2,6 +2,7 @@ import type { ChatMessage, ContentBlock } from '@/types'
 import { costOfMessage, costToText } from './cost'
 import { tr } from '@/i18n/lazy'
 import { cancelNoticeKey } from './cancelFailure'
+import { effortChangedText } from './effort'
 
 export interface ChatExportMeta {
   sessionId?: string
@@ -96,6 +97,11 @@ function blockToMarkdown(block: ContentBlock): string {
 
     case 'model_changed':
       return `> *Model changed: ${block.content}*`
+
+    case 'effort_changed': {
+      const { level, details } = effortChangedText(tr, block.metadata)
+      return `> *${[`${tr('routing.effort.title')}: ${level}`, ...details].join(' · ')}*`
+    }
 
     case 'viz':
       return '[Visualization]'

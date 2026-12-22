@@ -5,6 +5,7 @@
  * useChat (main conversation) and useConversationWs (inline runner conversations).
  */
 
+import { readEffortChanged } from '@/types/effort'
 import { splitAttachments } from './messageAttachments'
 import { splitRefs } from './messageRefs'
 import { bindCitedRefs, bindResolvedRefs, parseResolvedRefs, refsFromBlock } from '@/refs/refState'
@@ -1047,6 +1048,16 @@ export function historyEventsToWindow(events: any[], opts: { refsEnabled?: boole
           type: 'model_changed',
           content: `Model changed to ${changedModel}`,
           metadata: withCreatedAt(changedReason ? { model: changedModel, reason: changedReason } : { model: changedModel }, stamp),
+        })
+        break
+      }
+
+      case 'effort_changed': {
+        lastAssistant(createdAt).blocks.push({
+          id: nextBlockId(),
+          type: 'effort_changed',
+          content: '',
+          metadata: withCreatedAt(readEffortChanged(evt), stamp),
         })
         break
       }
