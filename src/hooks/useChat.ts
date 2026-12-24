@@ -8,13 +8,14 @@ import { getApiBase } from '@/services/env'
 import { toEntityRef, type ChatReference, type EntityRef } from '@/refs/types'
 import { useState, useCallback, useRef, useEffect } from 'react'
 import { useAtom, useAtomValue, useSetAtom, useStore } from 'jotai'
-import { chatSessionIdAtom, chatStreamingAtom, chatCompactingAtom, chatWsStatusAtom, chatReplayingAtom, chatSessionPermissionOverrideAtom, chatPermissionConfigAtom, chatSessionModelAtom, chatDraftWorkspaceAtom, newConversationDraftKey, setChatDraftByKeyAtom, moveChatDraftAtom, moveChatQueueAtom, chatMessageQueuesAtom, withQueue, chatBackgroundTasksAtom, chatSecretRequestsAtom, chatVaultWaitAtom, chatModelWaitAtom, chatSessionProviderAtom, chatSessionCapabilitiesSnapshotAtom, chatSessionToolPolicyAtom, chatSessionEngineAtom, chatProviderTargetAtom, chatSelectedProviderAtom, chatForcedTargetAtom, chatDraftAutoAtom, chatDraftSelectionAtom, chatSessionRoutingAtom, sessionRoutingOf, chatRoutingSlugAtom, loadRoutingSettingsAtom, chatSessionOpenErrorAtom, chatSessionCapabilitiesAtom, chatServerFeaturesAtom, refsEnabledAtom, refsAnnouncementAtom, currentUserAtom, isAuthenticatedAtom, chatFollowRequestAtom, chatFollowNoticeAtom, chatSwitchingSessionAtom, chatOneOffProviderPickAtom, dropStalePickAtom, clearOneOffProviderPickAtom } from '@/atoms'
+import { chatSessionIdAtom, chatStreamingAtom, chatCompactingAtom, chatWsStatusAtom, chatReplayingAtom, chatSessionPermissionOverrideAtom, chatPermissionConfigAtom, chatSessionModelAtom, chatDraftWorkspaceAtom, newConversationDraftKey, setChatDraftByKeyAtom, moveChatDraftAtom, moveChatQueueAtom, chatMessageQueuesAtom, withQueue, chatBackgroundTasksAtom, chatSecretRequestsAtom, chatVaultWaitAtom, chatModelWaitAtom, chatSessionProviderAtom, chatSessionCapabilitiesSnapshotAtom, chatSessionToolPolicyAtom, chatSessionEngineAtom, chatProviderTargetAtom, chatSelectedProviderAtom, chatForcedTargetAtom, chatDraftAutoAtom, chatDraftSelectionAtom, chatSessionRoutingAtom, sessionRoutingOf, chatRoutingSlugAtom, loadRoutingSettingsAtom, chatSessionOpenErrorAtom, chatSessionCapabilitiesAtom, chatServerFeaturesAtom, refsEnabledAtom, refsAnnouncementAtom, currentUserAtom, isAuthenticatedAtom, chatFollowRequestAtom, chatFollowNoticeAtom, chatSwitchingSessionAtom, chatOneOffProviderPickAtom, dropStalePickAtom, clearOneOffProviderPickAtom, applyEffortChangedAtom, applySessionEffortAtom, chatSessionEffortAtom, chatEffortSupportedAtom, consumeDraftEffortAtom, currentDraftEffortAtom, forgetEffortSupportAtom, openSessionEffortAtom } from '@/atoms'
 import { apiErrorMessage } from '@/services/api'
 import { toProviderError } from '@/services/providers'
 import { setChatSessionOpenErrorByKeyAtom } from '@/atoms/providers'
 import { applyResultCost } from '@/utils/cost'
 import { isUserStoppedTurn } from '@/utils/turnEnd'
 import { chatApi, ChatWebSocket } from '@/services'
+import { effortNotSupported } from '@/services/chat'
 import { applyQueueOp, enqueue, mergeServerQueue, type QueueOp, type QueuedMessage } from '@/components/chat/messageQueue'
 import type { ChatMessage, ChatStreamEvent, ContentBlock, PermissionMode, LiveActivityResponse } from '@/types'
 import { isTrustAllowed, readToolPolicyMode, toWireMode, TRUST_FALLBACK_MODE, usableMode } from '@/constants/toolPolicy'
@@ -59,6 +60,9 @@ import { cancelNoticeMetadata } from '@/utils/cancelFailure'
 import { imageRefusalMetadata } from '@/utils/imageRefusal'
 import { tr } from '@/i18n/lazy'
 import { useEffectiveCapabilities } from './useEffectiveCapabilities'
+import { useEffortTurns } from './useConversationEffort'
+import { readEffortChanged } from '@/types/effort'
+import { effortName } from '@/utils/effort'
 import { useDraftCapabilitiesPreview } from './useDraftCapabilitiesPreview'
 import { draftOpeningChoice } from '@/atoms/providers'
 import { toProviderRef, toToolPolicy, type PermissionScope, type ToolPolicyMode } from '@/types/provider'
@@ -370,6 +374,7 @@ export function useChat() {
   // refs stay stale for new-conversation selections. See sendMessage below.
   const store = useStore()
   // What the next turn can really carry, given the routing candidates (F-R4).
+  useEffortTurns()
   useEffectiveCapabilities()
   useDraftCapabilitiesPreview()
   // Compaction belongs to ONE session: it shows only while that session is the one on screen.
@@ -852,6 +857,11 @@ export function useChat() {
       const payload = event.replaying ? (event as { data?: { model?: string } }).data ?? event : event
       if (payload.model) setSessionModel(payload.model)
       if (event.type === 'provider_switched') return
+    }
+    if (event.type === 'effort_changed') {
+      const sid = store.get(chatSessionIdAtom)
+      const data = event.replaying ? (event as { data?: object }).data ?? event : event
+      if (sid) store.set(applyEffortChangedAtom, { event: data, sessionId: sid, live: !event.replaying })
     }
     const resultProvider = event.type === 'result' ? store.get(chatSessionProviderAtom)?.id : undefined
 
@@ -1604,6 +1614,23 @@ export function useChat() {
           break
         }
 
+        case 'effort_changed': {
+          const data = event.replaying ? (event as { data?: object }).data ?? event : event
+          const change = readEffortChanged(data)
+          // A running turn's snapshot can already be in the REST window, or
+          // have been shown before reconnect. Never collapse separate turns.
+          if (event.replaying && streamWindowHas(streamWindow, (block) =>
+            block.type === 'effort_changed' && Object.entries(change).every(([key, value]) => block.metadata?.[key] === value)
+          )) break
+          lastMsg.blocks.push({
+            id: nextBlockId(),
+            type: 'effort_changed',
+            content: '',
+            metadata: withCreatedAt(change, serverTime),
+          })
+          break
+        }
+
         case 'compact_boundary': {
           setIsCompacting(false)
           const cbData = event.replaying
@@ -2075,6 +2102,7 @@ export function useChat() {
       refsScopeRef.current = refsScope
       // Another account or server: nothing learned about the previous one applies.
       store.set(chatServerFeaturesAtom, null)
+      store.set(forgetEffortSupportAtom)
       clearRefSearchCache()
     }
     if (!authenticated) return
@@ -2556,6 +2584,8 @@ export function useChat() {
     // another workspace while the new conversation is opening.
     const draftWorkspace = store.get(chatDraftWorkspaceAtom)
     const draftKey = sessionId ?? newConversationDraftKey(draftWorkspace)
+    const draftEffort = store.get(currentDraftEffortAtom)
+    const effort = store.get(chatEffortSupportedAtom) ? draftEffort?.choice ?? null : null
     // Clear only this opening's error. Other workspaces may still have a failed
     // message whose attachments need to be retried.
     if (!sessionId) store.set(setChatSessionOpenErrorByKeyAtom, { key: draftKey, error: null })
@@ -2625,9 +2655,12 @@ export function useChat() {
           ...(provider ? { provider } : {}),
           ...(chosenMode ? { routing_mode: chosenMode } : {}),
           ...(pool && pool.length > 1 ? { routing_pool: pool } : {}),
+          ...(effort ? { effort } : {}),
           attachments: attachments && attachments.length > 0 ? attachments : undefined,
           ...(sentRefs ? { refs: sentRefs } : {}),
         })
+        // The effort was this conversation's alone, even if the user already moved on.
+        store.set(consumeDraftEffortAtom, draftEffort)
         // What was typed while the id was on its way follows the conversation.
         moveDraft({ from: draftKey, to: response.session_id })
         // Queued messages for that same workspace follow it too; if the user
@@ -2647,6 +2680,7 @@ export function useChat() {
         // so the auto-connect useEffect should NOT reset messages.
         isFirstSendRef.current = true
         setSessionId(response.session_id)
+        store.set(openSessionEffortAtom, { sessionId: response.session_id, choice: effort })
         // The forced target belonged to the conversation just opened.
         store.set(chatForcedTargetAtom, false)
         // So did its mode: the next conversation starts from the settings again.
@@ -2687,8 +2721,9 @@ export function useChat() {
         // typed while the request was pending is kept after it.
         store.set(setChatDraftByKeyAtom, { key: draftKey, value: (typed) => (typed.trim() === '' ? text : `${text}\n${typed}`) })
         store.set(setChatSessionOpenErrorByKeyAtom, { key: draftKey, error: {
-          info: toProviderError(err),
-          message: apiErrorMessage(err, tr('app.chat.startFailed')),
+          ...(effortNotSupported(err)
+            ? { info: null, message: tr('routing.effort.refused.not_supported', { level: effortName(tr, effort) }) }
+            : { info: toProviderError(err), message: apiErrorMessage(err, tr('app.chat.startFailed')) }),
           text,
           attachments: attachments ?? [],
         } })
@@ -3075,6 +3110,7 @@ export function useChat() {
     store.set(chatSessionOpenErrorAtom, null)
 
     // Fetch session metadata (cwd, project, permission mode) for display in header
+    const effortBefore = store.get(chatSessionEffortAtom)
     chatApi.getSession(sid).then((session) => {
       // A late answer for a session already left (M opened, then N before M's
       // record came back) must not dress N in M's meta — a `mirror_of` would
@@ -3089,6 +3125,7 @@ export function useChat() {
         applySessionRuntime({ provider, capabilities: session.capabilities ?? null, toolPolicy: null, engine: session.engine ?? null, degradedFeatures: session.degraded_features ?? [] })
       }
       store.set(chatSessionRoutingAtom, sessionRoutingOf(session))
+      store.set(applySessionEffortAtom, { session, sessionId: sid, before: effortBefore })
       setSessionMeta({ cwd: session.cwd, projectSlug: session.project_slug, workspaceSlug: session.workspace_slug, spawnedBy: session.spawned_by ?? null, mirrorOf: session.mirror_of || null })
       // Restore the session's permission mode override
       setPermissionOverride(session.permission_mode ? readToolPolicyMode(session.permission_mode) : null)

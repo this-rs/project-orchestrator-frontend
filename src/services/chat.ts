@@ -31,6 +31,7 @@ import type {
   SessionUsage,
 } from '@/types'
 import type { ProviderErrorInfo } from '@/types/provider'
+import { EFFORT_LEVELS, type EffortChoice, type EffortLevel } from '@/types/effort'
 import { toProviderError } from './providers'
 import { normalizeEffectiveCapabilities } from '@/utils/effectiveCapabilities'
 
@@ -294,6 +295,41 @@ export function conversationRoutingRefusal(err: unknown): ConversationRoutingRef
     // Not the typed body: the generic refusal.
   }
   return 'failed'
+}
+
+/**
+ * `PUT /api/chat/sessions/{id}/effort`: how hard the model thinks in THIS conversation, from
+ * its next turn on (never the running one). `null` = back to the model's default.
+ */
+export function changeConversationEffort(sessionId: string, effort: EffortChoice | null): Promise<ChatSession> {
+  return api.put<ChatSession>(`/chat/sessions/${sessionId}/effort`, { effort })
+}
+
+/** Why an effort was refused. `supported`: the levels the server says the model has, when it says. */
+export type EffortRefusal =
+  | { kind: 'not_supported'; supported: EffortLevel[] | null }
+  | { kind: 'not_found' | 'forbidden' | 'failed' }
+
+/** The server's typed `effort_not_supported`, from this route or from the creation of a conversation. */
+export function effortNotSupported(err: unknown): Extract<EffortRefusal, { kind: 'not_supported' }> | null {
+  if (!(err instanceof ApiError)) return null
+  try {
+    const body = JSON.parse(err.message) as { code?: unknown; supported?: unknown }
+    if (body.code !== 'effort_not_supported') return null
+    const listed = body.supported
+    return { kind: 'not_supported', supported: Array.isArray(listed) ? EFFORT_LEVELS.filter((l) => listed.includes(l)) : null }
+  } catch {
+    return null
+  }
+}
+
+export function effortRefusal(err: unknown): EffortRefusal {
+  const typed = effortNotSupported(err)
+  if (typed) return typed
+  if (!(err instanceof ApiError)) return { kind: 'failed' }
+  if (err.status === 404) return { kind: 'not_found' }
+  if (err.status === 401 || err.status === 403) return { kind: 'forbidden' }
+  return { kind: 'failed' }
 }
 
 /**

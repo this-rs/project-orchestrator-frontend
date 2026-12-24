@@ -1,3 +1,4 @@
+import type { EffortChangedEvent, EffortChoice, EffortLevel } from './effort'
 import type { MessageAttachment } from '@/utils/messageAttachments'
 import type { ChatReference, CitesResolvedEvent, EntityRef, RefsResolvedEvent } from '@/refs/types'
 import type { CostBasis, LegacyPermissionMode, ProviderCapabilities, ProviderId, ProviderKind, RoutedBy, ToolCategory, ToolPolicy, ToolPolicyMode } from './provider'
@@ -453,6 +454,10 @@ export interface ChatSession {
   routing_pool?: { provider: ProviderId; model: string }[] | null
   /** Readable reason of an automatic choice (`routed_by: 'auto'`); `null` otherwise. */
   route_reason?: string | null
+  /** The effort the person chose for this conversation; `null` / absent = the model's default. */
+  effort?: EffortChoice | null
+  /** The level the engine last confirmed; `null` / absent = not known. */
+  effort_applied?: EffortLevel | null
   /** Where the session's cost figure comes from. Absent = `reported` (Claude Code). */
   cost_basis?: CostBasis | null
   /** Additional directories exposed to Claude CLI (--add-dir) */
@@ -502,6 +507,8 @@ export interface CreateSessionRequest {
    * Omitted = no restriction beyond the mode.
    */
   routing_pool?: { provider: ProviderId; model: string }[]
+  /** How hard the model thinks in this conversation. Omitted = the model's default. */
+  effort?: EffortChoice
   /**
    * Permission mode override for this session (default: from server config).
    * Legacy string, or a neutral `ToolPolicyMode` once the backend accepts both.
@@ -749,6 +756,7 @@ export type ChatEvent =
     } & Nested)
   | { type: 'streaming_status'; is_streaming: boolean }
   | { type: 'permission_mode_changed'; mode: string; tool_policy?: ToolPolicy | ToolPolicyMode; policy_mode?: ToolPolicyMode }
+  | EffortChangedEvent
   | { type: 'model_changed'; model: string; reason?: string | null }
   | { type: 'compaction_started'; trigger: string }
   /** Emitted by `close_session`: the session is gone, do not reconnect. `reason`: `closed`, `idle` or `error`. */
@@ -816,6 +824,8 @@ export type ChatEvent =
       policy_mode?: ToolPolicyMode
       /** Engine running the session: `agent`; absent = the legacy Claude Code engine. */
       engine?: string
+      /** Diagnostic codes from the host context at session opening. */
+      host_context_diagnostics?: string[]
       /** Feature ids the engine cannot provide for this session. Only present when Claude Code is forced onto `agent`. */
       degraded_features?: string[]
     }
@@ -926,6 +936,7 @@ export const CHAT_EVENT_FIELDS = {
   error: { message: 'required', code: 'optional', index: 'optional', reason: 'optional', image_diagnostic: 'optional', parent_tool_use_id: 'optional', request_id: 'optional' },
   streaming_status: { is_streaming: 'required' },
   permission_mode_changed: { mode: 'required', tool_policy: 'optional', policy_mode: 'optional' },
+  effort_changed: { effort: 'required', requested: 'required', source: 'required', reason: 'required' },
   model_changed: { model: 'required', reason: 'optional' },
   compaction_started: { trigger: 'required' },
   session_closed: { session_id: 'required', reason: 'optional' },
@@ -951,7 +962,7 @@ export const CHAT_EVENT_FIELDS = {
   },
   compaction_recovery: { hint_tokens: 'required', build_latency_ms: 'required', recovery_success: 'required' },
   compact_boundary: { trigger: 'required', pre_tokens: 'optional' },
-  system_init: { cli_session_id: 'optional', model: 'optional', tools: 'optional', mcp_servers: 'optional', permission_mode: 'optional', provider: 'optional', capabilities: 'optional', tool_policy: 'optional', policy_mode: 'optional', engine: 'optional', degraded_features: 'optional' },
+  system_init: { cli_session_id: 'optional', model: 'optional', tools: 'optional', mcp_servers: 'optional', permission_mode: 'optional', provider: 'optional', capabilities: 'optional', tool_policy: 'optional', policy_mode: 'optional', engine: 'optional', host_context_diagnostics: 'optional', degraded_features: 'optional' },
   auto_continue: { session_id: 'required', delay_ms: 'required' },
   auto_continue_state_changed: { session_id: 'required', enabled: 'required' },
   system_hint: { content: 'required' },
@@ -1189,7 +1200,7 @@ export interface MessageSearchResult {
 
 export interface ContentBlock {
   id: string
-  type: 'text' | 'thinking' | 'tool_use' | 'tool_result' | 'permission_request' | 'ask_user_question' | 'error' | 'compact_boundary' | 'model_changed' | 'result_max_turns' | 'result_error' | 'system_init' | 'system_hint' | 'continue_indicator' | 'retry_indicator' | 'viz' | 'background_activity' | 'conversation_relayed' | 'session_closed' | 'compaction_recovery' | 'provider_outage'
+  type: 'text' | 'thinking' | 'tool_use' | 'tool_result' | 'permission_request' | 'ask_user_question' | 'error' | 'compact_boundary' | 'model_changed' | 'effort_changed' | 'result_max_turns' | 'result_error' | 'system_init' | 'system_hint' | 'continue_indicator' | 'retry_indicator' | 'viz' | 'background_activity' | 'conversation_relayed' | 'session_closed' | 'compaction_recovery' | 'provider_outage'
   content: string
   metadata?: Record<string, unknown>
 }

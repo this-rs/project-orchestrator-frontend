@@ -10,6 +10,7 @@
 // existed carries no `provider` at all, and must behave exactly like a
 // `claude-code` session with every capability on.
 
+import type { EffortLevel } from './effort'
 import { ROUTING_ERROR_CODES, type RoutingErrorCode, type RoutingSummary } from './routing'
 import { lazyTexts } from '@/i18n/lazy'
 
@@ -796,6 +797,10 @@ export interface ProviderModel {
   capabilities?: Partial<ProviderCapabilities>
   /** Logical aliases pointing at this model (`fast`, `default`, …). */
   aliases?: string[]
+  /** Effort levels the model accepts: absent = not said, `[]` = it has no such setting. */
+  supported_efforts?: EffortLevel[]
+  /** The level it uses when none is asked. */
+  default_effort?: EffortLevel
 }
 
 /** Where a secret lives. The value itself never reaches this app. */
@@ -875,6 +880,8 @@ export interface ModelAlias {
 }
 
 export interface ProvidersResponse {
+  /** Server support, not a promise that any particular model accepts a level. */
+  conversation_effort?: boolean
   providers: ProviderInstance[]
   /** What a new session gets when nothing is chosen. `null` = no usable provider. */
   default?: ResolvedDefault | null

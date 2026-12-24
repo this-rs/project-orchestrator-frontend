@@ -1,4 +1,4 @@
-import { useId, useMemo, useState } from 'react'
+import { useEffect, useId, useMemo, useRef, useState } from 'react'
 import { useAtom, useAtomValue, useSetAtom } from 'jotai'
 import { Check, ChevronDown, Lock, RefreshCw, Search } from 'lucide-react'
 import { useT } from '@/i18n'
@@ -21,6 +21,7 @@ import {
   modelCatalogLoadedAtom,
   modelCatalogRefreshingAtom,
   refreshModelCatalog,
+  providerModelCatalogsAtom,
   providersAtom,
   providersLoadStateAtom,
 } from '@/atoms'
@@ -52,6 +53,9 @@ import { ProviderVaultLink } from './ProviderVaultLink'
 import { VaultUnlock } from './VaultUnlock'
 import { useVaultLocked } from './useVaultLocked'
 import { COMPOSER_CHIP } from './chipGeometry'
+import { EffortChipText, EffortSection, NARROW_CHIP, useEffortAria } from './EffortSection'
+import { useConversationEffort } from '@/hooks/useConversationEffort'
+import { useAvailableWidth } from '@/hooks/useAvailableWidth'
 
 /** The composer's target menu when open, else none. Owned by the composer, which also has a mode menu to close. */
 export type ProviderModelMenu = 'target' | null
@@ -159,6 +163,13 @@ export function ProviderModelPicker({ sessionId, open, onOpenChange, onChangeMod
         .join(' · ')
     : null
 
+  const effortModels = useMemo(() => (activeModelId ? [{ provider: showProviders ? effectiveId : null, model: activeModelId }] : []), [showProviders, effectiveId, activeModelId])
+  const effort = useConversationEffort(sessionId, effortModels, open === 'target')
+  const effortAria = useEffortAria(effort)
+  const rootRef = useRef<HTMLDivElement>(null)
+  const width = useAvailableWidth(rootRef)
+  const narrow = effort.supported && width > 0 && width < NARROW_CHIP
+
   const close = () => {
     setExpanded(null)
     onOpenChange(null)
@@ -239,13 +250,13 @@ export function ProviderModelPicker({ sessionId, open, onOpenChange, onChangeMod
     // is the whole toolbar row, so it spans the input's width instead of
     // hanging off a button that sits mid-row — anchored to the button, a
     // phone-width screen pushed it off the right edge.
-    <div className="min-w-0 sm:relative">
+    <div className="min-w-0 sm:relative" ref={rootRef}>
       <button
         type="button"
         onClick={toggle}
         // Named for what it is: "Default model" alone would read like the
         // "Default" permission mode sitting next to it.
-        aria-label={showProviders ? `Provider and model: ${chipTitle}` : `Model: ${modelLabel}`}
+        aria-label={showProviders ? `Provider and model: ${chipTitle}${effortAria}` : `Model: ${modelLabel}${effortAria}`}
         aria-haspopup="true"
         aria-expanded={open === 'target'}
         aria-describedby={modelLocked && showProviders === false ? modelHelpId : undefined}
@@ -263,18 +274,20 @@ export function ProviderModelPicker({ sessionId, open, onOpenChange, onChangeMod
           ))}
         {modelDot && <span className={`w-1.5 h-1.5 rounded-full ${modelDot}`} />}
         <span className="min-w-0 max-w-[14rem] truncate" title={chipTitle}>
-          {chipText}
+          {narrow && !autoActive ? modelLabel : chipText}
         </span>
         {autoActive && resolvedText && (
           <span className="hidden sm:inline min-w-0 max-w-[8rem] truncate text-[9px] text-gray-500">
             {resolvedInstance ? providerDisplayName(resolvedInstance) : resolvedDefault?.provider}
           </span>
         )}
-        <ChevronDown className="w-2.5 h-2.5 text-gray-500" aria-hidden="true" />
+        <EffortChipText effort={effort} narrow={narrow} />
+        <ChevronDown className="w-2.5 h-2.5 shrink-0 text-gray-500" aria-hidden="true" />
       </button>
 
       {open === 'target' && (
         <div data-testid="target-picker-popover" className={POPOVER}>
+          <EffortSection effort={effort} />
           {showProviders && vaultLocked && (
             <div className="px-3 py-2 border-b border-white/[0.06]">
               <VaultUnlock onUnlocked={() => void refreshProviders()} />
@@ -507,6 +520,10 @@ function ProviderModelList({ instance, activeModelId, onSelect }: ProviderModelL
   // Mounted only while the menu is open, so it loads on demand.
   const catalog = useModelCatalog(instance?.id)
   const models = catalog.models && catalog.models.length > 0 ? catalog.models : (instance?.models ?? [])
+  const publish = useSetAtom(providerModelCatalogsAtom)
+  useEffect(() => {
+    if (instance && catalog.models) publish((all) => ({ ...all, [instance.id]: catalog.models! }))
+  }, [instance, catalog.models, publish])
   const [query, setQuery] = useState('')
   const status = <ProviderModelsStatus loading={catalog.loading} error={catalog.error} empty={models.length === 0} onRefresh={catalog.refresh} />
   if (models.length === 0) return status

@@ -34,6 +34,7 @@ import {
   loadRoutingSettingsAtom,
   modelCatalogAtom,
   modelCatalogLoadedAtom,
+  providerModelCatalogsAtom,
   providersAtom,
   providersLoadStateAtom,
 } from '@/atoms'
@@ -78,6 +79,9 @@ import {
 } from '@/utils/routingSelection'
 import { ProviderModelPicker, ProviderModelsStatus, RefreshClaudeModels, type ProviderModelMenu } from './ProviderModelPicker'
 import { COMPOSER_CHIP } from './chipGeometry'
+import { EffortChipText, EffortSection, NARROW_CHIP, TINY_CHIP, useEffortAria } from './EffortSection'
+import { useConversationEffort } from '@/hooks/useConversationEffort'
+import { useAvailableWidth } from '@/hooks/useAvailableWidth'
 import { authRequiredFix, providerErrorExplanation, providerErrorTitle } from '@/constants/providerErrors'
 import { VaultUnlock } from './VaultUnlock'
 import { useVaultLocked } from './useVaultLocked'
@@ -129,6 +133,7 @@ function useProviderModels(instances: readonly ProviderInstance[], active: boole
   const [loaded, setLoaded] = useState<Record<string, ProviderModel[]>>({})
   const [failed, setFailed] = useState<Record<string, boolean>>({})
   const [loading, setLoading] = useState<Record<string, boolean>>({})
+  const publish = useSetAtom(providerModelCatalogsAtom)
   const pending = useRef(new Set<string>())
   const alive = useRef(true)
   useEffect(() => {
@@ -146,6 +151,7 @@ function useProviderModels(instances: readonly ProviderInstance[], active: boole
       .then((models) => {
         if (!alive.current) return
         setLoaded((prev) => ({ ...prev, [id]: models }))
+        publish((prev) => ({ ...prev, [id]: models }))
         setFailed((prev) => ({ ...prev, [id]: false }))
       })
       .catch(() => alive.current && setFailed((prev) => ({ ...prev, [id]: true })))
@@ -153,7 +159,7 @@ function useProviderModels(instances: readonly ProviderInstance[], active: boole
         pending.current.delete(id)
         if (alive.current) setLoading((prev) => ({ ...prev, [id]: false }))
       })
-  }, [])
+  }, [publish])
   useEffect(() => {
     if (!active) return
     // eslint-disable-next-line react-hooks/set-state-in-effect -- loading state of an external catalog fetch
@@ -293,6 +299,8 @@ function RoutingMenu({ sessionId, open, onOpenChange, onNewConversation, autoByD
   const follow = useSetAtom(chatFollowRequestAtom)
   const setSwitching = useSetAtom(chatSwitchingSessionAtom)
   const chipRef = useRef<HTMLButtonElement>(null)
+  const rootRef = useRef<HTMLDivElement>(null)
+  const width = useAvailableWidth(rootRef)
   const projectSlug = useAtomValue(chatRoutingSlugAtom)
 
   const instances = useMemo(() => list?.providers ?? [], [list])
@@ -428,6 +436,16 @@ function RoutingMenu({ sessionId, open, onOpenChange, onNewConversation, autoByD
   // An alias next to the model it stands for is ONE model: the mode is read from distinct models.
   const count = useMemo(() => distinctModels(selection, pickModelResolver(list)).length, [selection, list])
   const first = selection[0]
+  /** What the effort is about: the model running, else the ticked ones, else the default. A draft on Auto has none yet. */
+  const effortModels = useMemo(() => {
+    const running = liveModel && targetId ? [{ provider: targetId, model: liveModel }] : []
+    if (auto) return hasSession ? running : []
+    const resolve = pickModelResolver(list)
+    const picks = selection.length > 0 ? distinctModels(selection, resolve) : running
+    return picks.map((p) => ({ provider: p.provider, model: resolve(p) }))
+  }, [auto, hasSession, liveModel, targetId, selection, list])
+  const effort = useConversationEffort(sessionId, effortModels, isOpen)
+  const effortAria = useEffortAria(effort)
   const firstInstance = first ? (instances.find((p) => p.id === first.provider) ?? null) : null
   const sessionLabel = sessionProvider?.label ?? (firstInstance ? providerDisplayName(firstInstance) : (targetId ?? ''))
   // The server has no default (`default_provider: null`, backend #722) and nothing is picked:
@@ -435,17 +453,27 @@ function RoutingMenu({ sessionId, open, onOpenChange, onNewConversation, autoByD
   const noDefault = !hasSession && targetId === null
   // The mode is READ from the ticks: nothing stored, nothing to keep in step.
   const modeLabel = auto ? t('routing.modes.full.label') : count === 0 ? '' : count === 1 ? t('routing.menu.modeStrict') : t('routing.menu.modeMixed', { count })
+  const chipProvider = hasSession ? sessionLabel : firstInstance ? providerDisplayName(firstInstance) : first?.provider
+  const chipModel = !auto && count === 1 ? nameOf(first.provider, first.model) : null
+  /** The person did not pick THE model (PO chooses, or it is the default): the chip names the one used too, next to its effort. */
+  const unnamed = hasSession ? auto || count > 1 : !auto && count === 0 && !noDefault
+  const runningModel = effort.supported && liveModel && unnamed ? nameOf(targetId, liveModel) : null
+  const running = runningModel ? ` (${runningModel})` : ''
+  /** On a phone, or in a narrow panel, there is only room for the model itself and its effort. */
+  const narrow = effort.supported && width > 0 && width < NARROW_CHIP
+  const tiny = narrow && width < TINY_CHIP
+  const shownText = (narrow && (chipModel ?? runningModel)) || null
   const chipText = auto
-    ? t('routing.modes.full.label')
+    ? `${t('routing.modes.full.label')}${running}`
     : count === 0
       ? hasSession
         ? `${sessionLabel} › ${t('routing.menu.defaultModel')}`
         : noDefault
           ? t('routing.menu.chipChooseProvider')
-          : t('routing.menu.chipDefault')
+          : `${t('routing.menu.chipDefault')}${running}`
       : count === 1
-        ? `${hasSession ? sessionLabel : firstInstance ? providerDisplayName(firstInstance) : first.provider} › ${nameOf(first.provider, first.model)}`
-        : modeLabel
+        ? `${chipProvider} › ${chipModel}`
+        : `${modeLabel}${running}`
   // A pool ticked across two providers or more is routed like `full` restricted to
   // the pool: PO may move the conversation to the other provider (R-S2). Say it,
   // instead of letting the user believe the chat is pinned to one.
@@ -470,11 +498,11 @@ function RoutingMenu({ sessionId, open, onOpenChange, onNewConversation, autoByD
   const pendingTarget = pendingMove ? nameOf(pendingMove.pick.provider, pendingMove.pick.model) : null
 
   return (
-    <div className="min-w-0">
+    <div className="min-w-0" ref={rootRef}>
       <button
         type="button"
         onClick={() => onOpenChange(isOpen ? null : 'target')}
-        aria-label={`${t('routing.menu.aria')}: ${modeLabel && modeLabel !== chipText ? `${modeLabel} · ` : ''}${chipText}`}
+        aria-label={`${t('routing.menu.aria')}: ${modeLabel && !chipText.startsWith(modeLabel) ? `${modeLabel} · ` : ''}${chipText}${effortAria}`}
         aria-haspopup="true"
         aria-expanded={isOpen}
         ref={chipRef}
@@ -483,12 +511,13 @@ function RoutingMenu({ sessionId, open, onOpenChange, onNewConversation, autoByD
         data-pending-switch={pendingMove ? true : undefined}
         className={CHIP}
       >
-        {!auto && count === 1 && <span className={`w-1.5 h-1.5 rounded-full ${healthDotColor(firstInstance?.health?.status)}`} aria-hidden="true" />}
+        {!auto && count === 1 && !tiny && <span className={`w-1.5 h-1.5 shrink-0 rounded-full ${healthDotColor(firstInstance?.health?.status)}`} aria-hidden="true" />}
         <span className="min-w-0 max-w-[14rem] truncate" title={pendingTarget ? `${chipText} → ${pendingTarget}` : chipText}>
-          {chipText}
+          {shownText ?? chipText}
           {pendingTarget && <span className="text-amber-300"> → {pendingTarget}</span>}
         </span>
-        <ChevronDown className="w-2.5 h-2.5 text-gray-500" aria-hidden="true" />
+        <EffortChipText effort={effort} narrow={narrow} />
+        {!tiny && <ChevronDown className="w-2.5 h-2.5 shrink-0 text-gray-500" aria-hidden="true" />}
       </button>
 
       {/* A refused move is said HERE, under the chip, never in a modal: the conversation is
@@ -558,6 +587,7 @@ function RoutingMenu({ sessionId, open, onOpenChange, onNewConversation, autoByD
               </button>
             </div>
           )}
+          <EffortSection effort={effort} />
           {vaultLocked && (
             <div className="px-3 py-2 border-b border-white/[0.06]">
               <VaultUnlock onUnlocked={() => void refreshProviders()} />

@@ -1,3 +1,4 @@
+import { readModelEfforts } from '@/types/effort'
 import { api, ApiError, buildQuery } from './api'
 import type {
   LlmConsent,
@@ -263,6 +264,9 @@ export function normalizeProviderModel(raw: unknown): ProviderModel | null {
   if (label) model.label = label
   if (obj(m.capabilities)) model.capabilities = m.capabilities as ProviderModel['capabilities']
   if (aliases.length > 0) model.aliases = aliases
+  const efforts = readModelEfforts(m)
+  if (efforts.supported) model.supported_efforts = efforts.supported
+  if (efforts.default) model.default_effort = efforts.default
   const displayName = str(m.display_name)
   if (displayName) model.display_name = displayName
   const source = typeof m.images_source === 'string' && IMAGES_SOURCES.includes(m.images_source as ImagesSource)
@@ -483,6 +487,7 @@ export function normalizeProvidersResponse(raw: unknown): ProvidersResponse {
   }
 
   const out: ProvidersResponse = { providers }
+  if (typeof r.conversation_effort === 'boolean') out.conversation_effort = r.conversation_effort
   if (resolved !== undefined) out.default = resolved
   if (aliases.length > 0) out.aliases = aliases
   const routing = normalizeRoutingSummary(r.routing)
