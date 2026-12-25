@@ -410,12 +410,12 @@ export function WaveView({ data, taskStatuses, planId, planStatus, runId, onLaun
   useEffect(() => {
     const bus = getEventBus()
     const off = bus.on((event: CrudEvent) => {
-      if (event.entity_type === 'task' && event.action === 'updated') {
+      if (event.entity_type === 'task' && (event.action === 'updated' || event.action === 'status_changed')) {
         // Trigger re-render so WaveColumn picks up the new taskStatuses from parent
         setRenderTick((t) => t + 1)
       }
 
-      if (event.entity_type === 'step' && (event.action === 'updated' || event.action === 'created')) {
+      if (event.entity_type === 'step') {
         // Re-fetch steps for the task that owns this step
         const taskId = event.payload?.task_id as string | undefined
         if (taskId && loadedRef.current.has(taskId)) {
