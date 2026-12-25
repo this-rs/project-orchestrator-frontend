@@ -1,4 +1,4 @@
-import { api, buildQuery } from './api'
+import { api, apiRequest, buildQuery } from './api'
 import type {
   Persona,
   PersonaStatus,
@@ -72,14 +72,21 @@ export const personasApi = {
   addFile: (personaId: string, filePath: string, weight?: number) =>
     api.post(`/personas/${personaId}/files`, { file_path: filePath, weight: weight ?? 1.0 }),
 
+  // A path or a name of code does not fit in a URL: the API takes it in the body.
   removeFile: (personaId: string, filePath: string) =>
-    api.delete(`/personas/${personaId}/files/${encodeURIComponent(filePath)}`),
+    apiRequest<void>(`/personas/${personaId}/files`, {
+      method: 'DELETE',
+      body: JSON.stringify({ file_path: filePath }),
+    }),
 
   addFunction: (personaId: string, functionName: string, weight?: number) =>
     api.post(`/personas/${personaId}/functions`, { function_name: functionName, weight: weight ?? 1.0 }),
 
   removeFunction: (personaId: string, functionName: string) =>
-    api.delete(`/personas/${personaId}/functions/${encodeURIComponent(functionName)}`),
+    apiRequest<void>(`/personas/${personaId}/functions`, {
+      method: 'DELETE',
+      body: JSON.stringify({ function_name: functionName }),
+    }),
 
   addNote: (personaId: string, noteId: string, weight?: number) =>
     api.post(`/personas/${personaId}/notes`, { note_id: noteId, weight: weight ?? 1.0 }),
