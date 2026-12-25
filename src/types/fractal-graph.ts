@@ -97,7 +97,7 @@ export const ENTITY_GROUP_CONFIGS: EntityGroupConfig[] = [
     defaultEnabled: true,
     availableAt: ['project', 'plan', 'task'],
     entityTypes: ['note', 'decision', 'constraint'],
-    relationTypes: ['LINKED_TO', 'AFFECTS', 'INFORMED_BY', 'HAS_CONSTRAINT', 'HAS_DECISION'],
+    relationTypes: ['LINKED_TO', 'AFFECTS', 'INFORMED_BY', 'HAS_CONSTRAINT', 'CONSTRAINED_BY', 'HAS_DECISION'],
   },
   {
     id: 'git',
@@ -108,7 +108,7 @@ export const ENTITY_GROUP_CONFIGS: EntityGroupConfig[] = [
     defaultEnabled: true,
     availableAt: ['project', 'plan', 'task'],
     entityTypes: ['commit'],
-    relationTypes: ['TOUCHES', 'CO_CHANGED', 'LINKED_TO_TASK', 'LINKED_TO_PLAN'],
+    relationTypes: ['TOUCHES', 'CO_CHANGED', 'LINKED_TO_TASK', 'LINKED_TO_PLAN', 'RESOLVED_BY', 'RESULTED_IN'],
   },
   {
     id: 'sessions',

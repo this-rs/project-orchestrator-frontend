@@ -156,6 +156,7 @@ export const EDGE_STYLES: Record<IntelligenceRelationType, {
   INCLUDES_ENTITY:  { color: '#E879F9', strokeWidth: 1, strokeDasharray: '4 3' },
   // PM layer
   HAS_CONSTRAINT:    { color: '#DC2626', strokeWidth: 1, strokeDasharray: '4 3' },
+  CONSTRAINED_BY:    { color: '#DC2626', strokeWidth: 1, strokeDasharray: '4 3' },
   HAS_DECISION:      { color: '#8B5CF6', strokeWidth: 1.5 },
   HAS_FEATURE_GRAPH: { color: '#E879F9', strokeWidth: 1.5, strokeDasharray: '6 3' },
   HAS_TASK:          { color: '#10B981', strokeWidth: 1.5 },
@@ -163,8 +164,11 @@ export const EDGE_STYLES: Record<IntelligenceRelationType, {
   TARGETS_MILESTONE: { color: '#F59E0B', strokeWidth: 1.5, strokeDasharray: '6 3' },
   LINKED_TO_TASK:    { color: '#84CC16', strokeWidth: 1, strokeDasharray: '4 4' },
   LINKED_TO_PLAN:    { color: '#84CC16', strokeWidth: 1, strokeDasharray: '4 4' },
+  RESOLVED_BY:       { color: '#84CC16', strokeWidth: 1, strokeDasharray: '4 4' },
+  RESULTED_IN:       { color: '#84CC16', strokeWidth: 1, strokeDasharray: '4 4' },
   // Chat layer
   DISCUSSED:         { color: '#6366F1', strokeWidth: 1, strokeDasharray: '3 3' },
+  SPAWNED_BY:        { color: '#6366F1', strokeWidth: 1.5 },
 }
 
 // ============================================================================
@@ -324,6 +328,7 @@ export const EDGE_RENDER_PRIORITY: IntelligenceRelationType[] = [
   'HAS_STATE',
   'BELONGS_TO_SKILL',
   'HAS_CONSTRAINT',
+  'CONSTRAINED_BY',
   'HAS_DECISION',
   'HAS_FEATURE_GRAPH',
   'HAS_TASK',
@@ -331,6 +336,9 @@ export const EDGE_RENDER_PRIORITY: IntelligenceRelationType[] = [
   'TARGETS_MILESTONE',
   'LINKED_TO_TASK',
   'LINKED_TO_PLAN',
+  'RESOLVED_BY',
+  'RESULTED_IN',
+  'SPAWNED_BY',
   'TOUCHES',
   'DISCUSSED',
 ]

@@ -23,9 +23,16 @@ describe('mergeGraphDelta', () => {
     const out = mergeGraphDelta(base, {
       nodes: [],
       edges: [e('a', 'c')],
-      deleted_edges: [{ source: 'b', target: 'c', edge_type: 'IMPORTS' }],
+      deleted_edges: [{ source: 'b', target: 'c', type: 'IMPORTS' }],
     })
     expect(out.edges.map((x) => `${x.source}>${x.target}`).sort()).toEqual(['a>b', 'a>c'])
+  })
+
+  it('keeps an edge to a node of another group of layers, until it is told gone', () => {
+    const notes = { nodes: [{ ...n('note'), layer: 'knowledge' }], edges: [e('note', 'src/a.rs', 'LINKED_TO')] }
+    expect(mergeGraphDelta(notes, { nodes: [], edges: [] }).edges).toHaveLength(1)
+    const gone = { source: 'note', target: 'src/a.rs', type: 'LINKED_TO' }
+    expect(mergeGraphDelta(notes, { nodes: [], edges: [], deleted_edges: [gone] }).edges).toEqual([])
   })
 
   it('a node deleted then recreated with the same id keeps its newest state', () => {
@@ -51,7 +58,7 @@ describe('mergeEdgeList', () => {
 
   it('upserts and removes by key, without requiring the endpoints to be known', () => {
     const out = mergeEdgeList([x('p1:a', 'p2:b'), x('p1:c', 'p2:d')], [x('p1:e', 'p2:f')], [
-      { source: 'p1:c', target: 'p2:d', edge_type: 'SHARES' },
+      { source: 'p1:c', target: 'p2:d', type: 'SHARES' },
     ])
     expect(out.map((e) => `${e.source}>${e.target}`).sort()).toEqual(['p1:a>p2:b', 'p1:e>p2:f'])
   })

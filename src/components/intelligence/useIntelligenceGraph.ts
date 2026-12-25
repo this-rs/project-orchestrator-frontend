@@ -140,9 +140,9 @@ export async function refreshProjectGraph(
   signal?: AbortSignal,
   now: number = Date.now(),
 ): Promise<CachedProjectGraph> {
-  // A delta cannot see an edge created between two unchanged nodes (documented
-  // by the backend), and every merge re-stamps the cache: without a bound the
-  // gap would never close. A full load every FULL_RELOAD_AFTER_MS closes it.
+  // Every merge re-stamps the cache, so a gap would never close on its own: a
+  // full load every FULL_RELOAD_AFTER_MS bounds it. The backend remembers what it
+  // answered for a little longer than that.
   const withinBound = stale?.loaded_full_at != null && now - stale.loaded_full_at < FULL_RELOAD_AFTER_MS
   if (stale?.synced_at && stale.deletions_tracked !== false && withinBound) {
     try {
