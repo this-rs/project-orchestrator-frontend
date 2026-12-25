@@ -24,7 +24,7 @@ export interface GraphSyncMeta {
   synced_at?: string
   deletions_tracked?: boolean
   deleted_nodes?: { id: string }[]
-  deleted_edges?: { source: string; target: string; edge_type: string }[]
+  deleted_edges?: { source: string; target: string; type: string }[]
 }
 
 export const intelligenceApi = {

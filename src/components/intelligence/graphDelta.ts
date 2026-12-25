@@ -7,10 +7,9 @@
 // and what disappeared. This module folds that answer into the snapshot we
 // already hold, so a refresh costs what changed, not the whole graph.
 //
-// Known limits, from the backend contract (graph_sync.rs): an edge created
-// between two unchanged nodes only arrives with a full reload, and deletions
-// are reliable only when the answer says `deletions_tracked !== false`. The
-// caller must fall back to a full load in that case; this module does not guess.
+// From the backend contract (graph/delta.rs): deletions are reliable only when
+// the answer says `deletions_tracked !== false`. The caller must fall back to a
+// full load otherwise; this module does not guess.
 // ============================================================================
 
 import type { BackendGraphEdge, BackendGraphNode } from '@/types/intelligence'
@@ -22,8 +21,11 @@ export interface GraphSnapshot {
 
 export interface GraphDeltaAnswer extends GraphSnapshot {
   deleted_nodes?: { id: string }[]
-  deleted_edges?: { source: string; target: string; edge_type: string }[]
+  deleted_edges?: DeletedEdge[]
 }
+
+/** An edge that disappeared, named as the edges themselves are (`type`, not `edge_type`). */
+export type DeletedEdge = Pick<BackendGraphEdge, 'source' | 'target' | 'type'>
 
 /** Identity of an edge, as the backend keys it: endpoints plus relation type. */
 export function edgeKey(e: { source: string; target: string; type: string }): string {
@@ -33,7 +35,9 @@ export function edgeKey(e: { source: string; target: string; type: string }): st
 /**
  * Fold `delta` into `base`. Deletions go first, then upserts, so a node that
  * vanished and came back with the same id is kept at its newest state. An edge
- * whose endpoint is no longer in the graph is dropped with it.
+ * goes with a deleted endpoint — but an endpoint this snapshot does not hold is
+ * no reason to drop it: the layers are loaded in groups (`progressiveGroups`),
+ * and the link of a note to a file comes with the notes, not with the files.
  */
 export function mergeGraphDelta(base: GraphSnapshot, delta: GraphDeltaAnswer): GraphSnapshot {
   const nodes = new Map(base.nodes.map((n) => [n.id, n] as const))
@@ -41,10 +45,11 @@ export function mergeGraphDelta(base: GraphSnapshot, delta: GraphDeltaAnswer): G
   for (const n of delta.nodes) nodes.set(n.id, n)
 
   const edges = new Map(base.edges.map((e) => [edgeKey(e), e] as const))
-  for (const d of delta.deleted_edges ?? []) edges.delete(edgeKey({ ...d, type: d.edge_type }))
+  for (const d of delta.deleted_edges ?? []) edges.delete(edgeKey(d))
   for (const e of delta.edges) edges.set(edgeKey(e), e)
 
-  const kept = [...edges.values()].filter((e) => nodes.has(e.source) && nodes.has(e.target))
+  const gone = new Set((delta.deleted_nodes ?? []).map((d) => d.id).filter((id) => !nodes.has(id)))
+  const kept = [...edges.values()].filter((e) => !gone.has(e.source) && !gone.has(e.target))
   return { nodes: [...nodes.values()], edges: kept }
 }
 
@@ -72,10 +77,10 @@ export function progressiveGroups(layers: string[]): string[][] {
 export function mergeEdgeList(
   base: readonly BackendGraphEdge[],
   delta: readonly BackendGraphEdge[],
-  deleted: readonly { source: string; target: string; edge_type: string }[] = [],
+  deleted: readonly DeletedEdge[] = [],
 ): BackendGraphEdge[] {
   const edges = new Map(base.map((e) => [edgeKey(e), e] as const))
-  for (const d of deleted) edges.delete(edgeKey({ ...d, type: d.edge_type }))
+  for (const d of deleted) edges.delete(edgeKey(d))
   for (const e of delta) edges.set(edgeKey(e), e)
   return [...edges.values()]
 }
