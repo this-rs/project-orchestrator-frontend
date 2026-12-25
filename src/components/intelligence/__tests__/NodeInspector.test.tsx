@@ -229,6 +229,9 @@ describe('FileContextCard', () => {
     commitsApi.getFileCoChangers.mockResolvedValue({ items: [{ file_path: 'src/b.rs', co_change_count: 4 }, { file_path: 'c.rs', co_change_count: 1 }] })
     renderInspector({ entityType: 'file', label: 'a.rs', path: 'src/a.rs', language: 'rust' })
     expect(await screen.findByText('Central file')).toBeTruthy()
+    // It imports four files, and three import it.
+    expect(screen.getByText('4 imports')).toBeTruthy()
+    expect(screen.getByText('3 dependents')).toBeTruthy()
     expect(await screen.findByText('run')).toBeTruthy()
     expect(screen.getByText('L10')).toBeTruthy()
     expect(screen.getByText('content of fn1')).toBeTruthy()

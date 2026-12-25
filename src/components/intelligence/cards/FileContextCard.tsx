@@ -206,7 +206,7 @@ function FileContextCardComponent({ data, entityId }: FileContextCardProps) {
       const results = await Promise.allSettled([
         // 1. Node importance (PageRank, betweenness, risk)
         projectSlug
-          ? codeApi.getNodeImportance({ project_slug: projectSlug, node_path: filePath, node_type: 'File' })
+          ? codeApi.getNodeImportance({ project_slug: projectSlug, node_path: filePath, node_type: 'file' })
           : Promise.reject('no project'),
         // 2. File symbols (functions)
         codeApi.getFileSymbols(filePath),
@@ -313,11 +313,11 @@ function FileContextCardComponent({ data, entityId }: FileContextCardProps) {
         <div className="flex items-center gap-3">
           <span className="inline-flex items-center gap-1 text-[10px] text-slate-400">
             <ArrowDownRight size={10} className="text-emerald-500" />
-            {t('intelGraph.fileCard.imports', { n: metrics.in_degree })}
+            {t('intelGraph.fileCard.imports', { n: metrics.out_degree })}
           </span>
           <span className="inline-flex items-center gap-1 text-[10px] text-slate-400">
             <ArrowUpRight size={10} className="text-blue-500" />
-            {t('intelGraph.fileCard.dependents', { n: metrics.out_degree })}
+            {t('intelGraph.fileCard.dependents', { n: metrics.in_degree })}
           </span>
           {metrics.clustering_coefficient != null && (
             <span className="text-[10px] text-slate-500">

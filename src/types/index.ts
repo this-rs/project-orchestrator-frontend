@@ -606,7 +606,9 @@ export interface NodeImportanceMetrics {
   betweenness?: number
   clustering_coefficient?: number | null
   community_id?: number | null
+  /** How many files import it, or how many functions call it. */
   in_degree: number
+  /** How many files it imports, or how many functions it calls. */
   out_degree: number
 }
 
