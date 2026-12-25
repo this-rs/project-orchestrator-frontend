@@ -275,9 +275,16 @@ export const attentionApi = {
     return runnerApi.startRun(planId, cwd, projectSlug)
   },
 
-  /** Accept / reject an RFC (FSM transition) or a decision (status). */
-  decide: (kind: 'rfc' | 'decision', id: string, verdict: Verdict): Promise<unknown> =>
-    kind === 'rfc'
-      ? rfcApi.transition(id, verdict)
-      : decisionsApi.update(id, { status: verdict === 'accept' ? 'accepted' : 'deprecated' }),
+  /**
+   * Accept / reject an RFC (FSM transition) or a decision (status). Only an RFC under review can be accepted: one
+   * that is still proposed goes under review first, whoever accepts it has just reviewed it.
+   */
+  decide: async (kind: 'rfc' | 'decision', id: string, verdict: Verdict): Promise<unknown> => {
+    if (kind === 'decision') return decisionsApi.update(id, { status: verdict === 'accept' ? 'accepted' : 'deprecated' })
+    if (verdict === 'accept') {
+      const rfc = await rfcApi.get(id)
+      if ((rfc.current_state ?? rfc.status) === 'proposed') await rfcApi.transition(id, 'submit_review')
+    }
+    return rfcApi.transition(id, verdict)
+  },
 }
