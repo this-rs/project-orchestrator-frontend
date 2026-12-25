@@ -53,6 +53,7 @@ export default {
   detail: {
     loadFailed: 'प्रोजेक्ट लोड नहीं हो सका',
     codebaseSynced: 'कोडबेस सिंक हो गया',
+    syncGoesOn: 'कोड अभी पढ़ा जा रहा है। पूरा होने पर प्रोजेक्ट में दिखेगा।',
     syncFailed: 'प्रोजेक्ट सिंक नहीं हो सका',
     pathCopied: 'पाथ कॉपी हो गया',
     pathCopyFailed: 'पाथ कॉपी नहीं हो सका',

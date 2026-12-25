@@ -53,6 +53,7 @@ export default {
   detail: {
     loadFailed: 'Không thể tải dự án',
     codebaseSynced: 'Đã đồng bộ mã nguồn',
+    syncGoesOn: 'Mã nguồn vẫn đang được đọc. Dự án sẽ hiển thị khi hoàn tất.',
     syncFailed: 'Không thể đồng bộ dự án',
     pathCopied: 'Đã sao chép đường dẫn',
     pathCopyFailed: 'Không thể sao chép đường dẫn',

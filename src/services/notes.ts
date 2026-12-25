@@ -77,7 +77,8 @@ export const notesApi = {
     api.post(`/notes/${noteId}/links`, { entity_type: entityType, entity_id: entityId }),
 
   unlinkFromEntity: (noteId: string, entityType: string, entityId: string) =>
-    api.delete(`/notes/${noteId}/links/${entityType}/${entityId}`),
+    // One segment of the path: a file has slashes.
+    api.delete(`/notes/${noteId}/links/${entityType}/${encodeURIComponent(entityId)}`),
 
   // Context notes (propagated through graph)
   getContextNotes: (

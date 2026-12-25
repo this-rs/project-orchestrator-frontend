@@ -49,6 +49,7 @@ export default {
   detail: {
     loadFailed: '无法加载项目',
     codebaseSynced: '代码库已同步',
+    syncGoesOn: '代码仍在读取，完成后项目会显示。',
     syncFailed: '同步项目失败',
     pathCopied: '路径已复制',
     pathCopyFailed: '无法复制路径',

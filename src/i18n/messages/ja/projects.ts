@@ -56,6 +56,7 @@ export default {
   detail: {
     loadFailed: 'プロジェクトを読み込めませんでした',
     codebaseSynced: 'コードベースを同期しました',
+    syncGoesOn: 'コードの読み取りはまだ続いています。終わるとプロジェクトに表示されます。',
     syncFailed: 'プロジェクトを同期できませんでした',
     pathCopied: 'パスをコピーしました',
     pathCopyFailed: 'パスをコピーできませんでした',

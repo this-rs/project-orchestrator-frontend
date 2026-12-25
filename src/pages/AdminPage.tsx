@@ -185,7 +185,8 @@ function SyncWatchersSection() {
     setSyncing(true)
     try {
       const res = await adminApi.syncDirectory({ path: syncPath.trim() })
-      toast.success(t('admin.sync.synced', { synced: res.files_synced, skipped: res.files_skipped, deleted: res.files_deleted }))
+      if ('status' in res) toast.info(t('projects.detail.syncGoesOn'))
+      else toast.success(t('admin.sync.synced', { synced: res.files_synced, skipped: res.files_skipped, deleted: res.files_deleted }))
       setSyncPath('')
     } catch (err) {
       toast.error(err instanceof Error ? err.message : t('admin.sync.syncFailed'))

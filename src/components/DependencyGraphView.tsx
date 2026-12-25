@@ -20,6 +20,7 @@ import { useT } from '@/i18n'
 import { activeTranslator } from '@/i18n/active'
 import { iconButton } from '@/components/ui/classes'
 import { useWorkspaceSlug } from '@/hooks'
+import { statusNow } from '@/utils/crudStatus'
 import { workspacePath } from '@/utils/paths'
 import { tasksApi, notesApi, getEventBus } from '@/services'
 import type { DependencyGraph, DependencyGraphStep, TaskStatus, StepStatus, ActiveAgentInfo, CrudEvent } from '@/types'
@@ -649,15 +650,15 @@ export function TaskDrawer({ taskId, onClose, onOpenFullPage }: TaskDrawerProps)
   useEffect(() => {
     const bus = getEventBus()
     const off = bus.on((event: CrudEvent) => {
-      if (event.entity_type === 'step' && event.action === 'updated') {
+      if (event.entity_type === 'step') {
         const stepId = event.entity_id
-        const newStatus = event.payload?.status as DrawerStep['status'] | undefined
+        const newStatus = statusNow(event) as DrawerStep['status'] | undefined
         if (newStatus) {
           setSteps((prev) => prev.map((s) => (s.id === stepId ? { ...s, status: newStatus } : s)))
         }
       }
-      if (event.entity_type === 'task' && event.entity_id === taskId && event.action === 'updated') {
-        const newStatus = event.payload?.status as TaskStatus | undefined
+      if (event.entity_type === 'task' && event.entity_id === taskId) {
+        const newStatus = statusNow(event) as TaskStatus | undefined
         if (newStatus) {
           setTask((prev) => prev ? { ...prev, status: newStatus } : prev)
         }
@@ -902,8 +903,8 @@ export function DependencyGraphView({ graph, taskStatuses, onNodeSelect, onNodeD
   useEffect(() => {
     const bus = getEventBus()
     const off = bus.on((event: CrudEvent) => {
-      if (event.entity_type === 'task' && event.action === 'updated') {
-        const newStatus = event.payload?.status as TaskStatus | undefined
+      if (event.entity_type === 'task') {
+        const newStatus = statusNow(event) as TaskStatus | undefined
         if (newStatus) {
           setLiveStatuses((prev) => {
             const next = new Map(prev)
@@ -912,9 +913,9 @@ export function DependencyGraphView({ graph, taskStatuses, onNodeSelect, onNodeD
           })
         }
       }
-      if (event.entity_type === 'step' && (event.action === 'updated' || event.action === 'progress')) {
+      if (event.entity_type === 'step') {
         const taskId = event.payload?.task_id as string | undefined
-        const newStatus = event.payload?.status as string | undefined
+        const newStatus = statusNow(event)
 
         // Update individual step status
         if (newStatus && taskId) {
