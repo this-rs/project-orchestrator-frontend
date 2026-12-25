@@ -1,8 +1,5 @@
 import { api, buildQuery, ApiError, NonJsonResponseError } from './api'
 import type {
-  FunctionNode,
-  StructNode,
-  TraitNode,
   CodeCommunities,
   CodeHealth,
   NodeImportance,
@@ -12,6 +9,7 @@ import type {
   ClassHierarchy,
   SubclassesResponse,
   InterfaceImplementorsResponse,
+  ProcessDetail,
   ProcessesResponse,
   EntryPointsResponse,
 } from '@/types'
@@ -33,29 +31,28 @@ export interface SearchResult {
   score: number
 }
 
+/** What a file holds. */
 interface FileSymbols {
-  functions: FunctionNode[]
-  structs: StructNode[]
-  traits: TraitNode[]
-}
-
-interface FileDependencies {
+  path: string
+  language: string
+  functions: {
+    name: string
+    signature: string
+    line: number
+    is_async: boolean
+    is_public: boolean
+    complexity: number
+    docstring: string | null
+  }[]
+  structs: { name: string; line: number; is_public: boolean; docstring: string | null }[]
   imports: string[]
-  dependents: string[]
-}
-
-interface CallGraphNode {
-  name: string
-  file_path: string
-  calls: string[]
-  called_by: string[]
 }
 
 export interface ImpactAnalysis {
-  direct_dependents: string[]
-  transitive_dependents: string[]
-  affected_tests: string[]
-  risk_score: number
+  directly_affected: string[]
+  transitively_affected: string[]
+  test_files_affected: string[]
+  risk_level: 'low' | 'medium' | 'high' | 'critical'
   /**
    * Set on the empty result of a target the code graph does not know (the
    * backend answers 404 `file not found in graph`). Empty lists alone read as
@@ -73,7 +70,7 @@ export interface ArchitectureOverview {
     function_count: number
     struct_count: number
   }[]
-  modules: { path: string; files: number; public_api: string[] }[]
+  modules: { path: string; files: number; functions?: number }[]
   orphan_files: string[]
 }
 
@@ -113,35 +110,17 @@ function isUnknownGraphTarget(error: unknown): boolean {
 }
 
 export const codeApi = {
-  // Search
-  search: (query: string, params: { language?: string; limit?: number; project_slug?: string; workspace_slug?: string } = {}) =>
-    api.get<SearchResult[]>(`/code/search${buildQuery({ query, ...params })}`),
-
-  searchInProject: (
-    projectSlug: string,
+  // The answer is `{ hits, ranked }`: `ranked` has the same files.
+  search: async (
     query: string,
-    params: { language?: string; limit?: number } = {}
-  ) =>
-    api.get<SearchResult[]>(
-      `/projects/${projectSlug}/code/search${buildQuery({ query, ...params })}`
-    ),
+    params: { language?: string; limit?: number; project_slug?: string; workspace_slug?: string } = {},
+  ) => {
+    const found = await api.get<{ hits: SearchResult[] }>(`/code/search${buildQuery({ query, ...params })}`)
+    return found.hits
+  },
 
-  // Symbols
   getFileSymbols: (filePath: string) =>
     api.get<FileSymbols>(`/code/symbols/${encodeURIComponent(filePath)}`),
-
-  findReferences: (symbol: string, limit?: number) =>
-    api.get<{ items: { file_path: string; line: number; context: string }[] }>(
-      `/code/references${buildQuery({ symbol, limit })}`
-    ),
-
-  // Dependencies
-  getFileDependencies: (filePath: string) =>
-    api.get<FileDependencies>(`/code/dependencies/${encodeURIComponent(filePath)}`),
-
-  // Call graph
-  getCallGraph: (functionName: string, limit?: number) =>
-    api.get<{ nodes: CallGraphNode[] }>(`/code/callgraph${buildQuery({ function: functionName, limit })}`),
 
   // Impact analysis. A target the graph does not know is an empty result, not
   // an error, flagged `not_in_graph` (no widget reads the flag yet: an unknown
@@ -153,10 +132,10 @@ export const codeApi = {
     } catch (error) {
       if (isUnknownGraphTarget(error)) {
         return {
-          direct_dependents: [],
-          transitive_dependents: [],
-          affected_tests: [],
-          risk_score: 0,
+          directly_affected: [],
+          transitively_affected: [],
+          test_files_affected: [],
+          risk_level: 'low',
           not_in_graph: true,
         }
       }
@@ -167,26 +146,6 @@ export const codeApi = {
   // Architecture
   getArchitecture: (params: { project_slug?: string; workspace_slug?: string } = {}) =>
     api.get<ArchitectureOverview>(`/code/architecture${buildQuery(params)}`),
-
-  // Similar code
-  findSimilarCode: (snippet: string, limit?: number) =>
-    api.post<{ items: SearchResult[] }>('/code/similar', { snippet, limit }),
-
-  // Traits & Implementations
-  findTraitImplementations: (traitName: string, limit?: number) =>
-    api.get<{ items: { type_name: string; file_path: string; line: number }[] }>(
-      `/code/trait-impls${buildQuery({ trait_name: traitName, limit })}`
-    ),
-
-  findTypeTraits: (typeName: string, limit?: number) =>
-    api.get<{ items: { trait_name: string; file_path: string; line: number }[] }>(
-      `/code/type-traits${buildQuery({ type_name: typeName, limit })}`
-    ),
-
-  getImplBlocks: (typeName: string, limit?: number) =>
-    api.get<{ items: { file_path: string; line_start: number; line_end: number; methods: string[] }[] }>(
-      `/code/impl-blocks${buildQuery({ type_name: typeName, limit })}`
-    ),
 
   // ── Structural Analytics ──────────────────────────────────────────────
 
@@ -228,7 +187,7 @@ export const codeApi = {
     api.get<ProcessesResponse>(`/code/processes${buildQuery(params)}`),
 
   getProcessDetail: (params: { process_id: string }) =>
-    api.get(`/code/processes/detail${buildQuery(params)}`),
+    api.get<ProcessDetail>(`/code/processes/detail${buildQuery(params)}`),
 
   getEntryPoints: (params: { project_slug: string; limit?: number }) =>
     api.get<EntryPointsResponse>(`/code/entry-points${buildQuery(params)}`),

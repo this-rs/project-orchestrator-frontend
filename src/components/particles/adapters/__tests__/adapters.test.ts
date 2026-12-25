@@ -99,10 +99,10 @@ describe('communitiesToEmbeddings', () => {
 
 describe('impactToAttention', () => {
   const mockImpact: ImpactAnalysis = {
-    direct_dependents: ['src/core/engine.ts', 'src/core/pool.ts'],
-    transitive_dependents: ['src/ui/app.ts', 'src/ui/page.ts'],
-    affected_tests: ['test/engine.test.ts'],
-    risk_score: 0.7,
+    directly_affected: ['src/core/engine.ts', 'src/core/pool.ts'],
+    transitively_affected: ['src/ui/app.ts', 'src/ui/page.ts'],
+    test_files_affected: ['test/engine.test.ts'],
+    risk_level: 'high',
   };
 
   it('maps direct dependents with decreasing scores starting at 1', () => {
@@ -142,13 +142,13 @@ describe('impactToAttention', () => {
 
   it('filters out tokens with score <= 0', () => {
     const bigImpact: ImpactAnalysis = {
-      direct_dependents: Array.from({ length: 30 }, (_, i) => `f${i}.ts`),
-      transitive_dependents: Array.from(
+      directly_affected: Array.from({ length: 30 }, (_, i) => `f${i}.ts`),
+      transitively_affected: Array.from(
         { length: 30 },
         (_, i) => `t${i}.ts`,
       ),
-      affected_tests: [],
-      risk_score: 0.9,
+      test_files_affected: [],
+      risk_level: 'high',
     };
     const result = impactToAttention(bigImpact);
     expect(result.relevantTokens.every((t) => t.score > 0)).toBe(true);
@@ -165,10 +165,10 @@ describe('impactToAttention', () => {
 
   it('handles empty impact', () => {
     const empty: ImpactAnalysis = {
-      direct_dependents: [],
-      transitive_dependents: [],
-      affected_tests: [],
-      risk_score: 0,
+      directly_affected: [],
+      transitively_affected: [],
+      test_files_affected: [],
+      risk_level: 'low',
     };
     const result = impactToAttention(empty);
     expect(result.totalTokens).toBe(0);

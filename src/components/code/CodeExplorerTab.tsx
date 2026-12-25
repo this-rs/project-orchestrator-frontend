@@ -33,8 +33,7 @@ export function CodeExplorerTab({ projectSlug, workspaceSlug, onOpenFile }: Code
     try {
       const project_slug = projectSlug ?? undefined
       const workspace_slug = projectSlug ? undefined : workspaceSlug
-      const response = await codeApi.search(searchQuery, { project_slug, workspace_slug })
-      setSearchResults(Array.isArray(response) ? response : [])
+      setSearchResults(await codeApi.search(searchQuery, { project_slug, workspace_slug }))
       setSearched(true)
     } catch {
       setSearchError(t('code.common.backendUnreachable'))

@@ -8,7 +8,6 @@ export default {
     dependent: { one: '{n} Abhängiger', other: '{n} Abhängige' },
     import: { one: '{n} Import', other: '{n} Importe' },
     symbol: { one: '{n} Symbol', other: '{n} Symbole' },
-    publicSymbol: { one: '{n} öffentliches Symbol', other: '{n} öffentliche Symbole' },
     commit: { one: '{n} Commit', other: '{n} Commits' },
     note: { one: '{n} Notiz', other: '{n} Notizen' },
     decision: { one: '{n} Entscheidung', other: '{n} Entscheidungen' },
@@ -126,19 +125,11 @@ export default {
     detectDone: 'Prozesserkennung abgeschlossen',
     detectFailed: 'Prozesserkennung fehlgeschlagen',
     detect: 'Prozesse erkennen',
-    entry: {
-      main: 'Main-Funktionen',
-      handler: 'HTTP-Handler',
-      cli: 'CLI-Befehle',
-      event: 'Event-Handler',
-      other: 'Weitere Einstiegspunkte',
-    },
     entryPoints: 'Einstiegspunkte',
     entryPointsDescription:
       'Wo die Ausführung beginnt: Main-Funktionen, HTTP-Handler, CLI-Befehle, Event-Handler.',
     noEntryPoints: 'Keine Einstiegspunkte gefunden',
     noEntryPointsDescription: '„Prozesse erkennen“ durchsucht dafür die Codebasis.',
-    entryScore: 'Einstiegs-Score',
     detected: 'Erkannte Prozesse',
     detectedDescription:
       'Von den Einstiegspunkten aus nachverfolgte Geschäftsabläufe. Öffnen Sie einen, um seinen Schritten zu folgen.',

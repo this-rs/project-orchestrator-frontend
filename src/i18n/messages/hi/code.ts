@@ -8,7 +8,6 @@ export default {
     dependent: { one: '{n} निर्भर', other: '{n} निर्भर' },
     import: { one: '{n} इम्पोर्ट', other: '{n} इम्पोर्ट' },
     symbol: { one: '{n} सिंबल', other: '{n} सिंबल' },
-    publicSymbol: { one: '{n} सार्वजनिक सिंबल', other: '{n} सार्वजनिक सिंबल' },
     commit: { one: '{n} कमिट', other: '{n} कमिट' },
     note: { one: '{n} नोट', other: '{n} नोट्स' },
     decision: { one: '{n} निर्णय', other: '{n} निर्णय' },
@@ -125,19 +124,11 @@ export default {
     detectDone: 'प्रक्रिया पहचान पूरी हुई',
     detectFailed: 'प्रक्रिया पहचान विफल रही',
     detect: 'प्रक्रियाएँ पहचानें',
-    entry: {
-      main: 'main फ़ंक्शन',
-      handler: 'HTTP हैंडलर',
-      cli: 'CLI कमांड',
-      event: 'इवेंट हैंडलर',
-      other: 'अन्य प्रवेश बिंदु',
-    },
     entryPoints: 'प्रवेश बिंदु',
     entryPointsDescription:
       'जहाँ से निष्पादन शुरू होता है: main फ़ंक्शन, HTTP हैंडलर, CLI कमांड, इवेंट हैंडलर।',
     noEntryPoints: 'कोई प्रवेश बिंदु नहीं मिला',
     noEntryPointsDescription: 'प्रक्रियाएँ पहचानें कोडबेस में उन्हें खोजता है।',
-    entryScore: 'प्रवेश स्कोर',
     detected: 'पहचानी गई प्रक्रियाएँ',
     detectedDescription:
       'प्रवेश बिंदुओं से ट्रेस किए गए बिज़नेस फ़्लो। चरण देखने के लिए कोई एक खोलें।',

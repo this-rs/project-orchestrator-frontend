@@ -1,4 +1,4 @@
-import { useState, useEffect, useCallback, useMemo } from 'react'
+import { useState, useEffect, useCallback } from 'react'
 import { Play } from 'lucide-react'
 import {
   Button,
@@ -7,43 +7,20 @@ import {
   EntityListSkeleton,
   EntityRow,
   ErrorState,
-  ListGroup,
   Section,
   SkeletonLine,
   focusRing,
-  groupBy,
   textLink,
 } from '@/components/ui'
 import { useToast } from '@/hooks'
 import { useT } from '@/i18n'
-import { fmt } from '@/utils/fmt'
 import { useCodeCount } from './useCodeCount'
 import { codeApi } from '@/services'
-import type { EntryPoint, ProcessSummary } from '@/types'
+import type { EntryPoint, ProcessStep, ProcessSummary } from '@/types'
 
 interface CodeProcessesTabProps {
   projectSlug: string | null
   onOpenFile: (path: string) => void
-}
-
-interface ProcessStep {
-  function_name: string
-  file_path: string
-  order: number
-}
-
-const ENTRY_TYPE_ORDER = ['main', 'handler', 'cli', 'event', 'other'] as const
-type EntryType = (typeof ENTRY_TYPE_ORDER)[number]
-const entryType = (ep: EntryPoint): EntryType => {
-  const t = (ep.type ?? '').toLowerCase()
-  return (ENTRY_TYPE_ORDER as readonly string[]).includes(t) ? (t as EntryType) : 'other'
-}
-
-/** `crate::api::handlers::login` / `src/a/b.rs::f` → last segment. */
-function shortName(id: string): string {
-  if (!id) return '—'
-  const parts = id.split(/::|\//)
-  return parts[parts.length - 1] || id
 }
 
 export function CodeProcessesTab({ projectSlug, onOpenFile }: CodeProcessesTabProps) {
@@ -104,8 +81,7 @@ export function CodeProcessesTab({ projectSlug, onOpenFile }: CodeProcessesTabPr
     setExpandedProcess(processId)
     setLoadingSteps(true)
     try {
-      const data = await codeApi.getProcessDetail({ process_id: processId })
-      const steps = (data as { steps?: ProcessStep[] })?.steps ?? []
+      const { steps } = await codeApi.getProcessDetail({ process_id: processId })
       setProcessSteps([...steps].sort((a, b) => a.order - b.order))
     } catch {
       setProcessSteps([])
@@ -113,8 +89,6 @@ export function CodeProcessesTab({ projectSlug, onOpenFile }: CodeProcessesTabPr
       setLoadingSteps(false)
     }
   }
-
-  const entryGroups = useMemo(() => groupBy(entryPoints, entryType, ENTRY_TYPE_ORDER), [entryPoints])
 
   if (!projectSlug) {
     return (
@@ -145,21 +119,18 @@ export function CodeProcessesTab({ projectSlug, onOpenFile }: CodeProcessesTabPr
         {entryPoints.length === 0 ? (
           <EmptyState size="sm" title={t('code.processes.noEntryPoints')} description={t('code.processes.noEntryPointsDescription')} />
         ) : (
-          <div>
-            {entryGroups.map(({ key, items }) => (
-              <ListGroup key={key} title={t(`code.processes.entry.${key}`)} count={items.length} collapsible defaultOpen={entryGroups.length <= 2}>
-                {items.map((ep) => (
-                  <EntityRow
-                    key={ep.id}
-                    title={<span className="font-mono">{shortName(ep.id)}</span>}
-                    ariaLabel={ep.id}
-                    description={ep.id !== shortName(ep.id) ? <span className="font-mono break-all">{ep.id}</span> : undefined}
-                    trailing={<span title={t('code.processes.entryScore')}>{fmt(ep.score, 2)}</span>}
-                  />
-                ))}
-              </ListGroup>
+          <EntityList aria-label={t('code.processes.entryPoints')}>
+            {entryPoints.map((ep) => (
+              <EntityRow
+                key={ep.id}
+                title={<span className="font-mono">{ep.name}</span>}
+                ariaLabel={ep.name}
+                onClick={() => onOpenFile(ep.file_path)}
+                description={<span className="font-mono break-all">{ep.file_path}</span>}
+                trailing={<span title={t('code.communities.outDegree')}>{ep.out_degree}</span>}
+              />
             ))}
-          </div>
+          </EntityList>
         )}
       </Section>
 
@@ -186,7 +157,7 @@ export function CodeProcessesTab({ projectSlug, onOpenFile }: CodeProcessesTabPr
                   selected={open}
                   expanded={open}
                   chevron
-                  trailing={count('step', proc.total)}
+                  trailing={count('step', proc.step_count)}
                 >
                   {open &&
                     (loadingSteps ? (
@@ -200,8 +171,8 @@ export function CodeProcessesTab({ projectSlug, onOpenFile }: CodeProcessesTabPr
                     ) : (
                       <ol className="space-y-2 border-l border-white/[0.08] ml-1 pl-3" aria-label={t('code.processes.stepsOf', { name: proc.label || proc.id })}>
                         {processSteps.map((step, idx) => (
-                          <li key={`${step.function_name}-${idx}`} className="min-w-0">
-                            <span className="block font-mono text-sm text-gray-200 break-all">{step.function_name}</span>
+                          <li key={`${step.function_id}-${idx}`} className="min-w-0">
+                            <span className="block font-mono text-sm text-gray-200 break-all">{step.name}</span>
                             <button
                               type="button"
                               onClick={() => onOpenFile(step.file_path)}

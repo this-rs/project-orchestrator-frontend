@@ -8,7 +8,6 @@ export default {
     dependent: { one: '{n} mục phụ thuộc', other: '{n} mục phụ thuộc' },
     import: { one: '{n} import', other: '{n} import' },
     symbol: { one: '{n} ký hiệu', other: '{n} ký hiệu' },
-    publicSymbol: { one: '{n} ký hiệu công khai', other: '{n} ký hiệu công khai' },
     commit: { one: '{n} commit', other: '{n} commit' },
     note: { one: '{n} ghi chú', other: '{n} ghi chú' },
     decision: { one: '{n} quyết định', other: '{n} quyết định' },
@@ -122,19 +121,11 @@ export default {
     detectDone: 'Đã phát hiện xong quy trình',
     detectFailed: 'Phát hiện quy trình thất bại',
     detect: 'Phát hiện quy trình',
-    entry: {
-      main: 'Hàm main',
-      handler: 'Trình xử lý HTTP',
-      cli: 'Lệnh CLI',
-      event: 'Trình xử lý sự kiện',
-      other: 'Điểm vào khác',
-    },
     entryPoints: 'Điểm vào',
     entryPointsDescription:
       'Nơi quá trình thực thi bắt đầu: hàm main, trình xử lý HTTP, lệnh CLI, trình xử lý sự kiện.',
     noEntryPoints: 'Không tìm thấy điểm vào',
     noEntryPointsDescription: 'Phát hiện quy trình sẽ quét mã nguồn để tìm chúng.',
-    entryScore: 'Điểm vào',
     detected: 'Quy trình đã phát hiện',
     detectedDescription:
       'Các luồng nghiệp vụ được lần theo từ các điểm vào. Mở một luồng để theo dõi các bước.',

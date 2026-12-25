@@ -8,7 +8,6 @@ export default {
     dependent: { one: 'Залежних: {n}', other: 'Залежних: {n}' },
     import: { one: 'Імпортів: {n}', other: 'Імпортів: {n}' },
     symbol: { one: 'Символів: {n}', other: 'Символів: {n}' },
-    publicSymbol: { one: 'Публічних символів: {n}', other: 'Публічних символів: {n}' },
     commit: { one: 'Комітів: {n}', other: 'Комітів: {n}' },
     note: { one: 'Нотаток: {n}', other: 'Нотаток: {n}' },
     decision: { one: 'Рішень: {n}', other: 'Рішень: {n}' },
@@ -123,19 +122,11 @@ export default {
     detectDone: 'Виявлення процесів завершено',
     detectFailed: 'Не вдалося виявити процеси',
     detect: 'Виявити процеси',
-    entry: {
-      main: 'Функції main',
-      handler: 'HTTP-обробники',
-      cli: 'CLI-команди',
-      event: 'Обробники подій',
-      other: 'Інші точки входу',
-    },
     entryPoints: 'Точки входу',
     entryPointsDescription:
       'Звідки починається виконання: функції main, HTTP-обробники, CLI-команди, обробники подій.',
     noEntryPoints: 'Точки входу не знайдено',
     noEntryPointsDescription: 'Функція «Виявити процеси» скануює кодову базу та знаходить їх.',
-    entryScore: 'Оцінка точки входу',
     detected: 'Виявлені процеси',
     detectedDescription:
       'Бізнес-потоки, простежені від точок входу. Відкрийте будь-який, щоб побачити його кроки.',

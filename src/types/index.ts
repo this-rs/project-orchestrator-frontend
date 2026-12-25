@@ -523,8 +523,9 @@ export interface CodeHealth {
   orphan_files: string[]
   orphan_file_count: number
   coupling_metrics?: CouplingMetrics | null
-  circular_dependencies: string[]
-  circular_dependency_count: number
+  /** Files that import each other in a circle. Null when it could not be computed. */
+  circular_dependencies: string[][] | null
+  circular_dependency_count: number | null
   hotspots: ChangeHotspot[]
   knowledge_gaps: KnowledgeGap[]
   risk_assessment: RiskAssessmentSummary | null
@@ -605,7 +606,9 @@ export interface NodeImportanceMetrics {
   betweenness?: number
   clustering_coefficient?: number | null
   community_id?: number | null
+  /** How many files import it, or how many functions call it. */
   in_degree: number
+  /** How many files it imports, or how many functions it calls. */
   out_degree: number
 }
 
@@ -636,22 +639,32 @@ export interface NodeImportance {
 
 // --- Heritage (Class Hierarchy) ---
 
+/** A type of the code, and the file it is in. */
+export interface CodeType {
+  name: string
+  path: string | null
+}
+
+/** One that a class extends, or that extends it: `depth` is how many classes away. */
+export interface RelatedClass extends CodeType {
+  depth: number
+}
+
 export interface ClassHierarchy {
   type_name: string
-  parents: string[]
-  children: string[]
-  depth: number
+  parents: RelatedClass[]
+  children: RelatedClass[]
 }
 
 export interface SubclassesResponse {
   class_name: string
-  subclasses: string[]
+  subclasses: RelatedClass[]
   total: number
 }
 
 export interface InterfaceImplementorsResponse {
   interface_name: string
-  implementors: string[]
+  implementors: CodeType[]
   total: number
 }
 
@@ -660,7 +673,19 @@ export interface InterfaceImplementorsResponse {
 export interface ProcessSummary {
   id: string
   label: string
-  total: number
+  process_type: string
+  step_count: number
+}
+
+export interface ProcessStep {
+  function_id: string
+  name: string
+  file_path: string
+  order: number
+}
+
+export interface ProcessDetail extends Omit<ProcessSummary, 'step_count'> {
+  steps: ProcessStep[]
 }
 
 export interface ProcessesResponse {
@@ -668,10 +693,13 @@ export interface ProcessesResponse {
   total: number
 }
 
+/** A function that nothing calls, and that calls others: `out_degree` is how many. */
 export interface EntryPoint {
   id: string
-  score: number
-  type?: string
+  name: string
+  file_path: string
+  in_degree: number
+  out_degree: number
 }
 
 export interface EntryPointsResponse {

@@ -8,7 +8,6 @@ export default {
     dependent: { one: '{n} dépendant', other: '{n} dépendants' },
     import: { one: '{n} import', other: '{n} imports' },
     symbol: { one: '{n} symbole', other: '{n} symboles' },
-    publicSymbol: { one: '{n} symbole public', other: '{n} symboles publics' },
     commit: { one: '{n} commit', other: '{n} commits' },
     note: { one: '{n} note', other: '{n} notes' },
     decision: { one: '{n} décision', other: '{n} décisions' },
@@ -126,19 +125,11 @@ export default {
     detectDone: 'Détection des processus terminée',
     detectFailed: 'Échec de la détection des processus',
     detect: 'Détecter les processus',
-    entry: {
-      main: 'Fonctions main',
-      handler: 'Handlers HTTP',
-      cli: 'Commandes CLI',
-      event: "Handlers d'événements",
-      other: "Autres points d'entrée",
-    },
     entryPoints: "Points d'entrée",
     entryPointsDescription:
       "Là où l'exécution démarre : fonctions main, handlers HTTP, commandes CLI, handlers d'événements.",
     noEntryPoints: "Aucun point d'entrée trouvé",
     noEntryPointsDescription: 'Détecter les processus parcourt le code pour les trouver.',
-    entryScore: "Score d'entrée",
     detected: 'Processus détectés',
     detectedDescription:
       "Flux métier tracés depuis les points d'entrée. Ouvrez-en un pour suivre ses étapes.",

@@ -8,7 +8,6 @@ export default {
     dependent: { one: '{n} dependente', other: '{n} dependentes' },
     import: { one: '{n} importação', other: '{n} importações' },
     symbol: { one: '{n} símbolo', other: '{n} símbolos' },
-    publicSymbol: { one: '{n} símbolo público', other: '{n} símbolos públicos' },
     commit: { one: '{n} commit', other: '{n} commits' },
     note: { one: '{n} nota', other: '{n} notas' },
     decision: { one: '{n} decisão', other: '{n} decisões' },
@@ -125,19 +124,11 @@ export default {
     detectDone: 'Detecção de processos concluída',
     detectFailed: 'A detecção de processos falhou',
     detect: 'Detectar processos',
-    entry: {
-      main: 'Funções main',
-      handler: 'Handlers HTTP',
-      cli: 'Comandos CLI',
-      event: 'Handlers de eventos',
-      other: 'Outros pontos de entrada',
-    },
     entryPoints: 'Pontos de entrada',
     entryPointsDescription:
       'Onde a execução começa: funções main, handlers HTTP, comandos CLI, handlers de eventos.',
     noEntryPoints: 'Nenhum ponto de entrada encontrado',
     noEntryPointsDescription: 'Detectar processos varre o código atrás deles.',
-    entryScore: 'Pontuação de entrada',
     detected: 'Processos detectados',
     detectedDescription:
       'Fluxos de negócio rastreados a partir dos pontos de entrada. Abra um para acompanhar suas etapas.',

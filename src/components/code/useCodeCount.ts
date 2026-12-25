@@ -7,7 +7,6 @@ export type CodeCountKey =
   | 'dependent'
   | 'import'
   | 'symbol'
-  | 'publicSymbol'
   | 'commit'
   | 'note'
   | 'decision'

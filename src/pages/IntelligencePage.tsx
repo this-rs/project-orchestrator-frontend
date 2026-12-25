@@ -626,7 +626,7 @@ export function IntelligencePage() {
               },
             ]}
           />
-          {health && health.circular_dependency_count > 0 && (
+          {!!health?.circular_dependency_count && (
             <p className={`px-1 text-xs ${TONE_CLASSES.danger.text}`}>{health.circular_dependency_count === 1 ? t('intelPage.fabric.circularOne', { count: 1 }) : t('intelPage.fabric.circularOther', { count: health.circular_dependency_count })}</p>
           )}
           {health?.coupling_metrics?.most_coupled_file && (

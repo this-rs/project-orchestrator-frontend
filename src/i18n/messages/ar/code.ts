@@ -8,7 +8,6 @@ export default {
     dependent: { one: 'المعتمدون: {n}', other: 'المعتمدون: {n}' },
     import: { one: 'الاستيرادات: {n}', other: 'الاستيرادات: {n}' },
     symbol: { one: 'الرموز: {n}', other: 'الرموز: {n}' },
-    publicSymbol: { one: 'الرموز العامة: {n}', other: 'الرموز العامة: {n}' },
     commit: { one: 'الإيداعات: {n}', other: 'الإيداعات: {n}' },
     note: { one: 'الملاحظات: {n}', other: 'الملاحظات: {n}' },
     decision: { one: 'القرارات: {n}', other: 'القرارات: {n}' },
@@ -119,19 +118,11 @@ export default {
     detectDone: 'اكتمل اكتشاف العمليات',
     detectFailed: 'فشل اكتشاف العمليات',
     detect: 'اكتشاف العمليات',
-    entry: {
-      main: 'دوال main',
-      handler: 'معالجات HTTP',
-      cli: 'أوامر CLI',
-      event: 'معالجات الأحداث',
-      other: 'نقاط دخول أخرى',
-    },
     entryPoints: 'نقاط الدخول',
     entryPointsDescription:
       'حيث يبدأ التنفيذ: دوال main، ومعالجات HTTP، وأوامر CLI، ومعالجات الأحداث.',
     noEntryPoints: 'لم يُعثر على نقاط دخول',
     noEntryPointsDescription: 'يفحص «اكتشاف العمليات» قاعدة الشيفرة بحثًا عنها.',
-    entryScore: 'درجة نقطة الدخول',
     detected: 'العمليات المكتشفة',
     detectedDescription:
       'مسارات عمل متتبَّعة انطلاقًا من نقاط الدخول. افتح أيًّا منها لمتابعة خطواته.',

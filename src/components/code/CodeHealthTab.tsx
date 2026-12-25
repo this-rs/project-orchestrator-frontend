@@ -188,8 +188,8 @@ export function CodeHealthTab({ projectSlug, onOpenFile }: CodeHealthTabProps) {
           },
           {
             label: t('code.healthTab.circularDeps'),
-            value: health.circular_dependency_count,
-            tone: health.circular_dependency_count > 0 ? 'danger' : 'success',
+            value: health.circular_dependency_count ?? '—',
+            tone: health.circular_dependency_count == null ? undefined : health.circular_dependency_count > 0 ? 'danger' : 'success',
           },
         ]}
       />
@@ -236,9 +236,10 @@ export function CodeHealthTab({ projectSlug, onOpenFile }: CodeHealthTabProps) {
       {circular.length > 0 && (
         <Section title={t('code.healthTab.circularDependencies')} count={circular.length} collapsible defaultOpen={false}>
           <EntityList aria-label={t('code.healthTab.circularDependencies')}>
-            {circular.map((c, i) => (
-              <EntityRow key={`${c}-${i}`} title={<span className="font-mono break-all">{c}</span>} ariaLabel={c} />
-            ))}
+            {circular.map((files) => {
+              const circle = files.map((file) => stripBase(file, basePath)).join(' → ')
+              return <EntityRow key={circle} title={<span className="font-mono break-all">{circle}</span>} ariaLabel={circle} />
+            })}
           </EntityList>
         </Section>
       )}

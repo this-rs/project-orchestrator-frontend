@@ -181,8 +181,8 @@ interface FileContextCardProps {
 interface FunctionInfo {
   name: string
   is_async?: boolean
-  visibility?: string
-  line_start?: number
+  is_public?: boolean
+  line?: number
 }
 
 function FileContextCardComponent({ data, entityId }: FileContextCardProps) {
@@ -206,7 +206,7 @@ function FileContextCardComponent({ data, entityId }: FileContextCardProps) {
       const results = await Promise.allSettled([
         // 1. Node importance (PageRank, betweenness, risk)
         projectSlug
-          ? codeApi.getNodeImportance({ project_slug: projectSlug, node_path: filePath, node_type: 'File' })
+          ? codeApi.getNodeImportance({ project_slug: projectSlug, node_path: filePath, node_type: 'file' })
           : Promise.reject('no project'),
         // 2. File symbols (functions)
         codeApi.getFileSymbols(filePath),
@@ -226,8 +226,8 @@ function FileContextCardComponent({ data, entityId }: FileContextCardProps) {
           (syms.functions ?? []).map((f) => ({
             name: f.name,
             is_async: f.is_async,
-            visibility: f.visibility,
-            line_start: f.line_start,
+            is_public: f.is_public,
+            line: f.line,
           })),
         )
       }
@@ -313,11 +313,11 @@ function FileContextCardComponent({ data, entityId }: FileContextCardProps) {
         <div className="flex items-center gap-3">
           <span className="inline-flex items-center gap-1 text-[10px] text-slate-400">
             <ArrowDownRight size={10} className="text-emerald-500" />
-            {t('intelGraph.fileCard.imports', { n: metrics.in_degree })}
+            {t('intelGraph.fileCard.imports', { n: metrics.out_degree })}
           </span>
           <span className="inline-flex items-center gap-1 text-[10px] text-slate-400">
             <ArrowUpRight size={10} className="text-blue-500" />
-            {t('intelGraph.fileCard.dependents', { n: metrics.out_degree })}
+            {t('intelGraph.fileCard.dependents', { n: metrics.in_degree })}
           </span>
           {metrics.clustering_coefficient != null && (
             <span className="text-[10px] text-slate-500">
@@ -350,7 +350,7 @@ function FileContextCardComponent({ data, entityId }: FileContextCardProps) {
                 className="flex items-center gap-1.5 px-2 py-0.5 rounded hover:bg-slate-800/60 group"
               >
                 <span className="text-[9px] text-slate-600 font-mono min-w-[10px]">
-                  {fn.visibility === 'pub' ? (
+                  {fn.is_public ? (
                     <span className="text-emerald-600">+</span>
                   ) : (
                     <span className="text-slate-700">-</span>
@@ -362,8 +362,8 @@ function FileContextCardComponent({ data, entityId }: FileContextCardProps) {
                 {fn.is_async && (
                   <span className="text-[8px] text-cyan-600 font-medium">async</span>
                 )}
-                {fn.line_start != null && (
-                  <span className="text-[8px] text-slate-700 font-mono">L{fn.line_start}</span>
+                {fn.line != null && (
+                  <span className="text-[8px] text-slate-700 font-mono">L{fn.line}</span>
                 )}
               </div>
             ))}

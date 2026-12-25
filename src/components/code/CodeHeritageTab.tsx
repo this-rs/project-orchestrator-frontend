@@ -15,7 +15,7 @@ import {
 } from '@/components/ui'
 import type { TabItem } from '@/components/ui'
 import { codeApi } from '@/services'
-import type { ClassHierarchy, SubclassesResponse, InterfaceImplementorsResponse } from '@/types'
+import type { ClassHierarchy, CodeType, SubclassesResponse, InterfaceImplementorsResponse } from '@/types'
 import { ViewTabs } from '@/components/ui'
 import { useT } from '@/i18n'
 
@@ -148,13 +148,14 @@ function HierarchyView({ data }: { data: ClassHierarchy }) {
   if (data.parents.length === 0 && data.children.length === 0) {
     return <EmptyState size="sm" title={t('code.heritage.noRelatives', { name: data.type_name })} />
   }
+  const depth = Math.max(...[...data.parents, ...data.children].map((relative) => relative.depth))
   return (
     <div className="space-y-6">
       {data.parents.length > 0 && (
         <Section title={t('code.heritage.parents')} count={data.parents.length} description={t('code.heritage.parentsDescription')}>
           <EntityList aria-label={t('code.heritage.parentClasses')}>
             {data.parents.map((parent) => (
-              <EntityRow key={parent} title={<Mono>{parent}</Mono>} ariaLabel={parent} meta={[t('code.heritage.extends')]} />
+              <TypeRow key={`${parent.path}:${parent.name}`} type={parent} meta={[t('code.heritage.extends')]} />
             ))}
           </EntityList>
         </Section>
@@ -163,14 +164,14 @@ function HierarchyView({ data }: { data: ClassHierarchy }) {
       <div className={`${surface} flex flex-wrap items-center gap-2 px-3 py-2 md:px-4`}>
         <StatusDot tone="progress" label={t('code.heritage.searchedType')} />
         <span className="font-mono text-sm text-gray-100 break-all">{data.type_name}</span>
-        <span className={`${metaText} ml-auto tabular-nums`}>{t('code.heritage.depth', { n: data.depth })}</span>
+        <span className={`${metaText} ml-auto tabular-nums`}>{t('code.heritage.depth', { n: depth })}</span>
       </div>
 
       {data.children.length > 0 && (
         <Section title={t('code.heritage.children')} count={data.children.length}>
           <EntityList aria-label={t('code.heritage.childClasses')}>
             {data.children.map((child) => (
-              <EntityRow key={child} title={<Mono>{child}</Mono>} ariaLabel={child} meta={[t('code.heritage.extendedBy')]} />
+              <TypeRow key={`${child.path}:${child.name}`} type={child} meta={[t('code.heritage.extendedBy')]} />
             ))}
           </EntityList>
         </Section>
@@ -179,7 +180,18 @@ function HierarchyView({ data }: { data: ClassHierarchy }) {
   )
 }
 
-function NameList({ title, items, total, empty }: { title: React.ReactNode; items: string[]; total: number; empty: string }) {
+function TypeRow({ type, meta }: { type: CodeType; meta?: string[] }) {
+  return (
+    <EntityRow
+      title={<Mono>{type.name}</Mono>}
+      ariaLabel={type.name}
+      description={type.path ? <Mono>{type.path}</Mono> : undefined}
+      meta={meta}
+    />
+  )
+}
+
+function NameList({ title, items, total, empty }: { title: React.ReactNode; items: CodeType[]; total: number; empty: string }) {
   const { t } = useT()
   return (
     <Section title={title} count={total}>
@@ -187,8 +199,8 @@ function NameList({ title, items, total, empty }: { title: React.ReactNode; item
         <EmptyState size="sm" title={empty} />
       ) : (
         <EntityList aria-label={t('code.heritage.results')}>
-          {items.map((name) => (
-            <EntityRow key={name} title={<Mono>{name}</Mono>} ariaLabel={name} />
+          {items.map((item) => (
+            <TypeRow key={`${item.path}:${item.name}`} type={item} />
           ))}
         </EntityList>
       )}

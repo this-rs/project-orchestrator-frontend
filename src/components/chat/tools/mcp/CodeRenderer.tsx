@@ -1,5 +1,6 @@
 /**
- * CodeRenderer — views for code exploration MCP tools.
+ * CodeRenderer — views for code exploration MCP tools. What a tool answers is what the API answers
+ * (`docs/api/reference.md` of the backend, « Code Exploration »): the names below are its names.
  *
  * Handles: search_code, search_project_code, search_workspace_code,
  * get_file_symbols, find_references, get_call_graph, analyze_impact,
@@ -73,8 +74,9 @@ function HighlightedSnippet({ snippet, filePath }: { snippet: string; filePath: 
 
 function SearchResults({ data }: { data: unknown }) {
   const { t } = useT()
-  // Result is typically an array of search hits
-  const items = Array.isArray(data) ? data as Record<string, unknown>[] : []
+  // `{ hits }`, or the files alone: the search of a project, and the similar code.
+  const found = (data as { hits?: unknown } | null)?.hits ?? data
+  const items = Array.isArray(found) ? found as Record<string, unknown>[] : []
   if (items.length === 0) {
     return <div className="text-gray-600 italic">{t('chatA-tools.code.noResults')}</div>
   }
@@ -92,7 +94,7 @@ function SearchResults({ data }: { data: unknown }) {
             const filePath = (doc.file_path ?? doc.path ?? '') as string
             const name = (doc.name ?? doc.symbol_name ?? '') as string
             const kind = (doc.kind ?? doc.symbol_type ?? '') as string
-            const snippet = (doc.docstrings ?? doc.body ?? doc.content ?? '') as string
+            const snippet = (doc.docstrings ?? doc.snippet ?? doc.body ?? doc.content ?? '') as string
 
             return (
               <div key={i} className="px-2 py-1.5 hover:bg-white/[0.02] rounded">
@@ -251,17 +253,18 @@ function CallGraphNode({ item, direction }: { item: Record<string, unknown>; dir
   )
 }
 
-/** Normalize call graph items: strings → { name: string }, objects pass through */
-function normalizeCallGraphItems(raw: unknown[]): Record<string, unknown>[] {
-  return raw.map((item) =>
-    typeof item === 'string' ? { name: item } : (item as Record<string, unknown>),
-  )
+/** One side of the calls: those that are one call away say their file, and come before the farther ones. */
+function callsOf(names: unknown, details: unknown): Record<string, unknown>[] {
+  const near = (details ?? []) as { name: string; file_path: string }[]
+  const known = new Set(near.map((call) => call.name))
+  const far = ((names ?? []) as string[]).filter((name) => !known.has(name))
+  return [...near, ...far.map((name) => ({ name, depth: 1 }))]
 }
 
 function CallGraph({ data }: { data: Record<string, unknown> }) {
   const { t } = useT()
-  const callers = normalizeCallGraphItems((data.callers ?? data.called_by ?? []) as unknown[])
-  const callees = normalizeCallGraphItems((data.callees ?? data.calls ?? []) as unknown[])
+  const callers = callsOf(data.callers, data.caller_details)
+  const callees = callsOf(data.callees, data.callee_details)
 
   return (
     <McpContainer>
@@ -299,22 +302,26 @@ function CallGraph({ data }: { data: Record<string, unknown> }) {
 }
 
 // ---------------------------------------------------------------------------
-// Impact analysis (analyze_impact)
+// Impact analysis (analyze_impact), and how much a node counts (get_node_importance)
 // ---------------------------------------------------------------------------
 
 function ImpactAnalysis({ data }: { data: Record<string, unknown> }) {
   const { t } = useT()
-  const impactLevel = (data.impact_level ?? data.level ?? '') as string
-  const target = data.target as string | undefined
+  const riskLevel = (data.risk_level ?? '') as string
+  const target = (data.target ?? data.node) as string | undefined
   const callerCount = data.caller_count as number | undefined
-  const depFiles = (data.dependent_files ?? []) as string[]
+  const says = (data.suggestion ?? data.summary) as string | undefined
+  const direct = (data.directly_affected ?? []) as string[]
+  const farther = ((data.transitively_affected ?? []) as string[]).filter((file) => !direct.includes(file))
+  const affected = [...direct, ...farther]
 
   return (
     <McpContainer>
       <div className="flex items-center gap-2">
         {target && <span className="font-mono text-gray-300">{target}</span>}
-        {impactLevel && <StatusBadge status={impactLevel} />}
+        {riskLevel && <StatusBadge status={riskLevel} />}
       </div>
+      {says && <div className="text-[11px] text-gray-500 mt-0.5">{says}</div>}
 
       <div className="space-y-0.5 mt-1">
         {callerCount != null && (
@@ -322,12 +329,14 @@ function ImpactAnalysis({ data }: { data: Record<string, unknown> }) {
             <span className="text-gray-600">{t('chatA-tools.code.callersColon')}</span> {callerCount}
           </div>
         )}
-        {depFiles.length > 0 && (
+        {affected.length > 0 && (
           <div>
-            <SectionHeader count={depFiles.length}>{t('chatA-tools.code.dependentFiles')}</SectionHeader>
+            <SectionHeader count={affected.length}>{t('chatA-tools.code.dependentFiles')}</SectionHeader>
             <div className="space-y-0.5 max-h-32 overflow-y-auto">
-              {depFiles.map((f, i) => (
-                <div key={i} className="font-mono text-[10px] text-gray-500 px-2">{f}</div>
+              {affected.map((file, i) => (
+                <div key={file} className={`font-mono text-[10px] px-2 ${i < direct.length ? 'text-gray-400' : 'text-gray-600'}`}>
+                  {file}
+                </div>
               ))}
             </div>
           </div>
@@ -343,29 +352,21 @@ function ImpactAnalysis({ data }: { data: Record<string, unknown> }) {
 
 function Architecture({ data }: { data: Record<string, unknown> }) {
   const { t } = useT()
-  const rawFiles = (data.top_files ?? data.files ?? []) as Record<string, unknown>[]
-  const languages = data.languages as Record<string, unknown> | undefined
-
-  // Sort files by connection count descending
-  const files = [...rawFiles].sort((a, b) => {
-    const ca = (typeof a.connections === 'number' ? a.connections : typeof a.count === 'number' ? a.count : 0) as number
-    const cb = (typeof b.connections === 'number' ? b.connections : typeof b.count === 'number' ? b.count : 0) as number
-    return cb - ca
-  })
-
-  // Compute max connections for proportional bar
-  const maxConnections = files.reduce((max, f) => {
-    const c = (typeof f.connections === 'number' ? f.connections : typeof f.count === 'number' ? f.count : 0) as number
-    return Math.max(max, c)
-  }, 1) // min 1 to avoid division by zero
+  const languages = (data.languages ?? []) as { language: string; file_count: number }[]
+  const keyFiles = (data.key_files ?? []) as { path: string; imports: number; dependents: number }[]
+  const files = keyFiles
+    .map((file) => ({ path: file.path, connections: file.imports + file.dependents }))
+    .sort((a, b) => b.connections - a.connections)
+  // At least 1: it divides.
+  const maxConnections = Math.max(1, ...files.map((file) => file.connections))
 
   return (
     <McpContainer>
-      {languages && Object.keys(languages).length > 0 && (
+      {languages.length > 0 && (
         <div className="flex flex-wrap gap-1.5 mb-1">
-          {Object.entries(languages).map(([lang, count]) => (
-            <span key={lang} className="px-1.5 py-0.5 rounded text-[10px] bg-indigo-900/30 text-indigo-400 border border-indigo-800/20">
-              {lang}: {typeof count === 'number' ? count : String(count)}
+          {languages.map(({ language, file_count }) => (
+            <span key={language} className="px-1.5 py-0.5 rounded text-[10px] bg-indigo-900/30 text-indigo-400 border border-indigo-800/20">
+              {language}: {file_count}
             </span>
           ))}
         </div>
@@ -379,13 +380,11 @@ function Architecture({ data }: { data: Record<string, unknown> }) {
               items={files}
               limit={8}
               label={t('chatA-tools.code.label.files')}
-              renderItem={(f, i) => {
-                const connections = (typeof f.connections === 'number' ? f.connections : typeof f.count === 'number' ? f.count : 0) as number
-                const filePath = (f.path ?? f.file_path ?? '') as string
+              renderItem={({ path, connections }) => {
                 const barWidth = Math.round((connections / maxConnections) * 100)
 
                 return (
-                  <div key={i} className="flex items-center gap-2 px-2 py-0.5 text-[11px] group" title={filePath}>
+                  <div key={path} className="flex items-center gap-2 px-2 py-0.5 text-[11px] group" title={path}>
                     <span className="font-mono text-gray-600 shrink-0 w-6 text-right">
                       {connections}
                     </span>
@@ -395,7 +394,7 @@ function Architecture({ data }: { data: Record<string, unknown> }) {
                         style={{ width: `${barWidth}%` }}
                       />
                     </div>
-                    <span className="font-mono text-gray-400 truncate">{basename(filePath)}</span>
+                    <span className="font-mono text-gray-400 truncate">{basename(path)}</span>
                   </div>
                 )
               }}
@@ -411,17 +410,13 @@ function Architecture({ data }: { data: Record<string, unknown> }) {
 // Trait implementations / type traits / impl blocks
 // ---------------------------------------------------------------------------
 
-function SymbolList({ data, kind }: { data: unknown; kind: 'implementations' | 'traits' | 'impls' }) {
+/** Under which name the API gives each. */
+const LISTED = { implementations: 'implementors', traits: 'traits', impls: 'impl_blocks' } as const
+
+function SymbolList({ data, kind }: { data: unknown; kind: keyof typeof LISTED }) {
   const { t } = useT()
   const label = t(`chatA-tools.code.symbols.${kind}`)
-  const items = Array.isArray(data)
-    ? data as Record<string, unknown>[]
-    : (data as Record<string, unknown>)?.implementations
-      ?? (data as Record<string, unknown>)?.traits
-      ?? (data as Record<string, unknown>)?.impls
-      ?? []
-
-  const list = Array.isArray(items) ? items as Record<string, unknown>[] : []
+  const list = ((data as Record<string, unknown> | null)?.[LISTED[kind]] ?? []) as Record<string, unknown>[]
 
   if (list.length === 0) {
     return <div className="text-gray-600 italic">{t(`chatA-tools.code.symbolsNone.${kind}`)}</div>
@@ -432,13 +427,18 @@ function SymbolList({ data, kind }: { data: unknown; kind: 'implementations' | '
       <SectionHeader count={list.length}>{label}</SectionHeader>
       <div className="space-y-0.5 max-h-48 overflow-y-auto">
         {list.map((item, i) => {
-          const name = (item.name ?? item.type_name ?? item.trait_name ?? '') as string
+          // A block that implements no trait has no name.
+          const name = (item.name ?? item.type_name ?? item.trait_name ?? 'impl') as string
           const filePath = (item.file_path ?? '') as string
+          const methods = (item.methods ?? []) as string[]
           return (
             <div key={i} className="flex items-center gap-2 px-2 py-0.5 text-[11px]">
               <span className="font-mono text-gray-300">{name}</span>
               {filePath && (
                 <span className="font-mono text-gray-600 text-[10px]">{basename(filePath)}</span>
+              )}
+              {methods.length > 0 && (
+                <span className="font-mono text-gray-600 text-[10px] truncate">{methods.join(', ')}</span>
               )}
             </div>
           )
@@ -465,8 +465,8 @@ function FileDepItem({ path }: { path: string }) {
 
 function FileDependencies({ data }: { data: Record<string, unknown> }) {
   const { t } = useT()
-  const imports = (data.imports ?? []) as string[]
-  const dependents = (data.dependents ?? data.imported_by ?? []) as string[]
+  const imports = ((data.imports ?? []) as { path: string }[]).map((file) => file.path)
+  const dependents = ((data.imported_by ?? []) as { path: string }[]).map((file) => file.path)
 
   return (
     <McpContainer>
@@ -518,10 +518,12 @@ const CODE_RENDERERS: Record<string, React.ComponentType<{ data: unknown }>> = {
   find_type_traits: ({ data }) => <SymbolList data={data} kind="traits" />,
   get_impl_blocks: ({ data }) => <SymbolList data={data} kind="impls" />,
   get_file_dependencies: ({ data }) => <FileDependencies data={(data ?? {}) as Record<string, unknown>} />,
-  // GDS tools — use generic architecture view as fallback
-  get_code_communities: ({ data }) => <Architecture data={(data ?? {}) as Record<string, unknown>} />,
-  get_code_health: ({ data }) => <Architecture data={(data ?? {}) as Record<string, unknown>} />,
   get_node_importance: ({ data }) => <ImpactAnalysis data={(data ?? {}) as Record<string, unknown>} />,
+}
+
+/** Whether an action has a view of its own. The others are shown as they are. */
+export function hasCodeView(action: string): boolean {
+  return action in CODE_RENDERERS
 }
 
 export function CodeRenderer({ action, parsed }: { action: string; parsed: unknown; toolInput?: Record<string, unknown> }) {

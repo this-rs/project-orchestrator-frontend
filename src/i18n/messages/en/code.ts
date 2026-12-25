@@ -6,7 +6,6 @@ export default {
     dependent: { one: '{n} dependent', other: '{n} dependents' },
     import: { one: '{n} import', other: '{n} imports' },
     symbol: { one: '{n} symbol', other: '{n} symbols' },
-    publicSymbol: { one: '{n} public symbol', other: '{n} public symbols' },
     commit: { one: '{n} commit', other: '{n} commits' },
     note: { one: '{n} note', other: '{n} notes' },
     decision: { one: '{n} decision', other: '{n} decisions' },
@@ -118,19 +117,11 @@ export default {
     detectDone: 'Process detection finished',
     detectFailed: 'Process detection failed',
     detect: 'Detect processes',
-    entry: {
-      main: 'Main functions',
-      handler: 'HTTP handlers',
-      cli: 'CLI commands',
-      event: 'Event handlers',
-      other: 'Other entry points',
-    },
     entryPoints: 'Entry points',
     entryPointsDescription:
       'Where execution starts: main functions, HTTP handlers, CLI commands, event handlers.',
     noEntryPoints: 'No entry points found',
     noEntryPointsDescription: 'Detect processes scans the codebase for them.',
-    entryScore: 'Entry score',
     detected: 'Detected processes',
     detectedDescription:
       'Business flows traced from the entry points. Open one to follow its steps.',

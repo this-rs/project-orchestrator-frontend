@@ -27,10 +27,10 @@ describe('codeApi.analyzeImpact', () => {
     const result = await codeApi.analyzeImpact('src/unknown.rs')
 
     expect(result).toEqual({
-      direct_dependents: [],
-      transitive_dependents: [],
-      affected_tests: [],
-      risk_score: 0,
+      directly_affected: [],
+      transitively_affected: [],
+      test_files_affected: [],
+      risk_level: 'low',
       not_in_graph: true,
     })
   })
@@ -58,10 +58,10 @@ describe('codeApi.analyzeImpact', () => {
 
   it('keeps an analysed file with no dependents distinct from an unknown one', async () => {
     vi.spyOn(api, 'get').mockResolvedValue({
-      direct_dependents: [],
-      transitive_dependents: [],
-      affected_tests: [],
-      risk_score: 0,
+      directly_affected: [],
+      transitively_affected: [],
+      test_files_affected: [],
+      risk_level: 'low',
     })
 
     const result = await codeApi.analyzeImpact('/repo/app/src/leaf.rs')
@@ -95,10 +95,10 @@ describe('codeApi.analyzeImpact', () => {
     vi.spyOn(api, 'get')
       .mockRejectedValueOnce(new ApiError(404, NOT_IN_GRAPH_BODY))
       .mockResolvedValueOnce({
-        direct_dependents: ['a.rs'],
-        transitive_dependents: [],
-        affected_tests: [],
-        risk_score: 3,
+        directly_affected: ['a.rs'],
+        transitively_affected: [],
+        test_files_affected: [],
+        risk_level: 'medium',
       })
 
     const results = await Promise.all(
@@ -106,6 +106,6 @@ describe('codeApi.analyzeImpact', () => {
     )
 
     expect(results[0].not_in_graph).toBe(true)
-    expect(results[1]).toMatchObject({ direct_dependents: ['a.rs'], risk_score: 3 })
+    expect(results[1]).toMatchObject({ directly_affected: ['a.rs'], risk_level: 'medium' })
   })
 })
