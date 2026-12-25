@@ -18,6 +18,7 @@ import {
   EntityRenderer,
   ChatRenderer,
   CodeRenderer,
+  hasCodeView,
   ProgressRenderer,
   parseResult,
   ErrorDisplay,
@@ -174,6 +175,7 @@ export function McpToolRenderer(props: ToolRendererProps) {
       rendered = <ChatRenderer action={effectiveAction} parsed={parsed} toolInput={toolInput} />
       break
     case 'code':
+      if (!hasCodeView(effectiveAction)) return <GenericMcpView {...props} />
       rendered = <CodeRenderer action={effectiveAction} parsed={parsed} toolInput={toolInput} />
       break
     case 'progress':

@@ -221,8 +221,8 @@ describe('FileContextCard', () => {
     })
     codeApi.getFileSymbols.mockResolvedValue({
       functions: [
-        { name: 'run', is_async: true, visibility: 'pub', line_start: 10 },
-        { name: 'helper', visibility: 'private' },
+        { name: 'run', is_async: true, is_public: true, line: 10 },
+        { name: 'helper', is_async: false, is_public: false, line: 20 },
       ],
     })
     notesApi.getEntityNotes.mockResolvedValue({ items: [note('fn1'), note('fn2', { note_type: 'odd', importance: 'odd', tags: [] })] })
@@ -230,6 +230,7 @@ describe('FileContextCard', () => {
     renderInspector({ entityType: 'file', label: 'a.rs', path: 'src/a.rs', language: 'rust' })
     expect(await screen.findByText('Central file')).toBeTruthy()
     expect(await screen.findByText('run')).toBeTruthy()
+    expect(screen.getByText('L10')).toBeTruthy()
     expect(screen.getByText('content of fn1')).toBeTruthy()
     expect(screen.getByText('b.rs')).toBeTruthy()
   })

@@ -4,7 +4,7 @@ import { Provider, createStore } from 'jotai'
 import { MemoryRouter } from 'react-router-dom'
 import type { ReactNode } from 'react'
 import { EntityRenderer } from '../EntityRenderer'
-import { CodeRenderer } from '../CodeRenderer'
+import { CodeRenderer, hasCodeView } from '../CodeRenderer'
 
 function mount(node: ReactNode) {
   return render(
@@ -150,88 +150,143 @@ describe('CodeRenderer', () => {
     expect(container.innerHTML).toBe('')
   })
 
-  it('renders search results and copies a path', () => {
+  // The parsed values below are what the API answers, field for field: `docs/api/reference.md` of the backend.
+  it('renders the results of every search and copies a path', () => {
     Object.assign(navigator, { clipboard: { writeText: () => Promise.resolve() } })
+    const document = (path: string) => ({
+      id: path, path, language: 'rust', symbols: ['run'], docstrings: `Says ${path}`, signatures: [], imports: [], project_id: 'p', project_slug: 'app',
+    })
     mount(
       <>
-        <CodeRenderer action="search_code" parsed={[]} />
+        <CodeRenderer action="search_code" parsed={{ hits: [], ranked: { items: [] } }} />
+        <CodeRenderer action="search_code" parsed={{ hits: [{ document: document('src/a.rs'), score: 0.9 }], ranked: { items: [] } }} />
+        <CodeRenderer action="search_project_code" parsed={[document('src/b.rs')]} />
         <CodeRenderer
-          action="search_code"
-          parsed={[
-            { document: { file_path: 'src/a.rs', name: 'runAll', kind: 'function', docstrings: 'fn run() {\n  let x = 1;\n}' } },
-            { path: 'src/b.ts', symbol_name: 'go', symbol_type: 'fn', content: 'const a = 1' },
-          ]}
+          action="find_similar_code"
+          parsed={[{ path: 'src/c.rs', line_start: 0, line_end: 0, snippet: 'Looks like it', similarity: 0.4 }]}
         />
       </>,
     )
-    expect(screen.getByText('runAll')).toBeTruthy()
-    expect(screen.getByText('src/a.rs')).toBeTruthy()
+    for (const path of ['src/a.rs', 'src/b.rs', 'src/c.rs']) expect(screen.getByText(path)).toBeTruthy()
+    expect(screen.getAllByText('No results')).toHaveLength(1)
     fireEvent.click(screen.getAllByTitle(/copy/i)[0])
   })
 
   it('renders file symbols', () => {
     mount(
       <>
-        <CodeRenderer action="get_file_symbols" parsed={{}} />
-        <CodeRenderer action="get_file_symbols" parsed={{ functions: ['main', { name: 'helper' }], structs: [{ symbol_name: 'Thing' }] }} />
+        <CodeRenderer action="get_file_symbols" parsed={{ path: 'src/e.rs', language: 'rust', functions: [], structs: [], traits: [], enums: [], imports: [] }} />
+        <CodeRenderer
+          action="get_file_symbols"
+          parsed={{
+            path: 'src/a.rs',
+            language: 'rust',
+            functions: [{ name: 'main', signature: 'fn main()', line: 3, is_async: false, is_public: false, complexity: 1, docstring: null }],
+            structs: [{ name: 'Thing', line: 9, is_public: true, docstring: null }],
+            traits: ['Store'],
+            enums: ['Level'],
+            imports: ['std::io'],
+          }}
+        />
       </>,
     )
-    expect(screen.getByText('main')).toBeTruthy()
-    expect(screen.getByText('Thing')).toBeTruthy()
+    for (const name of ['main', 'Thing', 'Store', 'Level', 'No symbols found']) expect(screen.getByText(name)).toBeTruthy()
   })
 
   it('renders references grouped by file', () => {
+    const reference = (line: number, context: string, reference_type: string) => ({ file_path: 'src/x.rs', line, context, reference_type })
     mount(
       <>
-        <CodeRenderer action="find_references" parsed={{ references: [] }} />
+        <CodeRenderer action="find_references" parsed={{ references: [], ranked: { items: [] } }} />
         <CodeRenderer
           action="find_references"
-          parsed={{ references: [{ file_path: 'src/x.rs', line: 4, context: 'call x' }, { file_path: 'src/x.rs', line: 9, ref_type: 'import' }, { line: 1 }] }}
+          parsed={{ references: [reference(4, 'called from run', 'call'), reference(9, 'imported via crate::x', 'import')], ranked: { items: [] } }}
         />
       </>,
     )
-    expect(screen.getByText('call x')).toBeTruthy()
+    expect(screen.getByText('called from run')).toBeTruthy()
     expect(screen.getByText(':9')).toBeTruthy()
   })
 
-  it('renders a call graph and its empty state', () => {
+  it('renders a call graph, the nearest calls with their file, and its empty state', () => {
+    const none = { name: 'alone', file_path: 'src/z.rs', line: 1, defined_in: [], depth: 2, callers: [], callees: [] }
     mount(
       <>
-        <CodeRenderer action="get_call_graph" parsed={{ callers: ['a', { name: 'b', file_path: 'src/b.rs', depth: 1 }], calls: [{ function: 'c' }] }} />
-        <CodeRenderer action="get_call_graph" parsed={null} />
+        <CodeRenderer
+          action="get_call_graph"
+          parsed={{
+            ...none,
+            callers: ['near', 'far'],
+            callees: ['called'],
+            caller_details: [{ name: 'near', file_path: 'src/b.rs', confidence: 0.9, reason: 'import-resolved' }],
+          }}
+        />
+        <CodeRenderer action="get_call_graph" parsed={none} />
       </>,
     )
-    expect(screen.getByText('a')).toBeTruthy()
-    expect(screen.getByText('c')).toBeTruthy()
+    for (const name of ['near', 'b.rs', 'far', 'called', 'No call graph data']) expect(screen.getByText(name)).toBeTruthy()
   })
 
-  it('renders an impact analysis and the architecture', () => {
+  it('renders an impact analysis, the weight of a node and the architecture', () => {
     mount(
       <>
-        <CodeRenderer action="analyze_impact" parsed={{ target: 'src/core.rs', impact_level: 'high', caller_count: 3, dependent_files: ['src/d.rs'] }} />
+        <CodeRenderer
+          action="analyze_impact"
+          parsed={{
+            target: 'src/core.rs',
+            directly_affected: ['src/d.rs'],
+            transitively_affected: ['src/d.rs', 'src/e.rs'],
+            test_files_affected: [],
+            caller_count: 3,
+            risk_level: 'high',
+            suggestion: 'Look at two files',
+          }}
+        />
+        <CodeRenderer action="get_node_importance" parsed={{ node: 'src/hub.rs', node_type: 'file', risk_level: 'critical', summary: 'Everything goes through it' }} />
         <CodeRenderer
           action="get_architecture"
-          parsed={{ languages: { rust: 10, ts: '5' }, top_files: [{ path: 'src/a.rs', connections: 4 }, { file_path: 'src/b.rs', count: 8 }, { path: 'src/c.rs' }] }}
+          parsed={{
+            total_files: 12,
+            languages: [{ language: 'rust', file_count: 10, function_count: 40, struct_count: 5 }],
+            modules: [],
+            key_files: [{ path: 'src/a.rs', imports: 1, dependents: 3 }, { path: 'src/b.rs', imports: 0, dependents: 8 }],
+            orphan_files: [],
+          }}
         />
       </>,
     )
-    expect(screen.getByText('src/core.rs')).toBeTruthy()
-    expect(screen.getByText('src/d.rs')).toBeTruthy()
-    expect(screen.getByText('rust: 10')).toBeTruthy()
+    for (const says of ['src/core.rs', 'src/d.rs', 'src/e.rs', 'Look at two files', 'src/hub.rs', 'Everything goes through it', 'rust: 10', '8']) {
+      expect(screen.getByText(says)).toBeTruthy()
+    }
   })
 
   it('renders symbol lists and file dependencies', () => {
     mount(
       <>
-        <CodeRenderer action="find_trait_implementations" parsed={[]} />
-        <CodeRenderer action="find_type_traits" parsed={{ traits: [{ trait_name: 'Display', file_path: 'src/t.rs' }] }} />
-        <CodeRenderer action="get_impl_blocks" parsed={[{ type_name: 'Foo' }]} />
-        <CodeRenderer action="get_file_dependencies" parsed={{ imports: ['src/i.rs'], imported_by: ['src/j.rs'] }} />
+        <CodeRenderer
+          action="find_trait_implementations"
+          parsed={{ trait_name: 'Store', is_external: false, source: null, implementors: [{ type_name: 'Memory', file_path: 'src/m.rs', line: 4 }] }}
+        />
+        <CodeRenderer
+          action="find_type_traits"
+          parsed={{ type_name: 'Foo', traits: [{ name: 'Display', full_path: null, file_path: '', is_external: true, source: 'std' }] }}
+        />
+        <CodeRenderer
+          action="get_impl_blocks"
+          parsed={{ type_name: 'Foo', impl_blocks: [{ file_path: 'src/f.rs', line_start: 1, line_end: 9, trait_name: null, methods: ['open', 'close'] }] }}
+        />
+        <CodeRenderer action="get_impl_blocks" parsed={{ type_name: 'Bar', impl_blocks: [] }} />
+        <CodeRenderer
+          action="get_file_dependencies"
+          parsed={{ imports: [{ path: 'src/i.rs', language: 'rust' }], imported_by: [{ path: 'src/j.rs', language: 'rust' }], impact_radius: ['src/j.rs'] }}
+        />
       </>,
     )
-    expect(screen.getByText('Display')).toBeTruthy()
-    expect(screen.getByText('Foo')).toBeTruthy()
-    expect(screen.getByText('src/i.rs')).toBeTruthy()
-    expect(screen.getByText('src/j.rs')).toBeTruthy()
+    for (const says of ['Memory', 'Display', 'open, close', 'No impl blocks found', 'src/i.rs', 'src/j.rs']) expect(screen.getByText(says)).toBeTruthy()
+  })
+
+  it('has no view for the reports on the code: they are shown as they are', () => {
+    expect(['get_code_communities', 'get_code_health', 'plan_implementation'].some(hasCodeView)).toBe(false)
+    expect(['search_code', 'get_file_dependencies'].every(hasCodeView)).toBe(true)
   })
 })

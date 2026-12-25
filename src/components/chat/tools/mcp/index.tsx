@@ -10,7 +10,7 @@
 export { ListRenderer } from './ListRenderer'
 export { EntityRenderer } from './EntityRenderer'
 export { ChatRenderer } from './ChatRenderer'
-export { CodeRenderer } from './CodeRenderer'
+export { CodeRenderer, hasCodeView } from './CodeRenderer'
 export { ProgressRenderer } from './ProgressRenderer'
 
 // Re-export utilities for external use
@@ -169,15 +169,9 @@ export function resolveAction(rawAction: string, subAction: string | undefined):
   // If no sub-action, use the raw action directly (case 1: direct MCP tool or legacy name)
   if (!subAction) return rawAction
 
-  // Try the sub-action directly (case 2: compound action like "get_file_symbols")
-  if (classifyAction(subAction) !== 'unknown') return subAction
-
-  // Try mega-tool resolution (case 3: short action like "list")
-  const resolved = resolveMegaToolAction(rawAction, subAction)
-  if (resolved) return resolved
-
-  // Fallback: use sub-action as-is
-  return subAction
+  // What the mega-tool calls it, or the sub-action as it is. The map comes first: `search_project` of `code` looks like
+  // the search of a list, and is not one.
+  return resolveMegaToolAction(rawAction, subAction) ?? subAction
 }
 
 // ---------------------------------------------------------------------------
@@ -324,10 +318,8 @@ export function inferFromData(parsed: unknown): { category: McpCategory; action:
     return { category: 'code', action: 'get_call_graph' }
   }
   if (Array.isArray(obj.references)) return { category: 'code', action: 'find_references' }
-  if ('impact_level' in obj || Array.isArray(obj.dependent_files)) {
-    return { category: 'code', action: 'analyze_impact' }
-  }
-  if (hasAnyKey(obj, ['top_files', 'languages'])) return { category: 'code', action: 'get_architecture' }
+  if (Array.isArray(obj.directly_affected)) return { category: 'code', action: 'analyze_impact' }
+  if (hasAnyKey(obj, ['key_files', 'languages'])) return { category: 'code', action: 'get_architecture' }
   if (hasAnyKey(obj, ['imports', 'dependents', 'imported_by'])) {
     return { category: 'code', action: 'get_file_dependencies' }
   }

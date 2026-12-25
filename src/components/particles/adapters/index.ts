@@ -120,7 +120,7 @@ function basename(path: string): string {
 }
 
 export function impactToAttention(impact: ImpactAnalysis): AttentionData {
-  const directTokens: AttentionToken[] = impact.direct_dependents.map(
+  const directTokens: AttentionToken[] = impact.directly_affected.map(
     (path, i) => ({
       label: basename(path),
       score: 1 - i * 0.05, // direct deps have highest score, decreasing
@@ -129,7 +129,7 @@ export function impactToAttention(impact: ImpactAnalysis): AttentionData {
   );
 
   const transitiveTokens: AttentionToken[] =
-    impact.transitive_dependents.map((path, i) => ({
+    impact.transitively_affected.map((path, i) => ({
       label: basename(path),
       score: 0.5 - i * 0.02, // transitive deps have lower score
       metadata: { filePath: path, impactScore: 0.5 - i * 0.02, isDirect: false },
@@ -140,7 +140,7 @@ export function impactToAttention(impact: ImpactAnalysis): AttentionData {
   );
 
   const totalCount =
-    impact.direct_dependents.length + impact.transitive_dependents.length;
+    impact.directly_affected.length + impact.transitively_affected.length;
 
   return {
     totalTokens: totalCount,
@@ -167,8 +167,8 @@ export function mergedImpactToAttention(
 
   for (const impact of input) {
     // Direct dependents — high relevance
-    for (let i = 0; i < impact.direct_dependents.length; i++) {
-      const path = impact.direct_dependents[i];
+    for (let i = 0; i < impact.directly_affected.length; i++) {
+      const path = impact.directly_affected[i];
       const score = 1 - i * 0.05;
       const existing = tokenMap.get(path);
       if (!existing || existing.score < score) {
@@ -181,8 +181,8 @@ export function mergedImpactToAttention(
     }
 
     // Transitive dependents — lower relevance
-    for (let i = 0; i < impact.transitive_dependents.length; i++) {
-      const path = impact.transitive_dependents[i];
+    for (let i = 0; i < impact.transitively_affected.length; i++) {
+      const path = impact.transitively_affected[i];
       const score = 0.5 - i * 0.02;
       const existing = tokenMap.get(path);
       if (!existing || existing.score < score) {

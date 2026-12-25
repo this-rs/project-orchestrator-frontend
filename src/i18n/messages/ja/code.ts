@@ -8,7 +8,6 @@ export default {
     dependent: { one: '{n} 件の依存元', other: '{n} 件の依存元' },
     import: { one: '{n} 件のインポート', other: '{n} 件のインポート' },
     symbol: { one: '{n} 個のシンボル', other: '{n} 個のシンボル' },
-    publicSymbol: { one: '{n} 個の公開シンボル', other: '{n} 個の公開シンボル' },
     commit: { one: '{n} 件のコミット', other: '{n} 件のコミット' },
     note: { one: '{n} 件のノート', other: '{n} 件のノート' },
     decision: { one: '{n} 件の決定事項', other: '{n} 件の決定事項' },
@@ -122,19 +121,11 @@ export default {
     detectDone: 'プロセスの検出が完了しました',
     detectFailed: 'プロセスの検出に失敗しました',
     detect: 'プロセスを検出',
-    entry: {
-      main: 'main 関数',
-      handler: 'HTTP ハンドラー',
-      cli: 'CLI コマンド',
-      event: 'イベントハンドラー',
-      other: 'その他のエントリーポイント',
-    },
     entryPoints: 'エントリーポイント',
     entryPointsDescription:
       '実行の起点：main 関数、HTTP ハンドラー、CLI コマンド、イベントハンドラー。',
     noEntryPoints: 'エントリーポイントが見つかりません',
     noEntryPointsDescription: '「プロセスを検出」でコードベースをスキャンして探します。',
-    entryScore: 'エントリースコア',
     detected: '検出されたプロセス',
     detectedDescription:
       'エントリーポイントから追跡した業務フロー。開くとそのステップをたどれます。',

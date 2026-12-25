@@ -114,7 +114,7 @@ export function CodeArchitectureTab({ projectSlug, workspaceSlug, onOpenFile }: 
                 title={<span className="font-mono break-all">{m.path}</span>}
                 ariaLabel={m.path}
                 trailing={count('file', m.files)}
-                meta={[m.public_api?.length ? count('publicSymbol', m.public_api.length) : null]}
+                meta={[m.functions ? count('function', m.functions) : null]}
               />
             ))}
           </EntityList>
