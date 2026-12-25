@@ -1,5 +1,6 @@
 import { api } from './api'
 import type {
+  SyncGoesOn,
   SyncResult,
   WatchStatus,
   BackfillJobStatus,
@@ -18,7 +19,7 @@ export const adminApi = {
   // ── Sync & Watch ──────────────────────────────────────────────────────
 
   syncDirectory: (data: { path: string; project_id?: string }) =>
-    api.post<SyncResult>('/sync', data),
+    api.post<SyncResult | SyncGoesOn>('/sync', data),
 
   getWatchStatus: () => api.get<WatchStatus>('/watch'),
 

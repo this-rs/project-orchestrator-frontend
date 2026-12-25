@@ -122,10 +122,12 @@ export function ProjectDetailPage() {
     if (!slug) return
     setSyncing(true)
     try {
-      await projectsApi.sync(slug)
+      const read = await projectsApi.sync(slug)
       const projectData = await projectsApi.get(slug)
       setProject(projectData)
-      toast.success(t('projects.detail.codebaseSynced'))
+      if ('status' in read) toast.info(t('projects.detail.syncGoesOn'))
+      else if (read.skipped_reason) toast.warning(read.skipped_reason)
+      else toast.success(t('projects.detail.codebaseSynced'))
     } catch (err) {
       console.error('Failed to sync project:', err)
       toast.error(t('projects.detail.syncFailed'))

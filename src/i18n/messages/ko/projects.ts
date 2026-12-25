@@ -53,6 +53,7 @@ export default {
   detail: {
     loadFailed: '프로젝트를 불러오지 못했습니다',
     codebaseSynced: '코드베이스를 동기화했습니다',
+    syncGoesOn: '코드를 아직 읽고 있습니다. 끝나면 프로젝트에 표시됩니다.',
     syncFailed: '프로젝트를 동기화하지 못했습니다',
     pathCopied: '경로를 복사했습니다',
     pathCopyFailed: '경로를 복사하지 못했습니다',

@@ -51,6 +51,7 @@ export default {
   detail: {
     loadFailed: 'Failed to load project',
     codebaseSynced: 'Codebase synced',
+    syncGoesOn: 'The code is still being read. The project will say so when it is done.',
     syncFailed: 'Failed to sync project',
     pathCopied: 'Path copied',
     pathCopyFailed: 'Could not copy path',

@@ -52,6 +52,7 @@ export default {
   detail: {
     loadFailed: 'تعذّر تحميل المشروع',
     codebaseSynced: 'تمت مزامنة قاعدة الشيفرة',
+    syncGoesOn: 'ما زالت قراءة الشيفرة جارية. سيُظهر المشروع ذلك عند انتهائها.',
     syncFailed: 'تعذّرت مزامنة المشروع',
     pathCopied: 'تم نسخ المسار',
     pathCopyFailed: 'تعذّر نسخ المسار',

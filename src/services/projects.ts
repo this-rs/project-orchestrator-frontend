@@ -13,6 +13,8 @@ import type {
   CreateMilestoneRequest,
   CreateReleaseRequest,
   MilestoneProgress,
+  SyncGoesOn,
+  SyncResult,
 } from '@/types'
 
 interface ListParams {
@@ -42,7 +44,7 @@ export const projectsApi = {
 
   delete: (slug: string) => api.delete(`/projects/${slug}`),
 
-  sync: (slug: string) => api.post(`/projects/${slug}/sync`),
+  sync: (slug: string) => api.post<SyncResult | SyncGoesOn>(`/projects/${slug}/sync`),
 
   listPlans: (projectSlug: string, params: { status?: string; limit?: number; offset?: number } = {}) =>
     api.get<PaginatedResponse<Plan>>(`/plans${buildQuery({ ...params, project_slug: projectSlug })}`),

@@ -14,7 +14,7 @@ const get = vi.fn()
 const getRoadmap = vi.fn()
 const sync = vi.fn()
 const remove = vi.fn()
-const toast = { success: vi.fn(), error: vi.fn() }
+const toast = { success: vi.fn(), error: vi.fn(), info: vi.fn(), warning: vi.fn() }
 const intel = {
   summary: null as unknown,
   health: null,
@@ -167,6 +167,18 @@ describe('ProjectDetailPage', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Sync codebase' }))
     await waitFor(() => expect(sync).toHaveBeenCalledWith('backend'))
     await waitFor(() => expect(toast.success).toHaveBeenCalledWith('Codebase synced'))
+  })
+
+  it('says when a sync goes on, and why nothing was read', async () => {
+    renderPage()
+    await screen.findByRole('heading', { level: 1, name: 'Backend' })
+    sync.mockResolvedValueOnce({ status: 'running', reason: 'it lasts' })
+    fireEvent.click(screen.getByRole('button', { name: 'Sync codebase' }))
+    await waitFor(() => expect(toast.info).toHaveBeenCalledWith(expect.stringMatching(/still being read/)))
+    sync.mockResolvedValueOnce({ files_synced: 0, skipped_reason: 'no directory at /gone; nothing to sync' })
+    fireEvent.click(await screen.findByRole('button', { name: 'Sync codebase' }))
+    await waitFor(() => expect(toast.warning).toHaveBeenCalledWith('no directory at /gone; nothing to sync'))
+    expect(toast.success).not.toHaveBeenCalled()
   })
 
   it('deletes the project from the ⋯ menu only after confirmation, then leaves the page', async () => {

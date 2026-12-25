@@ -1479,7 +1479,15 @@ export interface SyncResult {
   files_skipped: number
   files_deleted: number
   symbols_deleted: number
-  errors: string[]
+  errors: number
+  /** Set when there was nothing to read. */
+  skipped_reason?: string
+}
+
+/** A sync that lasts goes on behind the answer: the project is dated when it is done. */
+export interface SyncGoesOn {
+  status: 'running'
+  reason: string
 }
 
 export interface WatchedProject {

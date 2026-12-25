@@ -53,6 +53,7 @@ export default {
   detail: {
     loadFailed: 'Projekt konnte nicht geladen werden',
     codebaseSynced: 'Codebasis synchronisiert',
+    syncGoesOn: 'Der Code wird noch gelesen. Das Projekt zeigt es an, sobald es fertig ist.',
     syncFailed: 'Projekt konnte nicht synchronisiert werden',
     pathCopied: 'Pfad kopiert',
     pathCopyFailed: 'Pfad konnte nicht kopiert werden',
