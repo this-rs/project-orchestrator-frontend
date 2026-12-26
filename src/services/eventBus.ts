@@ -34,6 +34,8 @@ export class EventBusClient {
   /** The `?sessions=` list the open socket was built with. */
   private openedSessions = ''
   private sessionsTimer: ReturnType<typeof setTimeout> | null = null
+  /** The opening under way. Several hooks ask for the socket as a page mounts: they share it. */
+  private opening: Promise<void> | null = null
 
   get status() {
     return this._status
@@ -93,7 +95,14 @@ export class EventBusClient {
     await this.openSocket()
   }
 
-  private async openSocket() {
+  private openSocket(): Promise<void> {
+    this.opening ??= this.open().finally(() => {
+      this.opening = null
+    })
+    return this.opening
+  }
+
+  private async open() {
     // Fetch a one-time WS ticket before connecting.
     // This works around WKWebView (Tauri) not sending HttpOnly cookies
     // on WebSocket upgrade requests. In browsers the cookie is still sent
@@ -112,13 +121,15 @@ export class EventBusClient {
 
     // console.log('[EventBus] Opening socket, ticket:', ticket ? 'obtained' : 'null', 'url:', url)
     try {
-      this.ws = await createWebSocket(url, {
+      const socket = await createWebSocket(url, {
         onopen: () => {
           // console.log('[EventBus] WebSocket opened')
           this.reconnectDelay = MIN_RECONNECT_DELAY
           // Auth is handled pre-upgrade: either via HttpOnly cookie (browsers)
           // or via the ?ticket= query param (Tauri/WKWebView fallback).
-          // The server waits for a "ready" signal before sending auth_ok.
+          // The server tells nothing before "ready", or for 5 s. In a browser the socket
+          // opens after it was assigned; in Tauri, before (see below).
+          this.ws?.send('"ready"')
         },
 
         onmessage: (event) => {
@@ -187,11 +198,19 @@ export class EventBusClient {
         },
       })
 
+      if (!this.shouldReconnect) {
+        // disconnect() came while it was being opened.
+        socket.onclose = null
+        socket.close()
+        return
+      }
+      this.ws = socket
+
       // Send "ready" to tell the server our message listener is registered.
       // The server waits for this before sending auth_ok, preventing a race
       // condition with the Tauri WebSocket plugin where messages sent before
       // addListener() is called are lost.
-      if (this.ws && this.ws.readyState === ReadyState.OPEN) {
+      if (this.ws.readyState === ReadyState.OPEN) {
         // console.log('[EventBus] Sending "ready" to server')
         this.ws.send('"ready"')
       }

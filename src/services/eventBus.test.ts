@@ -5,7 +5,9 @@ interface Handlers {
   onmessage?: (e: { data: string }) => void
   onclose?: () => void
 }
-const opened: { url: string; handlers: Handlers; closed: boolean }[] = []
+const opened: { url: string; handlers: Handlers; closed: boolean; sent: string[] }[] = []
+/** What a new socket is: a browser's opens later (0), Tauri's is open already (1). */
+let state = 1
 
 vi.mock('./auth', () => ({ getAuthMode: () => 'none', fetchWsTicket: async () => null }))
 vi.mock('./authManager', () => ({ forceLogout: vi.fn() }))
@@ -13,11 +15,12 @@ vi.mock('./env', () => ({ wsUrl: (p: string) => p }))
 vi.mock('./wsAdapter', () => ({
   ReadyState: { CONNECTING: 0, OPEN: 1, CLOSING: 2, CLOSED: 3 },
   createWebSocket: async (url: string, handlers: Handlers) => {
-    const rec = { url, handlers, closed: false }
+    const rec = { url, handlers, closed: false, sent: [] as string[] }
     opened.push(rec)
+    if (state === 1) handlers.onopen?.()
     return {
-      readyState: 1,
-      send: vi.fn(),
+      readyState: state,
+      send: (said: string) => rec.sent.push(said),
       close: () => {
         rec.closed = true
       },
@@ -124,5 +127,39 @@ describe('EventBusClient — watched sessions', () => {
     h.onmessage?.({ data: JSON.stringify({ kind: 'chat', session_id: 's1' }) })
     expect(chat).not.toHaveBeenCalled()
     expect(crud).not.toHaveBeenCalled()
+  })
+})
+
+describe('EventBusClient — opening', () => {
+  let bus: EventBusClient
+  beforeEach(() => {
+    opened.length = 0
+    bus = new EventBusClient()
+  })
+  afterEach(() => {
+    bus.disconnect()
+    state = 1
+  })
+
+  it('opens one socket for all those who ask while it opens', async () => {
+    await Promise.all([bus.connect(), bus.connect(), bus.connect()])
+    expect(opened).toHaveLength(1)
+  })
+
+  it.each([
+    ['a browser', 0],
+    ['Tauri', 1],
+  ])('says "ready" once, in %s: the server waits for it', async (_where, first) => {
+    state = first
+    await bus.connect()
+    if (first === 0) opened[0].handlers.onopen?.()
+    expect(opened[0].sent).toEqual(['"ready"'])
+  })
+
+  it('a disconnection that comes while it opens leaves no socket behind', async () => {
+    const connecting = bus.connect()
+    bus.disconnect()
+    await connecting
+    expect(opened.every((it) => it.closed)).toBe(true)
   })
 })
