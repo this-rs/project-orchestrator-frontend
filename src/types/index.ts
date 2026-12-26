@@ -1140,6 +1140,8 @@ export interface AddFeatureGraphEntityResponse {
 // ============================================================================
 
 export interface PaginatedResponse<T> {
+  /** Opaque projection revision on snapshot-aware endpoints. */
+  revision?: string | null
   items: T[]
   total: number
   limit: number

@@ -68,4 +68,70 @@ describe('useInfiniteList', () => {
     await waitFor(() => expect(result.current.items.length).toBe(60))
     expect(result.current.error).toBe(false)
   })
+
+  it('a stale request cannot release the current generation loading guard', async () => {
+    let finishOld!: (p: ReturnType<typeof page>) => void
+    let finishNew!: (p: ReturnType<typeof page>) => void
+    const old = new Promise<ReturnType<typeof page>>(resolve => { finishOld = resolve })
+    const fresh = new Promise<ReturnType<typeof page>>(resolve => { finishNew = resolve })
+    const fetcher = vi.fn(async ({ limit, offset }: {limit: number; offset: number}) => page(offset, limit, 100))
+    fetcher.mockResolvedValueOnce(page(0, 25, 100))
+      .mockImplementationOnce(() => old)
+      .mockImplementationOnce(() => fresh)
+    const { result } = renderHook(() => useInfiniteList({ fetcher, pageSize: 25 }))
+    await waitFor(() => expect(result.current.items.length).toBe(25))
+    act(() => result.current.loadMore())
+    act(() => result.current.reset())
+    expect(fetcher).toHaveBeenCalledTimes(3)
+    await act(async () => { finishOld(page(25, 25, 100)); await old })
+    act(() => result.current.loadMore())
+    expect(fetcher).toHaveBeenCalledTimes(3)
+    await act(async () => { finishNew(page(0, 25, 100)); await fresh })
+    expect(result.current.items).toEqual(page(0, 25, 100).items)
+  })
+
+})
+
+describe('snapshot windows', () => {
+  it('rejects a mixed prefix when revisions change but the count stays equal', async () => {
+    let calls = 0
+    const fetcher = vi.fn(async ({ offset, limit }: { offset: number; limit: number }) => {
+      const revision = ++calls === 1 ? 'a' : 'b'
+      return { ...page(offset, limit, 10), revision, items: page(offset, limit, 10).items.map(x => ({ ...x, revision })) }
+    })
+    const { result } = renderHook(() => useInfiniteList({ fetcher, pageSize: 2, snapshotRefresh: 0 }))
+    await waitFor(() => expect(result.current.items.length).toBe(2))
+    act(() => result.current.loadMore())
+    await waitFor(() => expect(result.current.items.length).toBe(4))
+    expect(result.current.items.map(x => x.revision)).toEqual(['b', 'b', 'b', 'b'])
+    expect(fetcher.mock.calls.map(([p]) => p.offset)).toEqual([0, 2, 0])
+  })
+
+  it('retains the loaded depth across losses, retries 503 and resets only on a scope change', async () => {
+    let revision = 'a'
+    let failed = false
+    const fetcher = vi.fn(async ({ offset, limit }: { offset: number; limit: number }) => {
+      if (revision === 'b' && !failed) {
+        failed = true
+        throw Object.assign(new Error('offline'), { status: 503 })
+      }
+      const result = page(offset, limit, 160)
+      return { ...result, revision, items: result.items.map(x => ({ id: revision + x.id })) }
+    })
+    const { result, rerender } = renderHook(
+      ({ refresh, scope }) => useInfiniteList({ fetcher, pageSize: 75, snapshotRefresh: refresh, filters: { scope } }),
+      { initialProps: { refresh: 0, scope: 'alpha' } },
+    )
+    await waitFor(() => expect(result.current.items.length).toBe(75))
+    act(() => result.current.loadMore())
+    await waitFor(() => expect(result.current.items.length).toBe(150))
+    revision = 'b'
+    rerender({ refresh: 1, scope: 'alpha' })
+    expect(result.current.items.length).toBe(150)
+    await waitFor(() => expect(result.current.items[149]?.id).toBe('bn149'))
+    expect(fetcher.mock.calls.map(([p]) => p.offset)).toEqual([0, 75, 0, 0, 100])
+    rerender({ refresh: 1, scope: 'beta' })
+    expect(result.current.items.length).toBe(0)
+    await waitFor(() => expect(result.current.items.length).toBe(75))
+  })
 })

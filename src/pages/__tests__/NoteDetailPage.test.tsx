@@ -3,8 +3,10 @@
  * notes, history and lifecycle actions. Also covers missing-note / error states.
  */
 import { describe, it, expect, vi, beforeEach } from 'vitest'
-import { render, screen, fireEvent, waitFor, within } from '@testing-library/react'
+import { act, render, screen, fireEvent, waitFor, within } from '@testing-library/react'
 import { MemoryRouter, Route, Routes } from 'react-router-dom'
+import { createStore, Provider } from 'jotai'
+import { noteRefreshAtom } from '@/atoms'
 import { ApiError } from '@/services/api'
 
 const { api, toast, navigate } = vi.hoisted(() => ({
@@ -80,13 +82,15 @@ const note = {
   ],
 }
 
-function renderPage() {
+function renderPage(store = createStore()) {
   return render(
-    <MemoryRouter initialEntries={['/workspace/ws/notes/n1']}>
-      <Routes>
-        <Route path="/workspace/:slug/notes/:noteId" element={<NoteDetailPage />} />
-      </Routes>
-    </MemoryRouter>,
+    <Provider store={store}>
+      <MemoryRouter initialEntries={['/workspace/ws/notes/n1']}>
+        <Routes>
+          <Route path="/workspace/:slug/notes/:noteId" element={<NoteDetailPage />} />
+        </Routes>
+      </MemoryRouter>
+    </Provider>,
   )
 }
 
@@ -183,6 +187,38 @@ describe('NoteDetailPage', () => {
     fireEvent.click(screen.getByRole('menuitem', { name: 'Unlink' }))
     fireEvent.click(screen.getAllByRole('button', { name: 'Unlink' }).at(-1)!)
     await waitFor(() => expect(api.unlinkFromEntity).toHaveBeenCalledWith('n1', 'task', 't42'))
+  })
+
+  it('retries a failed refresh without another event and treats deletion as definitive', async () => {
+    const store = createStore()
+    renderPage(store)
+    await screen.findByRole('heading', { level: 1 })
+    api.get.mockRejectedValueOnce(new ApiError(503, 'unavailable'))
+      .mockResolvedValueOnce({ ...note, content: 'New title' })
+    act(() => store.set(noteRefreshAtom, 1))
+    expect(await screen.findByRole('heading', { level: 1, name: 'New title' })).toBeTruthy()
+    expect(api.get).toHaveBeenCalledTimes(3)
+    api.get.mockRejectedValueOnce(new ApiError(404, 'deleted'))
+    act(() => store.set(noteRefreshAtom, 2))
+    expect(await screen.findByText('Note not found')).toBeTruthy()
+    expect(screen.queryByText('New title')).toBeNull()
+  })
+
+  it('cancels the pending retry after unmount', async () => {
+    const store = createStore()
+    const { unmount } = renderPage(store)
+    await screen.findByRole('heading', { level: 1 })
+    vi.useFakeTimers()
+    try {
+      api.get.mockRejectedValueOnce(new ApiError(503, 'unavailable'))
+      await act(async () => { store.set(noteRefreshAtom, 1) })
+      expect(api.get).toHaveBeenCalledTimes(2)
+      unmount()
+      await vi.advanceTimersByTimeAsync(5000)
+      expect(api.get).toHaveBeenCalledTimes(2)
+    } finally {
+      vi.useRealTimers()
+    }
   })
 
   it('shows a not-found state for a missing note', async () => {

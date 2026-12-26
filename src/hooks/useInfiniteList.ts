@@ -1,5 +1,6 @@
 import { useState, useEffect, useRef, useCallback } from 'react'
 import type { PaginatedResponse } from '@/types'
+import { snapshotWindow } from './snapshotWindow'
 
 const DEFAULT_PAGE_SIZE = 25
 
@@ -8,6 +9,8 @@ interface UseInfiniteListOptions<T, F = Record<string, unknown>> {
   fetcher: (params: { limit: number; offset: number } & F) => Promise<PaginatedResponse<T>>
   /** Extra params passed to fetcher (filters, search, etc.). Changes reset the list. */
   filters?: F
+  /** Opt into revision-aware windows. Changes repair the full loaded depth. */
+  snapshotRefresh?: number
   /** Items per batch (default: 25) */
   pageSize?: number
   /** IntersectionObserver rootMargin in px (default: 200) */
@@ -58,6 +61,7 @@ export function useInfiniteList<T, F = Record<string, unknown>>(
   const {
     fetcher,
     filters,
+    snapshotRefresh,
     pageSize = DEFAULT_PAGE_SIZE,
     threshold = 200,
     enabled = true,
@@ -73,6 +77,10 @@ export function useInfiniteList<T, F = Record<string, unknown>>(
 
   // Track current offset for next fetch
   const offsetRef = useRef(0)
+  const snapshots = snapshotRefresh !== undefined
+  const wanted = useRef(pageSize)
+  const prefix = useRef<Pick<PaginatedResponse<T>, 'items' | 'total' | 'revision'> | undefined>(undefined)
+  const scope = useRef<string | undefined>(undefined)
   // Deduplication: prevent concurrent fetches
   const fetchingRef = useRef(false)
   // Generation counter: invalidates in-flight requests on reset
@@ -83,7 +91,7 @@ export function useInfiniteList<T, F = Record<string, unknown>>(
 
   // Core fetch function
   const fetchPage = useCallback(
-    async (offset: number, generation: number, isFirstPage: boolean) => {
+    async (offset: number, generation: number, isFirstPage: boolean, repair = false) => {
       if (fetchingRef.current) return
       fetchingRef.current = true
 
@@ -95,12 +103,23 @@ export function useInfiniteList<T, F = Record<string, unknown>>(
       }
 
       try {
-        const params = {
-          limit: pageSize,
-          offset,
-          ...(filters as F),
+        const read = (offset: number, limit: number) => fetcher({ limit, offset, ...(filters as F) })
+        if (snapshots) {
+          if (!repair) wanted.current = offset + pageSize
+          const window = await snapshotWindow(
+            wanted.current, read, getKey,
+            () => generation === generationRef.current,
+            offset > 0 ? prefix.current : undefined,
+          )
+          if (!window || generation !== generationRef.current) return
+          prefix.current = window
+          offsetRef.current = window.items.length
+          setItems(window.items)
+          setTotal(window.total)
+          setHasMore(window.items.length < window.total)
+          return
         }
-        const response = await fetcher(params)
+        const response = await read(offset, pageSize)
 
         // Bail if a reset happened while we were fetching
         if (generation !== generationRef.current) return
@@ -129,12 +148,12 @@ export function useInfiniteList<T, F = Record<string, unknown>>(
         if (generation === generationRef.current) {
           setLoading(false)
           setLoadingMore(false)
+          fetchingRef.current = false
         }
-        fetchingRef.current = false
       }
     },
     // eslint-disable-next-line react-hooks/exhaustive-deps
-    [fetcher, pageSize, filtersKey],
+    [fetcher, pageSize, filtersKey, snapshots],
   )
 
   // Reset when filters change
@@ -142,21 +161,29 @@ export function useInfiniteList<T, F = Record<string, unknown>>(
     if (!enabled) return
     generationRef.current += 1
     const gen = generationRef.current
-    offsetRef.current = 0
+    const key = JSON.stringify([filtersKey, pageSize])
+    const repair = snapshots && scope.current === key
+    scope.current = key
     fetchingRef.current = false
-    setItems([])
-    setHasMore(true)
-    setTotal(0)
-    setError(false)
-    fetchPage(0, gen, true)
+    if (!repair) {
+      offsetRef.current = 0
+      prefix.current = undefined
+      setItems([])
+      setHasMore(true)
+      setTotal(0)
+      setError(false)
+    }
+    fetchPage(0, gen, !repair || !prefix.current, repair)
+    return () => { generationRef.current++ }
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [filtersKey, pageSize, enabled])
+  }, [filtersKey, pageSize, enabled, snapshotRefresh])
 
   // Manual reset
   const reset = useCallback(() => {
     generationRef.current += 1
     const gen = generationRef.current
     offsetRef.current = 0
+    prefix.current = undefined
     fetchingRef.current = false
     setItems([])
     setHasMore(true)
@@ -233,6 +260,7 @@ export function useInfiniteList<T, F = Record<string, unknown>>(
   // In-place update helper
   const updateItem = useCallback(
     (predicate: (item: T) => boolean, updater: (item: T) => T) => {
+      prefix.current = undefined
       setItems((prev) => prev.map((item) => (predicate(item) ? updater(item) : item)))
     },
     [],
@@ -240,6 +268,7 @@ export function useInfiniteList<T, F = Record<string, unknown>>(
 
   // Remove helper
   const removeItems = useCallback((predicate: (item: T) => boolean) => {
+    prefix.current = undefined
     setItems((prev) => {
       const next = prev.filter((item) => !predicate(item))
       setTotal((t) => t - (prev.length - next.length))

@@ -21,6 +21,7 @@ const SESSIONS_REOPEN_MS = 400
 export class EventBusClient {
   private ws: IWebSocket | null = null
   private listeners = new Set<EventCallback>()
+  private missedListeners = new Set<(count: number) => void>()
   private graphListeners = new Set<GraphEventCallback>()
   private statusListeners = new Set<StatusCallback>()
   private _status: EventBusStatus = 'disconnected'
@@ -111,6 +112,7 @@ export class EventBusClient {
     const watched = this.watchedSessions()
     const query = [
       ticket ? `ticket=${ticket}` : '',
+      'continuity=1',
       watched.length > 0 ? `sessions=${encodeURIComponent(watched.join(','))}` : '',
     ]
       .filter(Boolean)
@@ -118,6 +120,12 @@ export class EventBusClient {
     const path = query ? `/ws/events?${query}` : '/ws/events'
     const url = wsUrl(path)
     this.openedSessions = watched.join(',')
+    // The sequence is per socket and assigned after server-side filtering.
+    // Avoid precision loss in JSON (including beyond 2^53).
+    let received = BigInt(0)
+    const invalidate = (count: number) => {
+      for (const listener of this.missedListeners) listener(count)
+    }
 
     // console.log('[EventBus] Opening socket, ticket:', ticket ? 'obtained' : 'null', 'url:', url)
     try {
@@ -140,6 +148,8 @@ export class EventBusClient {
             if (!this.authenticated) {
               if (data.type === 'auth_ok') {
                 this.authenticated = true
+                // Reopening to watch different sessions keeps the status connected.
+                if (this.status === 'connected') invalidate(0)
                 this.setStatus('connected')
                 return
               }
@@ -153,7 +163,27 @@ export class EventBusClient {
               }
             }
 
-            // Route by message kind
+            // Control frames cannot enter the CRUD channel. Older servers
+            // still deliver unnumbered CRUD and explicit missed notices.
+            const checkpoint = data.kind === 'checkpoint'
+            const lost = data.kind === 'missed'
+            if (checkpoint || lost || typeof data.entity_type === 'string') {
+              if (data.stream_seq != null) {
+                if (typeof data.stream_seq !== 'string' || !/^(0|[1-9][0-9]{0,19})$/.test(data.stream_seq)) {
+                  invalidate(0)
+                  return
+                }
+                const current = BigInt(data.stream_seq)
+                if (current <= received) return
+                const gap = current - received - (checkpoint ? BigInt(0) : BigInt(1))
+                received = current
+                if (!lost && gap > 0) {
+                  invalidate(gap > Number.MAX_SAFE_INTEGER ? Number.MAX_SAFE_INTEGER : Number(gap))
+                }
+              }
+              if (lost) invalidate(data.count ?? 0)
+              if (lost || checkpoint) return
+            }
             if (data.kind === 'graph_batch') {
               // Batched graph events: {kind: "graph_batch", events: [...], count: N}
               const events = data.events as GraphEvent[]
@@ -171,6 +201,7 @@ export class EventBusClient {
                 for (const listener of this.chatListeners) listener(data.session_id, data.event)
               }
             } else {
+              if (typeof data.entity_type !== 'string') return
               // Forward CRUD events to listeners
               const crudEvent = data as CrudEvent
               for (const listener of this.listeners) {
@@ -247,6 +278,12 @@ export class EventBusClient {
   on(callback: EventCallback) {
     this.listeners.add(callback)
     return () => this.listeners.delete(callback)
+  }
+
+  /** Resynchronize state from the server after a gap in the stream. */
+  onMissed(callback: (count: number) => void) {
+    this.missedListeners.add(callback)
+    return () => this.missedListeners.delete(callback)
   }
 
   /** Subscribe to graph events (node/edge/reinforcement/activation/community). */

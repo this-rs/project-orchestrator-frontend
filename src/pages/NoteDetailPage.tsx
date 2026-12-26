@@ -6,7 +6,10 @@
  */
 import { AnchoredConversations } from '@/components/anchors/AnchoredConversations'
 import { useUiContext } from '@/hooks/useUiContext'
-import { createElement, useCallback, useEffect, useMemo, useState, type ReactNode } from 'react'
+import { createElement, useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
+import { useAtomValue } from 'jotai'
+import { noteRefreshAtom } from '@/atoms'
+import { transientReadFailure } from '@/hooks/readRetry'
 import { Link, useParams } from 'react-router-dom'
 import {
   ArrowRightLeft,
@@ -184,6 +187,10 @@ export function NoteDetailPage() {
   const { t } = useT()
   const { navigate } = useViewTransition()
 
+  const refresh = useAtomValue(noteRefreshAtom)
+  const generation = useRef(0)
+  const loadedId = useRef<string | null>(null)
+  const retry = useRef<ReturnType<typeof setTimeout> | undefined>(undefined)
   const [note, setNote] = useState<NoteDetail | null>(null)
   const [loading, setLoading] = useState(true)
   const [error, setError] = useState<'not-found' | string | null>(null)
@@ -191,25 +198,37 @@ export function NoteDetailPage() {
   const notesHref = workspacePath(wsSlug, '/notes')
 
   const load = useCallback(
-    async (silent = false) => {
+    async function read(silent = false, delay = 100) {
       if (!noteId) return
+      clearTimeout(retry.current)
+      const mine = ++generation.current
       if (!silent) {
         setLoading(true)
         setError(null)
       }
       try {
         const data = (await notesApi.get(noteId)) as NoteDetail
+        if (mine !== generation.current) return
+        loadedId.current = noteId
         setNote(data)
         setError(null)
       } catch (err) {
-        if (!silent) {
+        if (mine !== generation.current) return
+        if (silent && transientReadFailure(err)) {
+          // Keep the existing document visible. A new refresh supersedes the
+          // timer as well as an in-flight read. An authoritative 404 is final.
+          retry.current = setTimeout(() => {
+            if (mine === generation.current) void read(true, Math.min(3000, delay * 2))
+          }, delay)
+        } else if (!silent || (err instanceof ApiError && err.status === 404)) {
+          loadedId.current = null
           setNote(null)
           setError(err instanceof ApiError && err.status === 404 ? 'not-found' : activeTranslator().t('siteKnowledge.note.loadFailed'))
         } else {
           toast.error(activeTranslator().t('siteKnowledge.note.refreshFailed'))
         }
       } finally {
-        if (!silent) setLoading(false)
+        if (mine === generation.current) setLoading(false)
       }
     },
     // eslint-disable-next-line react-hooks/exhaustive-deps -- toast is stable (Jotai setter)
@@ -217,8 +236,12 @@ export function NoteDetailPage() {
   )
 
   useEffect(() => {
-    load()
-  }, [load])
+    load(loadedId.current === noteId)
+    return () => {
+      generation.current++
+      clearTimeout(retry.current)
+    }
+  }, [load, refresh, noteId])
 
   // ── Mutations ─────────────────────────────────────────────────────────
 

@@ -8,7 +8,7 @@ import type { CrudEvent } from '@/types'
  * Hook that connects the EventBus singleton and syncs its status to Jotai.
  * Optionally receives an onEvent callback for reacting to specific events.
  */
-export function useEventBus(onEvent?: (event: CrudEvent) => void) {
+export function useEventBus(onEvent?: (event: CrudEvent) => void, onMissed?: (count: number) => void) {
   const setStatus = useSetAtom(eventBusStatusAtom)
 
   useEffect(() => {
@@ -28,9 +28,11 @@ export function useEventBus(onEvent?: (event: CrudEvent) => void) {
       offEvent = bus.on(onEvent)
     }
 
+    const offMissed = onMissed ? bus.onMissed(onMissed) : undefined
     return () => {
+      offMissed?.()
       offStatus()
       offEvent?.()
     }
-  }, [setStatus, onEvent])
+  }, [setStatus, onEvent, onMissed])
 }

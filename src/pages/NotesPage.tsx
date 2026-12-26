@@ -67,6 +67,7 @@ export function NotesPage() {
   const [searching, setSearching] = useState(false)
   const [hasSearched, setHasSearched] = useState(false)
   const debounceRef = useRef<ReturnType<typeof setTimeout>>(undefined)
+  const searchGeneration = useRef(0)
 
   // ── Knowledge Graph overlay ───────────────────────────────────────────
   const [showGraph, setShowGraph] = useState(false)
@@ -84,15 +85,15 @@ export function NotesPage() {
     () => ({
       note_type: typeFilter !== 'all' ? typeFilter : undefined,
       status: statusFilter !== 'all' ? statusFilter : undefined,
-      _refresh: noteRefresh,
       _ws: wsSlug,
     }),
-    [typeFilter, statusFilter, noteRefresh, wsSlug],
+    [typeFilter, statusFilter, wsSlug],
   )
 
   const fetcher = useCallback(
     (params: { limit: number; offset: number; note_type?: string; status?: string }): Promise<PaginatedResponse<Note>> =>
       notesApi.list({
+        snapshot: true,
         limit: params.limit,
         offset: params.offset,
         note_type: params.note_type,
@@ -103,7 +104,7 @@ export function NotesPage() {
   )
 
   const { items: notes, loading, total, sentinelProps, reset, removeItems, updateItem } =
-    useInfiniteList({ fetcher, filters })
+    useInfiniteList({ fetcher, filters, snapshotRefresh: noteRefresh })
 
   const noteForm = CreateNoteForm({
     workspaceSlug: wsSlug,
@@ -212,6 +213,7 @@ export function NotesPage() {
 
   // ── Unified search handler ────────────────────────────────────────────
 
+  const reportSearchError = toast.error
   const doSemanticSearch = useCallback(
     async (q: string) => {
       if (!q.trim()) {
@@ -219,43 +221,54 @@ export function NotesPage() {
         setHasSearched(false)
         return
       }
+      const mine = ++searchGeneration.current
       setSearching(true)
       try {
         const res = await notesApi.searchSemantic({ query: q, workspace_slug: wsSlug, limit: 20 })
+        if (mine !== searchGeneration.current) return
         setSemanticResults(Array.isArray(res) ? res : [])
         setHasSearched(true)
       } catch {
-        toast.error(t('siteKnowledge.notes.searchFailed'))
+        if (mine !== searchGeneration.current) return
+        reportSearchError(t('siteKnowledge.notes.searchFailed'))
         setSemanticResults([])
       } finally {
-        setSearching(false)
+        if (mine === searchGeneration.current) setSearching(false)
       }
     },
-    [wsSlug, toast, t],
+    [wsSlug, reportSearchError, t],
   )
 
-  useEffect(() => () => clearTimeout(debounceRef.current), [])
+  // A missed frame bumps the same counter as a normal note write.
+  // Search and list must both be read again; old searches cannot win.
+  useEffect(() => {
+    searchGeneration.current++
+    clearTimeout(debounceRef.current)
+    if (searchMode === 'semantic' && searchQuery.trim()) {
+      debounceRef.current = setTimeout(() => doSemanticSearch(searchQuery), 400)
+    } else {
+      setSearching(false)
+    }
+    return () => {
+      searchGeneration.current++
+      clearTimeout(debounceRef.current)
+    }
+  }, [searchQuery, searchMode, noteRefresh, wsSlug, doSemanticSearch])
 
   const handleSearchChange = (value: string) => {
+    searchGeneration.current++
     setSearchQuery(value)
-    if (searchMode === 'semantic') {
-      if (debounceRef.current) clearTimeout(debounceRef.current)
-      if (!value.trim()) {
-        setSemanticResults([])
-        setHasSearched(false)
-        return
-      }
-      debounceRef.current = setTimeout(() => doSemanticSearch(value), 400)
+    if (!value.trim()) {
+      setSemanticResults([])
+      setHasSearched(false)
     }
   }
 
   const toggleSearchMode = () => {
-    const next: SearchMode = searchMode === 'semantic' ? 'exact' : 'semantic'
-    setSearchMode(next)
+    searchGeneration.current++
+    setSearchMode(searchMode === 'semantic' ? 'exact' : 'semantic')
     setSemanticResults([])
     setHasSearched(false)
-    // Re-trigger semantic search if switching to semantic with an existing query
-    if (next === 'semantic' && searchQuery.trim()) doSemanticSearch(searchQuery)
   }
 
   // Exact mode: client-side filter on the loaded notes
