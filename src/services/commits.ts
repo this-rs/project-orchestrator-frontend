@@ -65,16 +65,13 @@ export interface CoChanger {
 
 export const commitsApi = {
   /** Register a new commit in the knowledge graph */
-  create: async ({ sha, ...data }: {
+  create: (data: {
     sha: string
     message: string
     author: string
     files_changed?: string[]
     project_id?: string
-  }): Promise<Commit> => {
-    const { hash, ...commit } = await api.post<Omit<Commit, 'sha'> & { hash: string }>('/commits', { ...data, hash: sha })
-    return { ...commit, sha: hash }
-  },
+  }) => api.post<Commit>('/commits', data),
 
   /** Get files changed by a specific commit — backend returns CommitFileInfo[] with "path" */
   getCommitFiles: async (commitSha: string) => {

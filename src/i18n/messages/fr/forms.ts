@@ -1,6 +1,10 @@
 import type { Translation } from '../../catalog.ts'
 
 export default {
+  executionProject: "Projet d’exécution",
+  inheritExecutionProject: "Hériter du projet principal",
+  invalidExecutionProject: "Aucun projet d’exécution valide",
+  saveExecutionProject: "Enregistrer le projet d’exécution",
   default: 'Par défaut',
   other: 'Autre',
   noProject: 'Aucun projet',

@@ -1,6 +1,10 @@
 import type { Translation } from '../../catalog.ts'
 
 export default {
+  executionProject: "Ausführungsprojekt",
+  inheritExecutionProject: "Planstandard übernehmen",
+  invalidExecutionProject: "Kein gültiges Ausführungsprojekt",
+  saveExecutionProject: "Ausführungsprojekt speichern",
   default: 'Standard',
   other: 'Sonstiges',
   noProject: 'Kein Projekt',

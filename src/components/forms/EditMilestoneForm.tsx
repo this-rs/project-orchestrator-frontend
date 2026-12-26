@@ -59,7 +59,7 @@ export function EditMilestoneForm({ initialValues, onSubmit }: Props) {
       await onSubmit({
         title: title.trim(),
         description: description.trim(),
-        target_date: targetDate !== toDateInput(initialValues.target_date) ? targetDate || undefined : undefined,
+        target_date: targetDate || undefined,
       })
     },
   }

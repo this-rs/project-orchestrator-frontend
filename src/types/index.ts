@@ -190,7 +190,8 @@ export interface Constraint {
   id: string
   constraint_type: ConstraintType
   description: string
-  enforced_by?: string | null
+  severity?: 'low' | 'medium' | 'high' | 'critical'
+  enforced_by?: string
 }
 
 // ============================================================================
@@ -1440,9 +1441,6 @@ export interface CreateTaskRequest {
   tags?: string[]
   acceptance_criteria?: string[]
   affected_files?: string[]
-  /** Canonical server name. */
-  depends_on?: string[]
-  /** @deprecated Use depends_on; normalized at the service boundary. */
   dependencies?: string[]
   estimated_complexity?: number
 }

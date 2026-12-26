@@ -1,7 +1,6 @@
-import type { PlanProject } from '@/services/plans'
 import { AnchoredConversations } from '@/components/anchors/AnchoredConversations'
 import { useUiContext } from '@/hooks/useUiContext'
-import { useEffect, useState, useCallback, useMemo, useRef } from 'react'
+import { useEffect, useState, useCallback, useMemo } from 'react'
 import { useParams } from 'react-router-dom'
 import { useSetAtom, useAtomValue } from 'jotai'
 import {
@@ -106,7 +105,6 @@ export function PlanDetailPage() {
   const [plan, setPlan] = useState<Plan | null>(null)
   const [tasks, setTasks] = useState<Task[]>([])
   const [constraints, setConstraints] = useState<Constraint[]>([])
-  const [editingConstraint, setEditingConstraint] = useState<Constraint | null>(null)
   const [decisions, setDecisions] = useState<DecisionWithTask[]>([])
   const [commits, setCommits] = useState<Commit[]>([])
   const [commitShaInput, setCommitShaInput] = useState('')
@@ -126,8 +124,6 @@ export function PlanDetailPage() {
   const taskRefresh = useAtomValue(taskRefreshAtom)
   const projectRefresh = useAtomValue(projectRefreshAtom)
   const [linkedProject, setLinkedProject] = useState<Project | null>(null)
-  const fetchSequence = useRef(0)
-  const [memberships, setMemberships] = useState<PlanProject[] | null>(null)
   // Expand / collapse every task row's steps (signals consumed by PlanTaskRow)
   const [tasksExpandAll, setTasksExpandAll] = useState(0)
   const [tasksCollapseAll, setTasksCollapseAll] = useState(0)
@@ -172,7 +168,6 @@ export function PlanDetailPage() {
 
   const fetchData = useCallback(async () => {
     if (!planId) return
-    const request = ++fetchSequence.current
     setError(null)
     // Only show the skeleton on initial load, not on WS-triggered refreshes
     const isInitialLoad = !plan
@@ -185,7 +180,6 @@ export function PlanDetailPage() {
         plansApi.getDependencyGraph(planId).catch(() => null),
         plansApi.getCommits(planId).catch(() => ({ items: [] })),
       ])
-      if (request !== fetchSequence.current) return
       const planData = (planResponse as unknown as { plan: Plan }).plan || planResponse
       setPlan(planData)
       setTasks(tasksData.items || [])
@@ -205,28 +199,24 @@ export function PlanDetailPage() {
       })
       setDecisions(allDecisions)
 
-      // Read the complete membership set, independently of the project-list page.
-      // An unavailable membership read is not an empty set.
-      setMemberships(null)
-      setLinkedProject(null)
-      const members = await plansApi.listProjects(planId)
-      if (request !== fetchSequence.current) return
-      setMemberships(members)
-      const primary = members.find((p) => p.id === planData.project_id)
-      if (primary) {
-        const proj = await projectsApi.get(primary.slug)
-        if (request !== fetchSequence.current) return
-        if (proj.id === primary.id) {
-          setLinkedProject(proj)
-          setSuggestedProjectId(proj.id)
+      // Linked project
+      if (planData.project_id) {
+        try {
+          const allProjects = await projectsApi.list()
+          const proj = (allProjects.items || []).find((p) => p.id === planData.project_id)
+          setLinkedProject(proj || null)
+          if (proj) setSuggestedProjectId(proj.id)
+        } catch {
+          setLinkedProject(null)
         }
+      } else {
+        setLinkedProject(null)
       }
     } catch (error) {
-      if (request !== fetchSequence.current) return
       console.error('Failed to fetch plan:', error)
       setError('load')
     } finally {
-      if (request === fetchSequence.current) setLoading(false)
+      if (isInitialLoad) setLoading(false)
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps -- plan and setSuggestedProjectId: plan is a data object (would cause loop), Jotai setter is stable
   }, [planId, planRefresh, taskRefresh, projectRefresh, t])
@@ -353,20 +343,9 @@ export function PlanDetailPage() {
   const constraintForm = CreateConstraintForm({
     onSubmit: async (data) => {
       if (!planId) return
-      if (editingConstraint) {
-        await plansApi.updateConstraint(editingConstraint.id, data)
-      } else {
-        const created = await plansApi.addConstraint(planId, data)
-        setConstraints((prev) => [...prev, created])
-        toast.success(t('planDetail.toast.constraintAdded'))
-      }
-      // The write is already acknowledged: a failed read must not reopen its
-      // submit path (especially a non-idempotent POST).
-      try {
-        setConstraints(await plansApi.listConstraints(planId))
-      } catch {
-        toast.error(t('planDetail.loadFailed'))
-      }
+      const newConstraint = await plansApi.addConstraint(planId, data)
+      setConstraints((prev) => [...prev, newConstraint])
+      toast.success(t('planDetail.toast.constraintAdded'))
     },
   })
 
@@ -403,23 +382,16 @@ export function PlanDetailPage() {
       await plansApi.update(plan.id, updateData)
       if (project_id && project_id !== plan.project_id) {
         await plansApi.linkToProject(plan.id, project_id)
+      } else if (!project_id && plan.project_id) {
+        await plansApi.unlinkFromProject(plan.id)
       }
-      await fetchData()
+      setPlan({ ...plan, ...updateData, project_id } as Plan)
       toast.success(t('planDetail.toast.planUpdated'))
     },
   })
 
   const openAddTask = () => taskFormDialog.open({ title: t('planDetail.dialog.addTask'), size: 'lg' })
-  const openAddConstraint = () => {
-    setEditingConstraint(null)
-    constraintForm.reset()
-    constraintFormDialog.open({ title: t('planDetail.dialog.addConstraint') })
-  }
-  const openEditConstraint = (constraint: Constraint) => {
-    setEditingConstraint(constraint)
-    constraintForm.reset(constraint)
-    constraintFormDialog.open({ title: t('tasks.actions.edit') })
-  }
+  const openAddConstraint = () => constraintFormDialog.open({ title: t('planDetail.dialog.addConstraint') })
   const openLinkCommit = () => {
     setCommitShaInput('')
     commitFormDialog.open({ title: t('planDetail.dialog.linkCommit'), submitLabel: t('planDetail.dialog.link'), size: 'sm' })
@@ -429,13 +401,16 @@ export function PlanDetailPage() {
       title: t('planDetail.dialog.linkProject'),
       submitLabel: t('planDetail.dialog.link'),
       fetchOptions: async () => {
-        const data = await projectsApi.listAll()
-        return data.map((p) => ({ value: p.id, label: p.name, description: p.slug }))
+        const data = await projectsApi.list()
+        return (data.items || []).map((p) => ({ value: p.id, label: p.name, description: p.slug }))
       },
       onLink: async (projectId) => {
         if (!plan) return
         await plansApi.linkToProject(plan.id, projectId)
-        await fetchData()
+        const data = await projectsApi.list()
+        const proj = (data.items || []).find((p) => p.id === projectId)
+        setLinkedProject(proj || null)
+        setPlan({ ...plan, project_id: projectId } as Plan)
         toast.success(t('planDetail.toast.projectLinked'))
       },
     })
@@ -463,7 +438,7 @@ export function PlanDetailPage() {
     })
   }
 
-  const canLaunch = !hasPipelineRunning && plan.status === 'approved' && (!plan.project_id || linkedProject?.id === plan.project_id)
+  const canLaunch = !hasPipelineRunning && plan.status === 'approved'
   // Stuck detection: run reports as running but every task / agent is done
   const isStuck =
     hasPipelineRunning &&
@@ -550,19 +525,20 @@ export function PlanDetailPage() {
           { label: t('planDetail.dialog.addTask'), icon: Plus, onClick: openAddTask },
           { label: t('planDetail.dialog.addConstraint'), icon: Plus, onClick: openAddConstraint },
           { label: t('planDetail.dialog.linkCommit'), icon: Link2, onClick: openLinkCommit },
-          { label: t('planDetail.dialog.linkProject'), icon: Link2, onClick: openLinkProject, hidden: memberships === null },
+          { label: t('planDetail.dialog.linkProject'), icon: Link2, onClick: openLinkProject, hidden: Boolean(linkedProject) },
           {
             label: t('planDetail.header.unlinkProject'),
             icon: Unlink,
-            hidden: !memberships?.length,
+            hidden: !linkedProject,
             onClick: async () => {
               await plansApi.unlinkFromProject(plan.id)
-              await fetchData()
+              setLinkedProject(null)
+              setPlan({ ...plan, project_id: undefined } as Plan)
               toast.success(t('planDetail.toast.projectUnlinked'))
             },
             confirm: {
               title: t('planDetail.header.unlinkTitle'),
-              description: t('planDetail.header.unlinkBody', { name: memberships?.map(p => p.name).join(', ') ?? '' }),
+              description: t('planDetail.header.unlinkBody', { name: linkedProject?.name ?? t('planDetail.header.theProject') }),
               confirmLabel: t('planDetail.header.unlink'),
             },
           },
@@ -815,7 +791,6 @@ export function PlanDetailPage() {
                     <ConstraintRow
                       key={constraint.id}
                       constraint={constraint}
-                      onEdit={() => openEditConstraint(constraint)}
                       onDelete={async () => {
                         await plansApi.deleteConstraint(constraint.id)
                         setConstraints((prev) => prev.filter((c) => c.id !== constraint.id))
@@ -866,7 +841,6 @@ export function PlanDetailPage() {
             { label: t('planDetail.details.status'), value: <StatusText kind="plan" status={plan.status} /> },
             { label: t('planDetail.details.priority'), value: plan.priority ? String(plan.priority) : null },
             { label: t('planDetail.details.project'), value: linkedProject?.name ?? null },
-            { label: t('planDetail.details.projects'), value: memberships?.map(p => p.name).join(', ') ?? null },
             { label: t('planDetail.details.createdBy'), value: plan.created_by || null },
             { label: t('planDetail.details.created'), value: plan.created_at ? formatAbsolute(plan.created_at) : null },
             { label: t('planDetail.details.tasks'), value: tasks.length > 0 ? t('planDetail.details.tasksDone', { done: completedTasks, total: tasks.length }) : null },

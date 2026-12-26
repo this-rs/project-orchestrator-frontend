@@ -1,6 +1,10 @@
 import type { Translation } from '../../catalog.ts'
 
 export default {
+  executionProject: "مشروع التنفيذ",
+  inheritExecutionProject: "استخدام مشروع الخطة الافتراضي",
+  invalidExecutionProject: "لا يوجد مشروع تنفيذ صالح",
+  saveExecutionProject: "حفظ مشروع التنفيذ",
   default: "افتراضي",
   other: "أخرى",
   noProject: "بلا مشروع",

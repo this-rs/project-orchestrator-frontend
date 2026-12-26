@@ -1,6 +1,10 @@
 import type { Translation } from '../../catalog.ts'
 
 export default {
+  executionProject: "実行プロジェクト",
+  inheritExecutionProject: "プランの既定値を継承",
+  invalidExecutionProject: "有効な実行プロジェクトがありません",
+  saveExecutionProject: "実行プロジェクトを保存",
   default: "デフォルト",
   other: "その他",
   noProject: "プロジェクトなし",

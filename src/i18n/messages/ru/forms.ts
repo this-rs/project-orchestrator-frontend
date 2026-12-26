@@ -1,6 +1,10 @@
 import type { Translation } from '../../catalog.ts'
 
 export default {
+  executionProject: "Проект выполнения",
+  inheritExecutionProject: "Использовать проект плана по умолчанию",
+  invalidExecutionProject: "Нет допустимого проекта выполнения",
+  saveExecutionProject: "Сохранить проект выполнения",
   default: 'По умолчанию',
   other: 'Другое',
   noProject: 'Без проекта',

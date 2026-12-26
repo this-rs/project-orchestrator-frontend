@@ -1,6 +1,6 @@
 import { useState, useEffect } from 'react'
 import { Input, Textarea, Select } from '@/components/ui'
-import { projectsApi } from '@/services'
+import { workspacesApi } from '@/services'
 import type { Project } from '@/types'
 import { useT } from '@/i18n'
 
@@ -23,7 +23,7 @@ export function EditPlanForm({ initialValues, onSubmit, workspaceSlug, loading }
   const [title, setTitle] = useState(initialValues.title)
   const [description, setDescription] = useState(initialValues.description ?? '')
   const [priority, setPriority] = useState(String(initialValues.priority ?? 5))
-  const [projectId, setProjectId] = useState('')
+  const [projectId, setProjectId] = useState(initialValues.project_id ?? '')
   const [projects, setProjects] = useState<Project[]>([])
   const [errors, setErrors] = useState<Record<string, string>>({})
 
@@ -31,19 +31,21 @@ export function EditPlanForm({ initialValues, onSubmit, workspaceSlug, loading }
     setTitle(initialValues.title)
     setDescription(initialValues.description ?? '')
     setPriority(String(initialValues.priority ?? 5))
-    setProjectId('')
+    setProjectId(initialValues.project_id ?? '')
     setErrors({})
   }, [initialValues.title, initialValues.description, initialValues.priority, initialValues.project_id])
 
   useEffect(() => {
     if (workspaceSlug) {
-      projectsApi.listAll().then(setProjects).catch(() => setProjects([]))
+      workspacesApi.listProjects(workspaceSlug).then((data) => {
+        setProjects(Array.isArray(data) ? data : [])
+      }).catch(() => {})
     }
   }, [workspaceSlug])
 
   const projectOptions = [
-    { value: '', label: t('forms.keepPlanProjects') },
-    ...projects.map((p) => ({ value: p.id, label: `${p.name} (${p.slug})` })),
+    { value: '', label: t('forms.noProject') },
+    ...projects.map((p) => ({ value: p.id, label: p.name })),
   ]
 
   const validate = () => {
@@ -84,7 +86,7 @@ export function EditPlanForm({ initialValues, onSubmit, workspaceSlug, loading }
             disabled={loading}
           />
           <Select
-            label={t('forms.addDefaultProject')}
+            label={t('forms.field.project')}
             options={projectOptions}
             value={projectId}
             onChange={(value) => setProjectId(value)}

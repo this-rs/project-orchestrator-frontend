@@ -1,4 +1,8 @@
 export default {
+  executionProject: "Execution project",
+  inheritExecutionProject: "Inherit plan default",
+  invalidExecutionProject: "No valid execution project",
+  saveExecutionProject: "Save execution project",
   default: 'Default',
   other: 'Other',
   noProject: 'No project',

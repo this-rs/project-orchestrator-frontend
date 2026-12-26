@@ -1,6 +1,10 @@
 import type { Translation } from '../../catalog.ts'
 
 export default {
+  executionProject: "Проєкт виконання",
+  inheritExecutionProject: "Успадкувати типовий проєкт плану",
+  invalidExecutionProject: "Немає дійсного проєкту виконання",
+  saveExecutionProject: "Зберегти проєкт виконання",
   default: 'Типовий',
   other: 'Інше',
   noProject: 'Без проєкту',

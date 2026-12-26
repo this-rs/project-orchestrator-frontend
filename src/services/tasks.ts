@@ -1,5 +1,6 @@
 import { api, buildQuery } from './api'
 import { listed, taskOf } from './shapes'
+import type { PlanProject } from './plans'
 import type {
   Task,
   TaskWithPlan,
@@ -29,6 +30,19 @@ interface ListParams {
   project_id?: string
 }
 
+export interface TaskExecutionProject {
+  project_id: string | null
+  effective_project_id: string | null
+  projects: PlanProject[]
+}
+
+export interface TaskPlace {
+  task_id: string
+  plan_id: string
+  plan_title: string
+  project: PlanProject | null
+}
+
 export const tasksApi = {
   // Tasks
   list: (params: ListParams = {}) =>
@@ -41,6 +55,13 @@ export const tasksApi = {
     api.patch<Task>(`/tasks/${taskId}`, { ...data, model_alias: data.model_alias === null ? '' : data.model_alias }),
 
   delete: (taskId: string) => api.delete(`/tasks/${taskId}`),
+
+  getPlace: (taskId: string) => api.get<TaskPlace>(`/tasks/${taskId}/plan`),
+  getExecutionProject: (taskId: string) => api.get<TaskExecutionProject>(`/tasks/${taskId}/execution-project`),
+  setExecutionProject: (taskId: string, projectId: string) =>
+    api.put(`/tasks/${taskId}/execution-project`, { project_id: projectId }),
+  clearExecutionProject: (taskId: string) =>
+    api.delete(`/tasks/${taskId}/execution-project`),
 
   // Dependencies
   addDependencies: (taskId: string, dependencyIds: string[]) =>

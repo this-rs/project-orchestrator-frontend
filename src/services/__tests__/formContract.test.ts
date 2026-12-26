@@ -25,6 +25,16 @@ beforeEach(() => {
   patch.mockReset().mockResolvedValue(undefined)
 })
 describe('React form wire equals the Rust fixture', () => {
+  it('sets, reads and explicitly clears task execution project', async () => {
+    const target = { project_id: 'p2', effective_project_id: 'p2', projects: [{ id: 'p2', name: 'Obrain', slug: 'obrain' }] }
+    get.mockResolvedValue(target)
+    expect(await tasksApi.getExecutionProject('t')).toEqual(target)
+    expect(get).toHaveBeenLastCalledWith('/tasks/t/execution-project')
+    await tasksApi.setExecutionProject('t', 'p2')
+    expect(put).toHaveBeenLastCalledWith('/tasks/t/execution-project', { project_id: 'p2' })
+    await tasksApi.clearExecutionProject('t')
+    expect(del).toHaveBeenLastCalledWith('/tasks/t/execution-project')
+  })
   it('creates and edits the actual constraint field, including explicit clear', async () => {
     await plansApi.addConstraint('p', { ...cases.constraint, constraint_type: cases.constraint.constraint_type as ConstraintType })
     expect(post.mock.lastCall?.[0]).toBe('/plans/p/constraints')
