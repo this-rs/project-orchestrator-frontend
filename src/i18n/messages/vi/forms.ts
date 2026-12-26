@@ -4,6 +4,8 @@ export default {
   default: "Mặc định",
   other: "Khác",
   noProject: "Không có dự án",
+  keepPlanProjects: 'Giữ các liên kết hiện tại',
+  addDefaultProject: 'Thêm / chọn dự án chính',
   noSeverity: "Không có mức độ nghiêm trọng",
   globalProject: "Toàn cục (nhiều dự án)",
   field: {
@@ -13,6 +15,7 @@ export default {
     project: "Dự án",
     type: "Loại",
     severity: "Mức độ nghiêm trọng",
+    enforcedBy: "Được kiểm tra bởi",
     importance: "Mức độ quan trọng",
     priority: "Ưu tiên",
     tags: "Thẻ",

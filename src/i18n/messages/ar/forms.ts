@@ -4,6 +4,8 @@ export default {
   default: "افتراضي",
   other: "أخرى",
   noProject: "بلا مشروع",
+  keepPlanProjects: 'الإبقاء على الارتباطات الحالية',
+  addDefaultProject: 'إضافة / اختيار المشروع الأساسي',
   noSeverity: "بلا خطورة",
   globalProject: "عام (عابر للمشاريع)",
   field: {
@@ -13,6 +15,7 @@ export default {
     project: "المشروع",
     type: "النوع",
     severity: "الخطورة",
+    enforcedBy: "ما يتحقق من القيد",
     importance: "الأهمية",
     priority: "الأولوية",
     tags: "الوسوم",

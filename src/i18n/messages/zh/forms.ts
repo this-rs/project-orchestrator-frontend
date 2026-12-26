@@ -4,6 +4,8 @@ export default {
   default: "默认",
   other: "其他",
   noProject: "无项目",
+  keepPlanProjects: '保留现有项目关联',
+  addDefaultProject: '添加 / 选择默认项目',
   noSeverity: "无严重程度",
   globalProject: "全局（跨项目）",
   field: {
@@ -13,6 +15,7 @@ export default {
     project: "项目",
     type: "类型",
     severity: "严重程度",
+    enforcedBy: "验证方式",
     importance: "重要性",
     priority: "优先级",
     tags: "标签",

@@ -4,6 +4,8 @@ export default {
   default: 'Par défaut',
   other: 'Autre',
   noProject: 'Aucun projet',
+  keepPlanProjects: 'Conserver les rattachements',
+  addDefaultProject: 'Ajouter / choisir le projet principal',
   noSeverity: 'Aucune gravité',
   globalProject: 'Global (tous projets)',
   field: {
@@ -13,6 +15,7 @@ export default {
     project: 'Projet',
     type: 'Type',
     severity: 'Gravité',
+    enforcedBy: 'Vérifiée par',
     importance: 'Importance',
     priority: 'Priorité',
     tags: 'Étiquettes',

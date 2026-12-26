@@ -4,6 +4,8 @@ export default {
   default: "デフォルト",
   other: "その他",
   noProject: "プロジェクトなし",
+  keepPlanProjects: '既存の関連付けを維持',
+  addDefaultProject: 'プロジェクトを追加 / 既定を選択',
   noSeverity: "重大度なし",
   globalProject: "グローバル（プロジェクト横断）",
   field: {
@@ -13,6 +15,7 @@ export default {
     project: "プロジェクト",
     type: "種類",
     severity: "重大度",
+    enforcedBy: "検証方法",
     importance: "重要度",
     priority: "優先度",
     tags: "タグ",

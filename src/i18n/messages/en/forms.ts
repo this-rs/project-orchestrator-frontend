@@ -2,6 +2,8 @@ export default {
   default: 'Default',
   other: 'Other',
   noProject: 'No project',
+  keepPlanProjects: 'Keep existing memberships',
+  addDefaultProject: 'Add / select default project',
   noSeverity: 'No severity',
   globalProject: 'Global (cross-project)',
   field: {
@@ -11,6 +13,7 @@ export default {
     project: 'Project',
     type: 'Type',
     severity: 'Severity',
+    enforcedBy: 'Enforced by',
     importance: 'Importance',
     priority: 'Priority',
     tags: 'Tags',

@@ -35,7 +35,8 @@ export const notesApi = {
 
   get: (noteId: string) => api.get<Note>(`/notes/${noteId}`),
 
-  create: (data: CreateNoteRequest) => api.post<Note>('/notes', data),
+  create: (data: CreateNoteRequest) =>
+    api.post<Note>('/notes', { ...data, project_id: data.project_id === '' ? undefined : data.project_id }),
 
   update: (
     noteId: string,
@@ -59,7 +60,7 @@ export const notesApi = {
   supersede: (
     noteId: string,
     data: { project_id: string | null; note_type: string; content: string; importance?: string; tags?: string[] }
-  ) => api.post(`/notes/${noteId}/supersede`, data),
+  ) => api.post(`/notes/${noteId}/supersede`, { ...data, project_id: data.project_id === '' ? undefined : data.project_id }),
 
   // Links
   linkToEntity: (noteId: string, entityType: string, entityId: string) =>

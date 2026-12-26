@@ -4,6 +4,8 @@ export default {
   default: 'По умолчанию',
   other: 'Другое',
   noProject: 'Без проекта',
+  keepPlanProjects: 'Сохранить существующие связи',
+  addDefaultProject: 'Добавить / выбрать основной проект',
   noSeverity: 'Без серьёзности',
   globalProject: 'Глобально (для всех проектов)',
   field: {
@@ -13,6 +15,7 @@ export default {
     project: 'Проект',
     type: 'Тип',
     severity: 'Серьёзность',
+    enforcedBy: 'Проверяется с помощью',
     importance: 'Важность',
     priority: 'Приоритет',
     tags: 'Теги',

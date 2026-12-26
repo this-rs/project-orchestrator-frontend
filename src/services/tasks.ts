@@ -38,7 +38,7 @@ export const tasksApi = {
     taskOf(await api.get<Parameters<typeof taskOf>[0]>(`/tasks/${taskId}`)),
 
   update: (taskId: string, data: UpdateTaskRequest) =>
-    api.patch<Task>(`/tasks/${taskId}`, data),
+    api.patch<Task>(`/tasks/${taskId}`, { ...data, model_alias: data.model_alias === null ? '' : data.model_alias }),
 
   delete: (taskId: string) => api.delete(`/tasks/${taskId}`),
 

@@ -4,6 +4,8 @@ export default {
   default: 'Типовий',
   other: 'Інше',
   noProject: 'Без проєкту',
+  keepPlanProjects: 'Зберегти наявні зв’язки',
+  addDefaultProject: 'Додати / вибрати основний проєкт',
   noSeverity: 'Без серйозності',
   globalProject: 'Глобальний (між проєктами)',
   field: {
@@ -13,6 +15,7 @@ export default {
     project: 'Проєкт',
     type: 'Тип',
     severity: 'Серйозність',
+    enforcedBy: 'Перевіряється за допомогою',
     importance: 'Важливість',
     priority: 'Пріоритет',
     tags: 'Теги',

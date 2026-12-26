@@ -4,6 +4,8 @@ export default {
   default: '기본값',
   other: '기타',
   noProject: '프로젝트 없음',
+  keepPlanProjects: '기존 프로젝트 연결 유지',
+  addDefaultProject: '프로젝트 추가 / 기본 프로젝트 선택',
   noSeverity: '심각도 없음',
   globalProject: '전역(프로젝트 공통)',
   field: {
@@ -13,6 +15,7 @@ export default {
     project: '프로젝트',
     type: '유형',
     severity: '심각도',
+    enforcedBy: '검증 수단',
     importance: '중요도',
     priority: '우선순위',
     tags: '태그',
