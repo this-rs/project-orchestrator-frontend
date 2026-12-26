@@ -100,7 +100,7 @@ export function ActivitySidebar({
               key={status}
               active={statuses.includes(status)}
               onClick={() => onToggleStatus(status)}
-              label={STATUS_LABELS[status]}
+              label={t(STATUS_LABELS[status])}
             />
           ))}
         </div>

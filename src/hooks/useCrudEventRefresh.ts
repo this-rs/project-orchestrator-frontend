@@ -1,6 +1,7 @@
-import { useCallback, useRef } from 'react'
-import { useSetAtom } from 'jotai'
+import { useCallback, useEffect, useRef } from 'react'
+import { useAtomValue, useSetAtom } from 'jotai'
 import {
+  eventBusStatusAtom,
   planRefreshAtom,
   taskRefreshAtom,
   projectRefreshAtom,
@@ -19,6 +20,9 @@ const DEBOUNCE_MS = 500
  * Top-level hook that listens to WebSocket CRUD events and bumps
  * refresh counters for each entity type. Pages include the relevant
  * counter atom in their useEffect deps to auto-refetch.
+ *
+ * What changed while the socket was cut (the server restarted, the machine slept) was
+ * told to nobody: every counter is bumped once it is back.
  */
 export function useCrudEventRefresh() {
   const bumpPlan = useSetAtom(planRefreshAtom)
@@ -109,4 +113,14 @@ export function useCrudEventRefresh() {
   )
 
   useEventBus(handleEvent)
+
+  const status = useAtomValue(eventBusStatusAtom)
+  const cut = useRef(false)
+  useEffect(() => {
+    if (status === 'reconnecting') cut.current = true
+    if (status !== 'connected' || !cut.current) return
+    cut.current = false
+    const all = [bumpPlan, bumpTask, bumpProject, bumpMilestone, bumpNote, bumpWorkspace, bumpChatSession, bumpSkill]
+    for (const bump of all) bump((c) => c + 1)
+  }, [status, bumpPlan, bumpTask, bumpProject, bumpMilestone, bumpNote, bumpWorkspace, bumpChatSession, bumpSkill])
 }
