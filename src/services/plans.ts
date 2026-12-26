@@ -1,4 +1,5 @@
 import { api, buildQuery } from './api'
+import { planOf } from './shapes'
 import type {
   Plan,
   PlanDetails,
@@ -32,7 +33,8 @@ export const plansApi = {
   list: (params: ListParams = {}) =>
     api.get<PaginatedResponse<Plan>>(`/plans${buildQuery(params)}`),
 
-  get: (planId: string) => api.get<PlanDetails>(`/plans/${planId}`),
+  get: async (planId: string): Promise<PlanDetails> =>
+    planOf(await api.get<Parameters<typeof planOf>[0]>(`/plans/${planId}`)),
 
   create: (data: CreatePlanRequest) => api.post<Plan>('/plans', data),
 
@@ -53,9 +55,6 @@ export const plansApi = {
   // Dependency graph
   getDependencyGraph: (planId: string) =>
     api.get<DependencyGraph>(`/plans/${planId}/dependency-graph`),
-
-  getCriticalPath: (planId: string) =>
-    api.get<{ tasks: Task[]; total_priority: number }>(`/plans/${planId}/critical-path`),
 
   // Wave computation
   getWaves: (planId: string) =>
@@ -89,7 +88,7 @@ export const plansApi = {
   },
 
   linkCommit: (planId: string, commitSha: string) =>
-    api.post(`/plans/${planId}/commits`, { commit_sha: commitSha }),
+    api.post(`/plans/${planId}/commits`, { commit_hash: commitSha }),
 
   /** Get all chat sessions linked to this plan (runner + manual + transitive) */
   getSessions: (planId: string) =>

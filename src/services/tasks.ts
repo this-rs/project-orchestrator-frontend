@@ -1,4 +1,5 @@
 import { api, buildQuery } from './api'
+import { listed, taskOf } from './shapes'
 import type {
   Task,
   TaskWithPlan,
@@ -33,7 +34,8 @@ export const tasksApi = {
   list: (params: ListParams = {}) =>
     api.get<PaginatedResponse<TaskWithPlan>>(`/tasks${buildQuery(params)}`),
 
-  get: (taskId: string) => api.get<TaskDetails>(`/tasks/${taskId}`),
+  get: async (taskId: string): Promise<TaskDetails> =>
+    taskOf(await api.get<Parameters<typeof taskOf>[0]>(`/tasks/${taskId}`)),
 
   update: (taskId: string, data: UpdateTaskRequest) =>
     api.patch<Task>(`/tasks/${taskId}`, data),
@@ -42,16 +44,14 @@ export const tasksApi = {
 
   // Dependencies
   addDependencies: (taskId: string, dependencyIds: string[]) =>
-    api.post(`/tasks/${taskId}/dependencies`, { dependency_ids: dependencyIds }),
+    api.post(`/tasks/${taskId}/dependencies`, { depends_on: dependencyIds }),
 
   removeDependency: (taskId: string, dependencyId: string) =>
     api.delete(`/tasks/${taskId}/dependencies/${dependencyId}`),
 
-  getBlockers: (taskId: string) =>
-    api.get<{ items: Task[] }>(`/tasks/${taskId}/blockers`),
+  getBlockers: async (taskId: string) => listed(await api.get<Task[]>(`/tasks/${taskId}/blockers`)),
 
-  getBlocking: (taskId: string) =>
-    api.get<{ items: Task[] }>(`/tasks/${taskId}/blocking`),
+  getBlocking: async (taskId: string) => listed(await api.get<Task[]>(`/tasks/${taskId}/blocking`)),
 
   // Steps
   listSteps: (taskId: string) =>
@@ -88,7 +88,7 @@ export const tasksApi = {
   },
 
   linkCommit: (taskId: string, commitSha: string) =>
-    api.post(`/tasks/${taskId}/commits`, { commit_sha: commitSha }),
+    api.post(`/tasks/${taskId}/commits`, { commit_hash: commitSha }),
 
   // Context & Prompt (for agent execution)
   getContext: (planId: string, taskId: string) =>

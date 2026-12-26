@@ -34,7 +34,7 @@ const changed = { entity_type: 'attention', action: 'updated', entity_id: 'x', p
 function mockPlanProject(planId: string) {
   const attention = clone(fixture('blocked_task'))
   get.mockImplementation(async (url: string) => {
-    if (url === `/plans/${planId}`) return { id: planId, project_id: 'p-a' }
+    if (url === `/plans/${planId}`) return { plan: { id: planId, project_id: 'p-a' }, tasks: [], constraints: [] }
     if (url.startsWith('/projects')) return { items: [{ id: 'p-a', name: 'A', slug: 'proj-a', root_path: '/work/proj-a' }], total: 1 }
     return attention
   })
@@ -256,7 +256,7 @@ describe('useAttention: optimistic mutations', () => {
     const t = result.current.data!.threads[0]
     const base = get.getMockImplementation()
     get.mockImplementation(async (url: string) => {
-      if (url === `/plans/${t.plan!.id}`) return { id: t.plan!.id }
+      if (url === `/plans/${t.plan!.id}`) return { plan: { id: t.plan!.id }, tasks: [], constraints: [] }
       return base ? base(url) : clone(fixture('blocked_task'))
     })
     await act(async () => {

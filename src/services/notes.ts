@@ -1,4 +1,5 @@
 import { api, buildQuery } from './api'
+import { listed } from './shapes'
 import type {
   Note,
   PaginatedResponse,
@@ -27,15 +28,6 @@ interface ListParams {
   workspace_slug?: string
 }
 
-interface SearchParams {
-  query: string
-  project_slug?: string
-  note_type?: string
-  status?: string
-  importance?: string
-  limit?: number
-}
-
 export const notesApi = {
   // Notes
   list: (params: ListParams = {}) =>
@@ -52,12 +44,9 @@ export const notesApi = {
 
   delete: (noteId: string) => api.delete(`/notes/${noteId}`),
 
-  search: (params: SearchParams) =>
-    api.get<{ items: Note[] }>(`/notes/search${buildQuery(params)}`),
-
   // Review & Staleness
-  getNeedsReview: (projectId?: string) =>
-    api.get<{ items: Note[] }>(`/notes/needs-review${buildQuery({ project_id: projectId })}`),
+  getNeedsReview: async (projectId?: string) =>
+    listed(await api.get<Note[]>(`/notes/needs-review${buildQuery({ project_id: projectId })}`)),
 
   updateStaleness: () => api.post('/notes/update-staleness'),
 
@@ -130,6 +119,6 @@ export const notesApi = {
     api.get<PropagatedKnowledge>(`/notes/propagated-knowledge${buildQuery(params)}`),
 
   // Notes directly linked to an entity
-  getEntityNotes: (entityType: string, entityId: string) =>
-    api.get<{ items: Note[] }>(`/entities/${entityType}/${entityId}/notes`),
+  getEntityNotes: async (entityType: string, entityId: string) =>
+    listed(await api.get<Note[]>(`/entities/${entityType}/${entityId}/notes`)),
 }

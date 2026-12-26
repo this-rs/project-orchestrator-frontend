@@ -21,7 +21,7 @@ export const personasApi = {
   }) => api.get<PaginatedResponse<Persona>>(`/personas${buildQuery(params)}`),
 
   listGlobal: (params?: { limit?: number; offset?: number }) =>
-    api.get<PaginatedResponse<Persona>>(`/personas/global${buildQuery(params ?? {})}`),
+    api.get<Persona[]>(`/personas/global${buildQuery(params ?? {})}`),
 
   get: (personaId: string) => api.get<Persona>(`/personas/${personaId}`),
 
@@ -57,20 +57,11 @@ export const personasApi = {
 
   // ── Relations ───────────────────────────────────────────────────────
 
-  addSkill: (personaId: string, skillId: string, weight?: number) =>
-    api.post(`/personas/${personaId}/skills`, { skill_id: skillId, weight: weight ?? 1.0 }),
-
   removeSkill: (personaId: string, skillId: string) =>
     api.delete(`/personas/${personaId}/skills/${skillId}`),
 
-  addProtocol: (personaId: string, protocolId: string, weight?: number) =>
-    api.post(`/personas/${personaId}/protocols`, { protocol_id: protocolId, weight: weight ?? 1.0 }),
-
   removeProtocol: (personaId: string, protocolId: string) =>
     api.delete(`/personas/${personaId}/protocols/${protocolId}`),
-
-  addFile: (personaId: string, filePath: string, weight?: number) =>
-    api.post(`/personas/${personaId}/files`, { file_path: filePath, weight: weight ?? 1.0 }),
 
   // A path or a name of code does not fit in a URL: the API takes it in the body.
   removeFile: (personaId: string, filePath: string) =>
@@ -79,29 +70,17 @@ export const personasApi = {
       body: JSON.stringify({ file_path: filePath }),
     }),
 
-  addFunction: (personaId: string, functionName: string, weight?: number) =>
-    api.post(`/personas/${personaId}/functions`, { function_name: functionName, weight: weight ?? 1.0 }),
-
   removeFunction: (personaId: string, functionName: string) =>
     apiRequest<void>(`/personas/${personaId}/functions`, {
       method: 'DELETE',
       body: JSON.stringify({ function_name: functionName }),
     }),
 
-  addNote: (personaId: string, noteId: string, weight?: number) =>
-    api.post(`/personas/${personaId}/notes`, { note_id: noteId, weight: weight ?? 1.0 }),
-
   removeNote: (personaId: string, noteId: string) =>
     api.delete(`/personas/${personaId}/notes/${noteId}`),
 
-  addDecision: (personaId: string, decisionId: string, weight?: number) =>
-    api.post(`/personas/${personaId}/decisions`, { decision_id: decisionId, weight: weight ?? 1.0 }),
-
   removeDecision: (personaId: string, decisionId: string) =>
     api.delete(`/personas/${personaId}/decisions/${decisionId}`),
-
-  addExtends: (personaId: string, parentId: string) =>
-    api.post(`/personas/${personaId}/extends`, { parent_id: parentId }),
 
   removeExtends: (personaId: string, parentId: string) =>
     api.delete(`/personas/${personaId}/extends/${parentId}`),
