@@ -1997,7 +1997,7 @@ export function useChat() {
         if (win.runtime) applySessionRuntime(win.runtime)
 
         setMessages(win.messages)
-        shownRef.current.load(win.events)
+        shownRef.current.load(win.events, win.offset > 0)
         // The tail is rebuilt: what was held for the old one goes with it (the
         // live events since then are buffered and replayed below).
         earlyTimingsRef.current.clear()
@@ -2191,7 +2191,7 @@ export function useChat() {
     // will be queued in pendingEventsRef and replayed after setMessages().
     historyLoadedRef.current = false
     pendingEventsRef.current = []
-    shownRef.current.load([])
+    shownRef.current.load([], false)
     earlyTimingsRef.current.clear()
     liveCallIdsRef.current.clear()
     unplacedTimingsRef.current = new EarlyToolTimings()
@@ -2323,7 +2323,7 @@ export function useChat() {
             if (!isCentered && win.runtime) applySessionRuntime(win.runtime)
 
             setMessages(win.messages)
-            shownRef.current.load(win.events)
+            shownRef.current.load(win.events, win.offset > 0)
             unplacedTimingsRef.current = win.unplacedTimings
 
             const endOffset = win.offset + win.rawCount
@@ -2510,7 +2510,7 @@ export function useChat() {
       const win = await fetchRenderableTail(sessionId, meta.total_count, store.get(refsEnabledAtom))
 
       setMessages(win.messages)
-      shownRef.current.load(win.events)
+      shownRef.current.load(win.events, win.offset > 0)
       // A window loaded from scratch: what was held for the one it replaces goes
       // with it (the live events since then are buffered and replayed below).
       earlyTimingsRef.current.clear()

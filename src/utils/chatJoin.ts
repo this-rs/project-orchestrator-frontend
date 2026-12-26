@@ -28,10 +28,10 @@ export class ShownHistory {
   private kept: Array<{ event: Said; at: number }> = []
   private oldest = NaN
 
-  /** Another window is shown: these raw events, the oldest first. */
-  load(events: ReadonlyArray<Said>) {
+  /** Another window is shown: these raw events, the oldest first. `older` says whether a page comes before it. */
+  load(events: ReadonlyArray<Said>, older: boolean) {
     this.kept = []
-    this.oldest = events.length > 0 ? timeOf(events[0]) : NaN
+    this.oldest = older && events.length > 0 ? timeOf(events[0]) : NaN
     this.add(events)
   }
 

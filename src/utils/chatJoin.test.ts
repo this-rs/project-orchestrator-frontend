@@ -8,9 +8,9 @@ const part = (words: string, at: number, more: object = {}) => ({ type: 'stream_
 const kept = (event: object, id: string) => ({ ...event, id, seq: 7 })
 
 /** Of the events that come, those that are left to draw. */
-function left<T extends object>(history: object[], coming: T[]): T[] {
+function left<T extends object>(history: object[], coming: T[], older = false): T[] {
   const shown = new ShownHistory()
-  shown.load(history)
+  shown.load(history, older)
   return coming.filter((event) => !shown.has(event))
 }
 
@@ -43,7 +43,9 @@ describe('ShownHistory', () => {
 
   it('has all that is older than the window, a tool call included: it is on a page before it', () => {
     const coming = [{ type: 'tool_use', id: 'toolu_1', created_at: T + 1 }, text('One', 2), text('Two', 9)]
-    expect(left([kept(text('later', 5), 'r9')], coming)).toEqual([coming[2]])
+    expect(left([kept(text('later', 5), 'r9')], coming, true)).toEqual([coming[2]])
+    // Nothing comes before the first page: what looks older was stamped by another clock.
+    expect(left([kept(text('later', 5), 'r9')], coming, false)).toEqual(coming)
   })
 
   it('leaves to its id what has one, and what does not say when it was told', () => {
@@ -57,10 +59,10 @@ describe('ShownHistory', () => {
 
   it('has what the next pages show, and forgets the window that it replaces', () => {
     const shown = new ShownHistory()
-    shown.load([kept(text('One', 1), 'r1')])
+    shown.load([kept(text('One', 1), 'r1')], true)
     shown.add([kept(text('Two', 5), 'r2')])
     expect([text('One', 1), text('Two', 5)].map((event) => shown.has(event))).toEqual([true, true])
-    shown.load([])
+    shown.load([], false)
     expect(shown.has(text('Two', 5))).toBe(false)
   })
 })
