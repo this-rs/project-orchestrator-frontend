@@ -1,6 +1,7 @@
 import type { Translation } from '../../catalog.ts'
 
 export default {
+  executionProjectNotSaved: "저장된 실행 프로젝트가 선택과 일치하지 않습니다",
   executionProject: "실행 프로젝트",
   inheritExecutionProject: "계획 기본값 상속",
   invalidExecutionProject: "유효한 실행 프로젝트 없음",

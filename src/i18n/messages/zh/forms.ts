@@ -1,6 +1,7 @@
 import type { Translation } from '../../catalog.ts'
 
 export default {
+  executionProjectNotSaved: "保存的执行项目与选择不一致",
   executionProject: "执行项目",
   inheritExecutionProject: "继承计划默认项目",
   invalidExecutionProject: "没有有效的执行项目",

@@ -1,6 +1,7 @@
 import type { Translation } from '../../catalog.ts'
 
 export default {
+  executionProjectNotSaved: "सहेजी गई निष्पादन परियोजना चयन से मेल नहीं खाती",
   executionProject: "निष्पादन परियोजना",
   inheritExecutionProject: "योजना का डिफ़ॉल्ट लें",
   invalidExecutionProject: "कोई मान्य निष्पादन परियोजना नहीं",

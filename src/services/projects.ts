@@ -1,4 +1,5 @@
 import { api, buildQuery } from './api'
+import { calendarInstant } from './calendarDate'
 import { rememberSlugs } from '@/refs/slugRegistry'
 import type {
   Project,
@@ -30,6 +31,19 @@ export const projectsApi = {
   list: (params: ListParams = {}) =>
     api.get<PaginatedResponse<Project>>(`/projects${buildQuery(params)}`).then((r) => (rememberSlugs('project', r?.items), r)),
 
+  // Every project visible to the authenticated caller, not only page one.
+  listAll: async (): Promise<Project[]> => {
+    const projects = new Map<string, Project>()
+    let offset = 0
+    for (;;) {
+      const page = await projectsApi.list({ limit: 100, offset, sort_by: 'name', sort_order: 'asc' })
+      for (const project of page.items) projects.set(project.id, project)
+      offset += page.items.length
+      if (offset >= page.total || page.has_more === false) return [...projects.values()]
+      if (page.items.length === 0) throw new Error('Incomplete project page')
+    }
+  },
+
   get: (slug: string, signal?: AbortSignal) => api.get<Project>(`/projects/${slug}`, signal).then((p) => (rememberSlugs('project', [p]), p)),
 
   create: (data: CreateProjectRequest) =>
@@ -57,7 +71,7 @@ export const projectsApi = {
     api.get<PaginatedResponse<Milestone>>(`/projects/${projectId}/milestones${buildQuery(params)}`),
 
   createMilestone: (projectId: string, data: CreateMilestoneRequest) =>
-    api.post<Milestone>(`/projects/${projectId}/milestones`, data),
+    api.post<Milestone>(`/projects/${projectId}/milestones`, { ...data, target_date: calendarInstant(data.target_date) }),
 
   getMilestone: (milestoneId: string) =>
     api.get<ProjectMilestoneDetail>(
@@ -65,7 +79,7 @@ export const projectsApi = {
     ),
 
   updateMilestone: (milestoneId: string, data: Partial<{ title: string; description: string; status: string; target_date: string }>) =>
-    api.patch<Milestone>(`/milestones/${milestoneId}`, data),
+    api.patch<Milestone>(`/milestones/${milestoneId}`, { ...data, target_date: calendarInstant(data.target_date) }),
 
   addTaskToMilestone: (milestoneId: string, taskId: string) =>
     api.post(`/milestones/${milestoneId}/tasks`, { task_id: taskId }),
@@ -84,7 +98,7 @@ export const projectsApi = {
     api.get<PaginatedResponse<Release>>(`/projects/${projectId}/releases${buildQuery(params)}`),
 
   createRelease: (projectId: string, data: CreateReleaseRequest) =>
-    api.post<Release>(`/projects/${projectId}/releases`, data),
+    api.post<Release>(`/projects/${projectId}/releases`, { ...data, target_date: calendarInstant(data.target_date) }),
 
   getRelease: (releaseId: string) =>
     api.get<Release & { tasks: { id: string; title: string; status: string }[]; commits: { sha: string; message: string }[] }>(
@@ -92,7 +106,7 @@ export const projectsApi = {
     ),
 
   updateRelease: (releaseId: string, data: Partial<{ title: string; description: string; status: string; target_date: string; released_at: string }>) =>
-    api.patch<Release>(`/releases/${releaseId}`, data),
+    api.patch<Release>(`/releases/${releaseId}`, { ...data, target_date: calendarInstant(data.target_date), released_at: calendarInstant(data.released_at) }),
 
   addTaskToRelease: (releaseId: string, taskId: string) =>
     api.post(`/releases/${releaseId}/tasks`, { task_id: taskId }),

@@ -1,6 +1,7 @@
 import type { Translation } from '../../catalog.ts'
 
 export default {
+  executionProjectNotSaved: "Dự án thực thi đã lưu không khớp với lựa chọn",
   executionProject: "Dự án thực thi",
   inheritExecutionProject: "Kế thừa dự án mặc định của kế hoạch",
   invalidExecutionProject: "Không có dự án thực thi hợp lệ",

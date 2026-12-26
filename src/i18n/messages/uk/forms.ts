@@ -1,6 +1,7 @@
 import type { Translation } from '../../catalog.ts'
 
 export default {
+  executionProjectNotSaved: "Збережений проєкт виконання не відповідає вибору",
   executionProject: "Проєкт виконання",
   inheritExecutionProject: "Успадкувати типовий проєкт плану",
   invalidExecutionProject: "Немає дійсного проєкту виконання",

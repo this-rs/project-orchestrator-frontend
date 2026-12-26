@@ -5,6 +5,7 @@ import type {
   PlanDetails,
   Task,
   Constraint,
+  ConstraintType,
   DependencyGraph,
   WaveComputationResult,
   PaginatedResponse,
@@ -12,6 +13,12 @@ import type {
   CreateTaskRequest,
   SessionWithLinks,
 } from '@/types'
+
+export interface PlanProject {
+  id: string
+  slug: string
+  name: string
+}
 
 interface ListParams {
   limit?: number
@@ -46,9 +53,14 @@ export const plansApi = {
 
   delete: (planId: string) => api.delete(`/plans/${planId}`),
 
+  listProjects: (planId: string) =>
+    api.get<PlanProject[]>(`/plans/${planId}/project`),
+
+  // Add membership, and designate this project as the execution default.
   linkToProject: (planId: string, projectId: string) =>
     api.put(`/plans/${planId}/project`, { project_id: projectId }),
 
+  // Legacy endpoint clears ALL memberships. Never use on a blank edit selection.
   unlinkFromProject: (planId: string) =>
     api.delete(`/plans/${planId}/project`),
 
@@ -61,8 +73,10 @@ export const plansApi = {
     api.get<WaveComputationResult>(`/plans/${planId}/waves`),
 
   // Tasks in plan
-  createTask: (planId: string, data: CreateTaskRequest) =>
-    api.post<Task>(`/plans/${planId}/tasks`, data),
+  createTask: (planId: string, { dependencies, depends_on, ...data }: CreateTaskRequest) => {
+    if (dependencies !== undefined && depends_on !== undefined) throw new Error('Use only depends_on')
+    return api.post<Task>(`/plans/${planId}/tasks`, { ...data, depends_on: depends_on ?? dependencies })
+  },
 
   getNextTask: (planId: string) =>
     api.get<Task | null>(`/plans/${planId}/next-task`),
@@ -73,8 +87,11 @@ export const plansApi = {
 
   addConstraint: (
     planId: string,
-    data: { constraint_type: string; description: string; severity?: string }
+    data: { constraint_type: ConstraintType; description: string; enforced_by?: string }
   ) => api.post<Constraint>(`/plans/${planId}/constraints`, data),
+
+  updateConstraint: (constraintId: string, data: { constraint_type?: ConstraintType; description?: string; enforced_by?: string }) =>
+    api.patch<void>(`/constraints/${constraintId}`, data),
 
   deleteConstraint: (constraintId: string) =>
     api.delete(`/constraints/${constraintId}`),

@@ -1,6 +1,7 @@
 import type { Translation } from '../../catalog.ts'
 
 export default {
+  executionProjectNotSaved: "Das gespeicherte Ausführungsprojekt stimmt nicht mit der Auswahl überein",
   executionProject: "Ausführungsprojekt",
   inheritExecutionProject: "Planstandard übernehmen",
   invalidExecutionProject: "Kein gültiges Ausführungsprojekt",

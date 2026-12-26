@@ -1,4 +1,5 @@
 import { api, buildQuery } from './api'
+import { calendarInstant } from './calendarDate'
 import { rememberSlugs } from '@/refs/slugRegistry'
 import type {
   Workspace,
@@ -58,13 +59,13 @@ export const workspacesApi = {
     ),
 
   createMilestone: (slug: string, data: { title: string; description?: string; target_date?: string; tags?: string[] }) =>
-    api.post<WorkspaceMilestone>(`/workspaces/${slug}/milestones`, data),
+    api.post<WorkspaceMilestone>(`/workspaces/${slug}/milestones`, { ...data, target_date: calendarInstant(data.target_date) }),
 
   getMilestone: (id: string) =>
     api.get<MilestoneDetail>(`/workspace-milestones/${id}`),
 
   updateMilestone: (id: string, data: Partial<{ title: string; description: string; status: string; target_date: string }>) =>
-    api.patch<WorkspaceMilestone>(`/workspace-milestones/${id}`, data),
+    api.patch<WorkspaceMilestone>(`/workspace-milestones/${id}`, { ...data, target_date: calendarInstant(data.target_date) }),
 
   deleteMilestone: (id: string) => api.delete(`/workspace-milestones/${id}`),
 

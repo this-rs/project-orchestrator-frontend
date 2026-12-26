@@ -1,6 +1,7 @@
 import type { Translation } from '../../catalog.ts'
 
 export default {
+  executionProjectNotSaved: "مشروع التنفيذ المحفوظ لا يطابق الاختيار",
   executionProject: "مشروع التنفيذ",
   inheritExecutionProject: "استخدام مشروع الخطة الافتراضي",
   invalidExecutionProject: "لا يوجد مشروع تنفيذ صالح",
