@@ -112,15 +112,32 @@ export function useCrudEventRefresh() {
     ],
   )
 
-  useEventBus(handleEvent)
+  const resync = useCallback(() => {
+    // All entity kinds may have been lost. Pending per-kind refreshes
+    // are superseded by this one, but later writes still schedule theirs.
+    for (const timer of timers.current.values()) clearTimeout(timer)
+    timers.current.clear()
+    const all = [bumpPlan, bumpTask, bumpProject, bumpMilestone, bumpNote, bumpWorkspace, bumpChatSession, bumpSkill]
+    for (const bump of all) bump((c) => c + 1)
+  }, [bumpPlan, bumpTask, bumpProject, bumpMilestone, bumpNote, bumpWorkspace, bumpChatSession, bumpSkill])
+
+  useEventBus(handleEvent, resync)
+  useEffect(() => {
+    const pending = timers.current
+    return () => {
+      for (const timer of pending.values()) clearTimeout(timer)
+      pending.clear()
+    }
+  }, [])
 
   const status = useAtomValue(eventBusStatusAtom)
   const cut = useRef(false)
+  const opened = useRef(false)
   useEffect(() => {
     if (status === 'reconnecting') cut.current = true
-    if (status !== 'connected' || !cut.current) return
+    if (status !== 'connected' || (opened.current && !cut.current)) return
+    opened.current = true
     cut.current = false
-    const all = [bumpPlan, bumpTask, bumpProject, bumpMilestone, bumpNote, bumpWorkspace, bumpChatSession, bumpSkill]
-    for (const bump of all) bump((c) => c + 1)
-  }, [status, bumpPlan, bumpTask, bumpProject, bumpMilestone, bumpNote, bumpWorkspace, bumpChatSession, bumpSkill])
+    resync()
+  }, [status, resync])
 }

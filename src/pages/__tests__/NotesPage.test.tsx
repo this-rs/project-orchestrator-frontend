@@ -129,7 +129,7 @@ describe('NotesPage', () => {
     const row2 = screen.getByRole('link', { name: 'Always use the shared logger' }).closest('li')!
     expect(within(row2).getByText('stale 80%')).toBeTruthy()
     expect(within(row2).getByText('superseded')).toBeTruthy()
-    expect(api.list).toHaveBeenCalledWith(expect.objectContaining({ workspace_slug: 'ws' }))
+    expect(api.list).toHaveBeenCalledWith(expect.objectContaining({ workspace_slug: 'ws', snapshot: true }))
   })
 
   it('filters by type through the filter panel and can clear', async () => {

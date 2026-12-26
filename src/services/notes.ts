@@ -13,6 +13,7 @@ import type {
 } from '@/types'
 
 interface ListParams {
+  snapshot?: boolean
   project_id?: string
   note_type?: string
   status?: string

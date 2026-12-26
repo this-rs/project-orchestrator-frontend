@@ -21,7 +21,7 @@
  */
 import '@testing-library/jest-dom/vitest'
 import { describe, it, expect, vi, beforeEach, beforeAll } from 'vitest'
-import { render, screen, waitFor } from '@testing-library/react'
+import { act, render, screen, waitFor } from '@testing-library/react'
 import type { ReactNode } from 'react'
 import { createElement } from 'react'
 import { Provider, createStore } from 'jotai'
@@ -40,6 +40,7 @@ const hoisted = vi.hoisted(() => {
     listProjects: vi.fn(),
     /** Subscribers of the fake CRUD event bus (`getEventBus().on`). */
     busHandlers: new Set<(e: CrudEvent) => void>(),
+    missed: new Set<(count: number) => void>(),
     connectCalls: 0,
   }
 })
@@ -62,6 +63,10 @@ vi.mock('@/services', () => ({
       hoisted.connectCalls += 1
     },
     onStatus: () => () => {},
+    onMissed: (fn: (count: number) => void) => {
+      hoisted.missed.add(fn)
+      return () => hoisted.missed.delete(fn)
+    },
     on: (fn: (e: CrudEvent) => void) => {
       hoisted.busHandlers.add(fn)
       return () => hoisted.busHandlers.delete(fn)
@@ -159,6 +164,7 @@ beforeAll(() => {
 beforeEach(() => {
   vi.clearAllMocks()
   hoisted.busHandlers.clear()
+  hoisted.missed.clear()
   hoisted.connectCalls = 0
   serverRows = PAGE_ONE
   hoisted.listSessions.mockImplementation(async () => ({ items: serverRows, has_more: false }))
@@ -180,8 +186,10 @@ describe('a conversation created from MCP reaches the list without a refresh', (
     await screen.findByText('First conversation')
     expect(screen.queryByText('Opened from MCP')).not.toBeInTheDocument()
     const before = row(/First conversation/)
+    // Initial authentication also reconciles writes between the first GET and subscription.
+    const connected = store.get(chatSessionRefreshAtom)
+    expect(connected).toBe(1)
     const paintsBefore = listCalls().length
-    expect(store.get(chatSessionRefreshAtom)).toBe(0)
 
     // The MCP call happened: the server now lists the new conversation first,
     // and `/ws/events` says so. Nothing in this browser sent anything.
@@ -189,7 +197,7 @@ describe('a conversation created from MCP reaches the list without a refresh', (
     emitCreatedFromMcp()
 
     // The bridge debounces (500 ms) then bumps the atom the list listens to.
-    await waitFor(() => expect(store.get(chatSessionRefreshAtom)).toBe(1))
+    await waitFor(() => expect(store.get(chatSessionRefreshAtom)).toBe(connected + 1))
 
     // The list re-reads in place and the new row is on screen.
     await screen.findByText('Opened from MCP')
@@ -220,14 +228,43 @@ describe('a conversation created from MCP reaches the list without a refresh', (
       { wrapper },
     )
     await screen.findByText('First conversation')
+    // Initial authentication also reconciles writes between the first GET and subscription.
+    const connected = store.get(chatSessionRefreshAtom)
+    expect(connected).toBe(1)
     const paintsBefore = listCalls().length
 
     emitCreatedFromMcp() // serverRows unchanged: the server did not list it
 
-    await waitFor(() => expect(store.get(chatSessionRefreshAtom)).toBe(1))
+    await waitFor(() => expect(store.get(chatSessionRefreshAtom)).toBe(connected + 1))
     await waitFor(() => expect(listCalls().length).toBe(paintsBefore + 1))
     expect(screen.queryByText('Opened from MCP')).not.toBeInTheDocument()
     expect(screen.queryByText('Loading...')).not.toBeInTheDocument()
     expect(screen.getByText('First conversation')).toBeInTheDocument()
+  })
+
+  it('repairs a lost creation and a lost deletion on the same connection', async () => {
+    const { store, wrapper } = withStore()
+    const { unmount } = render(
+      <>
+        <CrudBridge />
+        <SessionList activeSessionId={null} onSelect={vi.fn()} onClose={vi.fn()} embedded />
+      </>,
+      { wrapper },
+    )
+    await screen.findByText('First conversation')
+    const before = row(/First conversation/)
+    const connected = store.get(chatSessionRefreshAtom)
+    expect(hoisted.missed.size).toBe(1)
+    const miss = () => act(() => { for (const fn of hoisted.missed) fn(476) })
+    serverRows = [FROM_MCP, ...PAGE_ONE]
+    miss()
+    await screen.findByText('Opened from MCP')
+    serverRows = PAGE_ONE
+    miss()
+    await waitFor(() => expect(screen.queryByText('Opened from MCP')).not.toBeInTheDocument())
+    expect(store.get(chatSessionRefreshAtom)).toBe(connected + 2)
+    expect(row(/First conversation/)).toBe(before)
+    unmount()
+    expect(hoisted.missed.size).toBe(0)
   })
 })
