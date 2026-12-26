@@ -97,7 +97,7 @@ export function useWelcomeData(selectedProject?: Project | null): UseWelcomeData
 
       // Extract each result with safe fallbacks
       const plansResult = settled(results[0], { items: [], total: 0, limit: 10, offset: 0 })
-      const reviewResult = settled(results[1], { items: [] })
+      const reviewResult = settled(results[1], { items: [], total: 0 })
       const activeNotesResult = settled(results[2], { items: [], total: 0, limit: 1, offset: 0 })
       const sessionsResult = settled(results[3], { items: [], total: 0, limit: 5, offset: 0 })
 

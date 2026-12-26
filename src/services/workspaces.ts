@@ -87,9 +87,6 @@ export const workspacesApi = {
     api.delete<{ unlinked: boolean }>(`/workspace-milestones/${milestoneId}/plans/${planId}`),
 
   // Resources
-  listResources: (slug: string, params: { resource_type?: string; limit?: number; offset?: number } = {}) =>
-    api.get<PaginatedResponse<Resource>>(`/workspaces/${slug}/resources${buildQuery(params)}`),
-
   createResource: (slug: string, data: CreateResourceRequest) =>
     api.post<Resource>(`/workspaces/${slug}/resources`, data),
 
@@ -97,13 +94,7 @@ export const workspacesApi = {
 
   deleteResource: (id: string) => api.delete(`/resources/${id}`),
 
-  linkResourceToProject: (resourceId: string, projectId: string, linkType: 'implements' | 'uses') =>
-    api.post(`/resources/${resourceId}/projects`, { project_id: projectId, link_type: linkType }),
-
   // Components
-  listComponents: (slug: string, params: { component_type?: string; limit?: number; offset?: number } = {}) =>
-    api.get<PaginatedResponse<Component>>(`/workspaces/${slug}/components${buildQuery(params)}`),
-
   createComponent: (slug: string, data: CreateComponentRequest) =>
     api.post<Component>(`/workspaces/${slug}/components`, data),
 

@@ -1314,18 +1314,20 @@ export interface ProjectRoadmap {
   dependency_graph: DependencyGraph
 }
 
+/** `GET /plans/{id}`, as `services/shapes.ts` gives it. */
 export interface PlanDetails extends Plan {
-  tasks: Task[]
+  /** The same, as it came. */
+  plan: Plan
+  tasks: TaskDetails[]
   constraints: Constraint[]
-  decisions: Decision[]
 }
 
+/** `GET /tasks/{id}`, as `services/shapes.ts` gives it. Its commits and what it waits for are asked apart. */
 export interface TaskDetails extends Task {
+  /** The same, as it came. */
+  task: Task
   steps: Step[]
   decisions: Decision[]
-  commits: Commit[]
-  blockers: Task[]
-  blocking: Task[]
 }
 
 // ============================================================================

@@ -96,7 +96,4 @@ export const projectsApi = {
 
   addTaskToRelease: (releaseId: string, taskId: string) =>
     api.post(`/releases/${releaseId}/tasks`, { task_id: taskId }),
-
-  addCommitToRelease: (releaseId: string, commitSha: string) =>
-    api.post(`/releases/${releaseId}/commits`, { commit_sha: commitSha }),
 }
