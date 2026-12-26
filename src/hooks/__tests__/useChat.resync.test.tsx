@@ -694,3 +694,118 @@ describe('useChat REST resync (onResync)', () => {
     expect(textBlocks(result)).toEqual([])
   })
 })
+
+// ============================================================================
+// A turn that ends while the history is read is in both
+// ============================================================================
+//
+// The socket is open before the history is read. A turn that ended in the meantime is in
+// the history, and comes live as well: its text was drawn twice, the second time in the
+// same bubble.
+
+describe('useChat: what the history shows already is not drawn again', () => {
+  const T = 1_760_000_000
+  const answer = 'The log is written before the indexes.'
+  const stored = [
+    { type: 'user_message', content: 'And if it stops?', id: 'r1', seq: 1, created_at: T },
+    { type: 'assistant_text', content: answer, id: 'r2', seq: 2, created_at: T + 4 },
+    { type: 'result', subtype: 'success', duration_ms: 4000, id: 'r3', seq: 3, created_at: T + 4.01 },
+  ]
+  const live = [
+    { type: 'stream_delta', text: 'The log is written', seq: 0, created_at: T + 3.8 },
+    { type: 'stream_delta', text: ' before the indexes.', seq: 0, created_at: T + 3.9 },
+    { type: 'assistant_text', content: answer, seq: 0, created_at: T + 4.002 },
+    { type: 'result', subtype: 'success', duration_ms: 4000, seq: 0, created_at: T + 4.012 },
+  ]
+  const getMessages = () => chatApi.getMessages as unknown as ReturnType<typeof vi.fn>
+  const texts = (result: { current: ReturnType<typeof useChat> }) => textBlocks(result).map((b) => b.content)
+
+  beforeEach(() => {
+    FakeWS.instances.length = 0
+    vi.clearAllMocks()
+  })
+
+  /** Opens a conversation. `events` come while its history is read, or right after. */
+  async function open(events: Array<Record<string, unknown>>, history: Array<Record<string, unknown>> = stored, late = false) {
+    let release!: () => void
+    const gate = new Promise<void>((resolve) => {
+      release = resolve
+    })
+    getMessages().mockImplementation(async (_sid: string, opts: { limit: number; offset: number }) => {
+      await gate
+      return { total_count: history.length, messages: history.slice(opts.offset, opts.offset + opts.limit) }
+    })
+    const store = createStore()
+    store.set(chatSessionIdAtom, 'sess-1')
+    const wrapper = ({ children }: { children: ReactNode }) => <Provider store={store}>{children}</Provider>
+    const { result } = renderHook(() => useChat(), { wrapper })
+    await waitFor(() => expect(getMessages()).toHaveBeenCalled())
+    const ws = FakeWS.instances[FakeWS.instances.length - 1]
+    const come = () => act(() => events.forEach((event) => ws.callbacks.onEvent(event)))
+    act(() => ws.callbacks.onEvent({ type: 'streaming_status', is_streaming: true }))
+    if (!late) come()
+    await act(async () => {
+      release()
+      await gate
+    })
+    await waitFor(() => expect(result.current.isLoadingHistory).toBe(false))
+    if (late) come()
+    return { result }
+  }
+
+  it.each([
+    ['before', false],
+    ['after', true],
+  ])('draws once the answer that ended while the conversation was opened, and came %s its history: the turn is over', async (_when, late) => {
+    const { result } = await open(live, stored, late)
+    expect(texts(result)).toEqual(['And if it stops?', answer])
+    expect(result.current.isStreaming).toBe(false)
+  })
+
+  it('draws what the history does not have, even in the same words', async () => {
+    // The turn that comes next says the same thing, a minute later.
+    const again = live.map((event) => ({ ...event, created_at: event.created_at + 60 }))
+    const { result } = await open([{ type: 'user_message', content: 'Are you sure?', seq: 0, created_at: T + 60 }, ...again])
+    expect(texts(result)).toEqual(['And if it stops?', answer, 'Are you sure?', answer])
+  })
+
+  it('says once how a turn failed', async () => {
+    const failed = { type: 'result', subtype: 'error_during_execution', is_error: true, result_text: 'API Error: 500', duration_ms: 90 }
+    const { result } = await open(
+      [{ ...failed, seq: 0, created_at: T + 1 }],
+      [stored[0], { ...failed, id: 'r2', seq: 2, created_at: T + 1 }],
+    )
+    const errors = result.current.messages.flatMap((m) => m.blocks).filter((b) => b.type === 'result_error')
+    expect(errors).toHaveLength(1)
+    expect(result.current.isStreaming).toBe(false)
+  })
+
+  it.each(['jumpToTail', 'loadNewerMessages'] as const)('draws once a turn that ended while an older page was read, after %s', async (back) => {
+    const older = Array.from({ length: 60 }, (_, i) => ({ type: 'user_message', content: `older ${i}`, id: `o${i}`, seq: i + 1, created_at: T - 1000 + i }))
+    let history: Array<Record<string, unknown>> = [...older, stored[0]]
+    getMessages().mockImplementation(async (_sid: string, opts: { limit: number; offset: number }) => ({
+      total_count: history.length,
+      messages: history.slice(opts.offset, opts.offset + opts.limit),
+    }))
+    const store = createStore()
+    const wrapper = ({ children }: { children: ReactNode }) => <Provider store={store}>{children}</Provider>
+    const { result } = renderHook(() => useChat(), { wrapper })
+    // A search result opens the conversation on an older page.
+    await act(async () => {
+      await result.current.loadSession('sess-1', T - 1000)
+    })
+    await waitFor(() => expect(result.current.hasNewerMessages).toBe(true))
+
+    const ws = FakeWS.instances[FakeWS.instances.length - 1]
+    act(() => live.forEach((event) => ws.callbacks.onEvent(event)))
+    history = [...older, ...stored]
+    for (let page = 0; page < 3 && result.current.hasNewerMessages; page++) {
+      await act(async () => {
+        await result.current[back]()
+      })
+    }
+
+    expect(result.current.hasNewerMessages).toBe(false)
+    expect(texts(result).slice(-2)).toEqual(['And if it stops?', answer])
+  })
+})

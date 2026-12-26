@@ -57,6 +57,7 @@ import {
   type BackgroundTick,
 } from '@/utils/chatAssembly'
 import { cancelNoticeMetadata } from '@/utils/cancelFailure'
+import { ShownHistory } from '@/utils/chatJoin'
 import { imageRefusalMetadata } from '@/utils/imageRefusal'
 import { tr } from '@/i18n/lazy'
 import { useEffectiveCapabilities } from './useEffectiveCapabilities'
@@ -102,8 +103,8 @@ interface LoadedWindow {
   rawCount: number
   offset: number
   totalCount: number
-  /** Last raw event, to tell a finished turn from a live one. */
-  lastEvent?: { type?: string }
+  /** The raw events, the oldest first. The last one tells a finished turn from a live one. */
+  events: ReadonlyArray<{ type?: string }>
   /** Provider runtime of the last init or in-place switch in the window. */
   runtime: SystemInitRuntime | null
 }
@@ -123,7 +124,7 @@ async function fetchWindow(sid: string, offset: number, limit: number, refsEnabl
     rawCount: data.messages.length,
     offset,
     totalCount: data.total_count,
-    lastEvent: data.messages[data.messages.length - 1] as { type?: string } | undefined,
+    events: data.messages,
     runtime: lastSystemInitRuntime(data.messages),
   }
 }
@@ -472,6 +473,8 @@ export function useChat() {
   // then back to true after setMessages(history) + replaying buffered events.
   const historyLoadedRef = useRef(true)
   const pendingEventsRef = useRef<Array<LiveEvent>>([])
+  // What was said while the history was being read is in both.
+  const shownRef = useRef(new ShownHistory())
   // The live `tool_timing`s of this turn, by call id: every one is held here (the
   // message updater that places it must stay pure, it cannot say whether it found
   // the call), and a `tool_use` that comes after its timing takes it. Read and
@@ -651,6 +654,9 @@ export function useChat() {
       return
     }
 
+    // On screen already, with the history: nothing is left to draw, only what else it means.
+    const drawn = !event.replaying && shownRef.current.has(event)
+
     // The server's time of this event (#662 envelope), when it carries one: a row
     // is then on the server's clock, like a timing and like the history. What has
     // none is stamped on the server's clock as the browser estimates it.
@@ -768,6 +774,7 @@ export function useChat() {
 
     // user_message events from broadcast or replay — add as user message
     if (event.type === 'user_message') {
+      if (drawn) return
       // During replay, content is nested in event.data.content
       // During live broadcast, content is at event.content
       const rawContent = event.replaying
@@ -911,7 +918,7 @@ export function useChat() {
         seen.clear()
       }
     }
-    setMessages((prev) => {
+    const draw = (prev: ChatMessage[]) => {
       const updated = [...prev]
       // A bubble sent mid-stream without `queue` (Cmd/Ctrl+Enter, or the queue's
       // "send now") sits below the answer it interrupted, still waiting for its echo:
@@ -1875,6 +1882,10 @@ export function useChat() {
       }
 
       return finalize(updated)
+    }
+    setMessages((prev) => {
+      const next = draw(prev)
+      return drawn ? prev : next
     })
     // eslint-disable-next-line react-hooks/exhaustive-deps -- tracked setters are stable (useCallback with stable deps)
   }, [setIsStreaming, setPermissionOverride, setSessionModel, setIsCompacting, setBackgroundTasks, setSecretRequests, setVaultWait, setModelWait, store, applySessionRuntime, releaseScopedAnswer, stampPermissionBlocks])
@@ -1980,12 +1991,13 @@ export function useChat() {
         const total = meta.total_count
         const win: LoadedWindow =
           total === 0
-            ? { messages: [], unplacedTimings: new EarlyToolTimings(), rawCount: 0, offset: 0, totalCount: 0, runtime: null }
+            ? { messages: [], unplacedTimings: new EarlyToolTimings(), rawCount: 0, offset: 0, totalCount: 0, events: [], runtime: null }
             : await fetchRenderableTail(sid, total, store.get(refsEnabledAtom))
         if (gen !== resyncGenRef.current) return
         if (win.runtime) applySessionRuntime(win.runtime)
 
         setMessages(win.messages)
+        shownRef.current.load(win.events)
         // The tail is rebuilt: what was held for the old one goes with it (the
         // live events since then are buffered and replayed below).
         earlyTimingsRef.current.clear()
@@ -2006,7 +2018,7 @@ export function useChat() {
         // streaming_status. A tail ending on a `user_message` proves nothing (a
         // turn that has started but emitted nothing yet looks the same): the
         // server's own answer settles it (`reconcileStreaming`, below).
-        if (win.lastEvent?.type === 'result') setIsStreaming(false)
+        if (win.events[win.events.length - 1]?.type === 'result') setIsStreaming(false)
         reconcileStreamingRef.current()
       })
       .catch(() => {
@@ -2179,6 +2191,7 @@ export function useChat() {
     // will be queued in pendingEventsRef and replayed after setMessages().
     historyLoadedRef.current = false
     pendingEventsRef.current = []
+    shownRef.current.load([])
     earlyTimingsRef.current.clear()
     liveCallIdsRef.current.clear()
     unplacedTimingsRef.current = new EarlyToolTimings()
@@ -2310,6 +2323,7 @@ export function useChat() {
             if (!isCentered && win.runtime) applySessionRuntime(win.runtime)
 
             setMessages(win.messages)
+            shownRef.current.load(win.events)
             unplacedTimingsRef.current = win.unplacedTimings
 
             const endOffset = win.offset + win.rawCount
@@ -2446,6 +2460,7 @@ export function useChat() {
         // holders change right below, and the updater may be replayed.
         const timings = [...unplaced.snapshot(), ...unplacedTimingsRef.current.snapshot()]
         setMessages((prev) => placeTimings([...prev, ...newerMessages], timings))
+        shownRef.current.add(data.messages)
         // A held timing whose call came with this page is placed: no longer held.
         for (const { id } of timings) if (hasToolUse(newerMessages, id)) unplacedTimingsRef.current.take(id)
         // The others belong to calls on a page not loaded yet.
@@ -2495,6 +2510,7 @@ export function useChat() {
       const win = await fetchRenderableTail(sessionId, meta.total_count, store.get(refsEnabledAtom))
 
       setMessages(win.messages)
+      shownRef.current.load(win.events)
       // A window loaded from scratch: what was held for the one it replaces goes
       // with it (the live events since then are buffered and replayed below).
       earlyTimingsRef.current.clear()
