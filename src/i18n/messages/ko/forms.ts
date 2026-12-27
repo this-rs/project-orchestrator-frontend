@@ -1,9 +1,16 @@
 import type { Translation } from '../../catalog.ts'
 
 export default {
+  executionProjectNotSaved: "저장된 실행 프로젝트가 선택과 일치하지 않습니다",
+  executionProject: "실행 프로젝트",
+  inheritExecutionProject: "계획 기본값 상속",
+  invalidExecutionProject: "유효한 실행 프로젝트 없음",
+  saveExecutionProject: "실행 프로젝트 저장",
   default: '기본값',
   other: '기타',
   noProject: '프로젝트 없음',
+  keepPlanProjects: '기존 프로젝트 연결 유지',
+  addDefaultProject: '프로젝트 추가 / 기본 프로젝트 선택',
   noSeverity: '심각도 없음',
   globalProject: '전역(프로젝트 공통)',
   field: {
@@ -13,6 +20,7 @@ export default {
     project: '프로젝트',
     type: '유형',
     severity: '심각도',
+    enforcedBy: '검증 수단',
     importance: '중요도',
     priority: '우선순위',
     tags: '태그',
@@ -36,6 +44,8 @@ export default {
     impact: '영향',
   },
   error: {
+    workspaceSlug: "영문 소문자(a–z), 숫자, 하이픈을 2~64자로 입력하세요. 처음과 끝에는 하이픈을 쓸 수 없습니다.",
+    workspaceUnconfirmed: "저장 여부를 확인할 수 없습니다. 다시 시도하기 전에 목록을 확인하세요.",
     name: '이름은 필수입니다',
     title: '제목은 필수입니다',
     description: '설명은 필수입니다',
@@ -193,6 +203,7 @@ export default {
     },
   },
   import: {
+    requirements: "메모가 하나 이상 포함된 서명된 내보내기 파일을 선택하세요.",
     package: '스킬 패키지',
     drop: '탭하여 .json 파일을 선택하거나 여기에 놓으세요',
     loaded: '패키지를 불러왔습니다 — 탭하여 교체',

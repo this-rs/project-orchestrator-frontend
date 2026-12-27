@@ -1,9 +1,16 @@
 import type { Translation } from '../../catalog.ts'
 
 export default {
+  executionProjectNotSaved: "Dự án thực thi đã lưu không khớp với lựa chọn",
+  executionProject: "Dự án thực thi",
+  inheritExecutionProject: "Kế thừa dự án mặc định của kế hoạch",
+  invalidExecutionProject: "Không có dự án thực thi hợp lệ",
+  saveExecutionProject: "Lưu dự án thực thi",
   default: "Mặc định",
   other: "Khác",
   noProject: "Không có dự án",
+  keepPlanProjects: 'Giữ các liên kết hiện tại',
+  addDefaultProject: 'Thêm / chọn dự án chính',
   noSeverity: "Không có mức độ nghiêm trọng",
   globalProject: "Toàn cục (nhiều dự án)",
   field: {
@@ -13,6 +20,7 @@ export default {
     project: "Dự án",
     type: "Loại",
     severity: "Mức độ nghiêm trọng",
+    enforcedBy: "Được kiểm tra bởi",
     importance: "Mức độ quan trọng",
     priority: "Ưu tiên",
     tags: "Thẻ",
@@ -36,6 +44,8 @@ export default {
     impact: "Tác động",
   },
   error: {
+    workspaceSlug: "Dùng 2–64 chữ thường (a–z), chữ số hoặc dấu gạch nối. Không đặt dấu gạch nối ở đầu hay cuối.",
+    workspaceUnconfirmed: "Chưa xác nhận được thao tác lưu. Kiểm tra danh sách trước khi thử lại.",
     name: "Cần nhập tên",
     title: "Cần nhập tiêu đề",
     description: "Cần nhập mô tả",
@@ -193,6 +203,7 @@ export default {
     },
   },
   import: {
+    requirements: "Chọn tệp xuất có chữ ký và ít nhất một ghi chú.",
     package: "Gói kỹ năng",
     drop: "Nhấn để chọn tệp .json, hoặc thả tệp vào đây",
     loaded: "Đã tải gói — nhấn để thay thế",

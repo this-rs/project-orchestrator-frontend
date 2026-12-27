@@ -11,6 +11,7 @@ const planGet = vi.fn()
 const taskList = vi.fn()
 const listSteps = vi.fn()
 const listConstraints = vi.fn()
+const listMemberships = vi.fn()
 const getCommits = vi.fn()
 const getPlanSessions = vi.fn()
 const getSessionTree = vi.fn()
@@ -25,6 +26,7 @@ vi.mock('@/services', () => ({
   plansApi: {
     get: (...a: unknown[]) => planGet(...a),
     listConstraints: (...a: unknown[]) => listConstraints(...a),
+    listProjects: (...a: unknown[]) => listMemberships(...a),
     getDependencyGraph: vi.fn().mockResolvedValue(null),
     getCommits: (...a: unknown[]) => getCommits(...a),
     deleteConstraint: (...a: unknown[]) => deleteConstraint(...a),
@@ -44,6 +46,8 @@ vi.mock('@/services', () => ({
   },
   projectsApi: {
     list: vi.fn().mockResolvedValue({ items: [{ id: 'proj-a', slug: 'alpha', name: 'Alpha', root_path: '/repo' }] }),
+    get: vi.fn().mockResolvedValue({ id: 'proj-a', slug: 'alpha', name: 'Alpha', root_path: '/repo' }),
+    listAll: vi.fn().mockResolvedValue([{ id: 'proj-a', slug: 'alpha', name: 'Alpha', root_path: '/repo' }, { id: 'proj-b', slug: 'beta', name: 'Beta', root_path: '/repo-beta' }]),
     listMilestones: vi.fn().mockResolvedValue({ items: [] }),
     getMilestone: vi.fn(),
   },
@@ -111,7 +115,8 @@ describe('PlanDetailPage', () => {
       { id: 's1', order: 1, description: 'Scaffold', status: 'completed', created_at: now },
       { id: 's2', order: 2, description: 'Validate', status: 'pending', created_at: now },
     ])
-    listConstraints.mockResolvedValue([{ id: 'c1', constraint_type: 'security', description: 'No plaintext tokens', severity: 'high' }])
+    listMemberships.mockResolvedValue([{ id: 'proj-a', slug: 'alpha', name: 'Alpha' }, { id: 'proj-b', slug: 'beta', name: 'Beta' }])
+    listConstraints.mockResolvedValue([{ id: 'c1', constraint_type: 'security', description: 'No plaintext tokens', enforced_by: 'Policy test' }])
     getCommits.mockResolvedValue({ items: [] })
     getPlanSessions.mockResolvedValue([])
     getSessionTree.mockResolvedValue([])
@@ -134,15 +139,20 @@ describe('PlanDetailPage', () => {
     expect(screen.getByRole('button', { name: 'Run' })).toBeTruthy()
     const details = screen.getByRole('region', { name: 'Details' })
     expect(within(details).getByText('Alpha')).toBeTruthy()
+    expect(within(details).getByText('Alpha, Beta')).toBeTruthy()
+    expect(listMemberships).toHaveBeenCalledWith('p1')
     expect(within(details).getByText('1 of 3 done')).toBeTruthy()
     expect(within(details).getByText('p1')).toBeTruthy()
 
     fireEvent.click(screen.getByRole('button', { name: 'Actions for Auth flow' }))
-    for (const label of ['Edit', 'Add task', 'Add constraint', 'Link commit', 'Unlink project', 'Open runner', 'Delete']) {
+    for (const label of ['Edit', 'Add task', 'Add constraint', 'Link commit', 'Unlink all projects', 'Open runner', 'Delete']) {
       expect(screen.getByRole('menuitem', { name: label })).toBeTruthy()
     }
-    expect(screen.queryByRole('menuitem', { name: 'Link project' })).toBeNull()
-    fireEvent.click(screen.getByRole('menuitem', { name: 'Unlink project' }))
+    expect(screen.getByRole('menuitem', { name: 'Link project' })).toBeTruthy()
+    fireEvent.click(screen.getByRole('menuitem', { name: 'Unlink all projects' }))
+    expect(screen.getByText('This plan will lose all project memberships: Alpha, Beta.')).toBeTruthy()
+    expect(unlinkFromProject).not.toHaveBeenCalled()
+    listMemberships.mockResolvedValue([])
     fireEvent.click(screen.getAllByRole('button', { name: 'Unlink' }).at(-1)!)
     await waitFor(() => expect(unlinkFromProject).toHaveBeenCalledWith('p1'))
   })
@@ -182,7 +192,8 @@ describe('PlanDetailPage', () => {
     fireEvent.click(screen.getByRole('tab', { name: /Artefacts/ }))
     const constraint = (await screen.findByText('No plaintext tokens')).closest('li')!
     expect(within(constraint).getByText('Security')).toBeTruthy()
-    expect(within(constraint).getByText('high severity')).toBeTruthy()
+    expect(within(constraint).getByText('by Policy test')).toBeTruthy()
+    expect(within(constraint).queryByText(/severity/)).toBeNull()
     fireEvent.click(within(constraint).getByRole('button', { name: 'Actions for No plaintext tokens' }))
     fireEvent.click(screen.getByRole('menuitem', { name: 'Delete' }))
     expect(deleteConstraint).not.toHaveBeenCalled()

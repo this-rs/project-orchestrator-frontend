@@ -99,7 +99,7 @@ export function EditTaskForm({ initialValues, onSubmit, loading }: Props) {
         description: description.trim(),
         priority: parseInt(priority) || 5,
         estimated_complexity: estimatedComplexity ? parseInt(estimatedComplexity) || undefined : undefined,
-        tags: parsedTags.length > 0 ? parsedTags : undefined,
+        tags: parsedTags,
       })
     },
   }

@@ -1,5 +1,6 @@
 import { api, buildQuery } from './api'
 import { listed, taskOf } from './shapes'
+import type { PlanProject } from './plans'
 import type {
   Task,
   TaskWithPlan,
@@ -29,6 +30,19 @@ interface ListParams {
   project_id?: string
 }
 
+export interface TaskExecutionProject {
+  project_id: string | null
+  effective_project_id: string | null
+  projects: PlanProject[]
+}
+
+export interface TaskPlace {
+  task_id: string
+  plan_id: string
+  plan_title: string
+  project: PlanProject | null
+}
+
 export const tasksApi = {
   // Tasks
   list: (params: ListParams = {}) =>
@@ -37,10 +51,18 @@ export const tasksApi = {
   get: async (taskId: string): Promise<TaskDetails> =>
     taskOf(await api.get<Parameters<typeof taskOf>[0]>(`/tasks/${taskId}`)),
 
-  update: (taskId: string, data: UpdateTaskRequest) =>
-    api.patch<Task>(`/tasks/${taskId}`, data),
+  update: async (taskId: string, data: UpdateTaskRequest): Promise<void> => {
+    await api.patch<void>(`/tasks/${taskId}`, { ...data, model_alias: data.model_alias === null ? '' : data.model_alias })
+  },
 
   delete: (taskId: string) => api.delete(`/tasks/${taskId}`),
+
+  getPlace: (taskId: string) => api.get<TaskPlace>(`/tasks/${taskId}/plan`),
+  getExecutionProject: (taskId: string) => api.get<TaskExecutionProject>(`/tasks/${taskId}/execution-project`),
+  setExecutionProject: (taskId: string, projectId: string) =>
+    api.put(`/tasks/${taskId}/execution-project`, { project_id: projectId }),
+  clearExecutionProject: (taskId: string) =>
+    api.delete(`/tasks/${taskId}/execution-project`),
 
   // Dependencies
   addDependencies: (taskId: string, dependencyIds: string[]) =>
@@ -60,8 +82,9 @@ export const tasksApi = {
   addStep: (taskId: string, data: { description: string; verification?: string }) =>
     api.post<Step>(`/tasks/${taskId}/steps`, data),
 
-  updateStep: (stepId: string, data: string | { status?: string; description?: string; verification?: string }) =>
-    api.patch<Step>(`/steps/${stepId}`, typeof data === 'string' ? { status: data } : data),
+  updateStep: async (stepId: string, data: string | { status?: string; description?: string; verification?: string }): Promise<void> => {
+    await api.patch<void>(`/steps/${stepId}`, typeof data === 'string' ? { status: data } : data)
+  },
 
   deleteStep: (stepId: string) => api.delete(`/steps/${stepId}`),
 

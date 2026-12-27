@@ -117,8 +117,21 @@ describe('EditProjectForm', () => {
     await waitFor(() => expect(onEdit).toHaveBeenCalledTimes(1))
     expect(onEdit.mock.calls[0][0]).toEqual({
       name: 'Q3 Marketing',
-      slug: 'q3-marketing',
       description: 'Launch',
+      profile: 'work',
+      root_path: '',
+    })
+  })
+
+  it('can rename a project and explicitly clear its description without changing its slug', async () => {
+    render(<EditHarness profile="work" />)
+    fireEvent.change(screen.getByLabelText('Name'), { target: { value: 'New name' } })
+    fireEvent.change(screen.getByDisplayValue('Launch'), { target: { value: '   ' } })
+    fireEvent.click(screen.getByRole('button', { name: 'Save' }))
+    await waitFor(() => expect(onEdit).toHaveBeenCalledTimes(1))
+    expect(onEdit.mock.calls[0][0]).toEqual({
+      name: 'New name',
+      description: null,
       profile: 'work',
       root_path: '',
     })

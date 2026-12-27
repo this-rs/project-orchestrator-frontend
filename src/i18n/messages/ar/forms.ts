@@ -1,9 +1,16 @@
 import type { Translation } from '../../catalog.ts'
 
 export default {
+  executionProjectNotSaved: "مشروع التنفيذ المحفوظ لا يطابق الاختيار",
+  executionProject: "مشروع التنفيذ",
+  inheritExecutionProject: "استخدام مشروع الخطة الافتراضي",
+  invalidExecutionProject: "لا يوجد مشروع تنفيذ صالح",
+  saveExecutionProject: "حفظ مشروع التنفيذ",
   default: "افتراضي",
   other: "أخرى",
   noProject: "بلا مشروع",
+  keepPlanProjects: 'الإبقاء على الارتباطات الحالية',
+  addDefaultProject: 'إضافة / اختيار المشروع الأساسي',
   noSeverity: "بلا خطورة",
   globalProject: "عام (عابر للمشاريع)",
   field: {
@@ -13,6 +20,7 @@ export default {
     project: "المشروع",
     type: "النوع",
     severity: "الخطورة",
+    enforcedBy: "ما يتحقق من القيد",
     importance: "الأهمية",
     priority: "الأولوية",
     tags: "الوسوم",
@@ -36,6 +44,8 @@ export default {
     impact: "الأثر",
   },
   error: {
+    workspaceSlug: "استخدم من 2 إلى 64 حرفًا صغيرًا (a–z) أو رقمًا أو شرطة، بدون شرطة في البداية أو النهاية.",
+    workspaceUnconfirmed: "تعذّر تأكيد الحفظ. تحقق من قائمة مساحات العمل قبل إعادة المحاولة.",
     name: "الاسم مطلوب",
     title: "العنوان مطلوب",
     description: "الوصف مطلوب",
@@ -193,6 +203,7 @@ export default {
     },
   },
   import: {
+    requirements: "اختر ملف تصدير موقّعًا يحتوي على ملاحظة واحدة على الأقل.",
     package: "حزمة مهارة",
     drop: "اضغط لاختيار ملف .json، أو أفلته هنا",
     loaded: "حُمّلت الحزمة — اضغط للاستبدال",

@@ -190,8 +190,7 @@ export interface Constraint {
   id: string
   constraint_type: ConstraintType
   description: string
-  severity?: 'low' | 'medium' | 'high' | 'critical'
-  enforced_by?: string
+  enforced_by?: string | null
 }
 
 // ============================================================================
@@ -851,7 +850,13 @@ export interface SkillPackage {
   skill: PortableSkill
   notes: PortableNote[]
   decisions: PortableDecision[]
-  protocols: PortableProtocol[]
+  protocols?: PortableProtocol[]
+  signature?: {
+    source_did: string
+    signature_hex: string
+    content_hash: string
+    signed_at: string
+  }
 }
 
 // --- Skill Import ---
@@ -1441,6 +1446,9 @@ export interface CreateTaskRequest {
   tags?: string[]
   acceptance_criteria?: string[]
   affected_files?: string[]
+  /** Canonical server name. */
+  depends_on?: string[]
+  /** @deprecated Use depends_on; normalized at the service boundary. */
   dependencies?: string[]
   estimated_complexity?: number
 }

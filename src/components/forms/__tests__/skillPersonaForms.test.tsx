@@ -18,7 +18,8 @@ const projects = [
 ]
 
 const pkg: SkillPackage = {
-  schema_version: 1,
+  schema_version: 3,
+  signature: {"source_did": "fixture", "signature_hex": "fixture", "content_hash": "fixture", "signed_at": "2026-01-01T00:00:00Z"},
   metadata: {
     format: 'skill',
     exported_at: '2026-01-01',
@@ -83,6 +84,20 @@ describe('ImportSkillForm', () => {
     expect(screen.getByText('#auth #jwt #security +1')).toBeTruthy()
     fireEvent.click(screen.getByText('submit'))
     await waitFor(() => expect(onSubmit).toHaveBeenCalledWith({ project_id: 'p1', package: pkg, conflict_strategy: 'skip' }))
+  })
+
+  it.each([
+    { ...pkg, signature: undefined },
+    { ...pkg, signature: { ...pkg.signature, content_hash: '' } },
+    { ...pkg, notes: [] },
+  ])('does not send an unsigned or empty import', async input => {
+    const onSubmit = vi.fn().mockResolvedValue(undefined)
+    render(<ImportHarness onSubmit={onSubmit} />)
+    const file = new File([JSON.stringify(input)], 'auth.json', { type: 'application/json' })
+    fireEvent.drop(screen.getByRole('button', { name: 'Skill package' }), { dataTransfer: { files: [file] } })
+    expect((await screen.findByRole('alert')).textContent).toMatch(/signed export/)
+    fireEvent.click(screen.getByText('submit'))
+    expect(onSubmit).not.toHaveBeenCalled()
   })
 
   it('rejects a non-package JSON file with a readable error', async () => {

@@ -1,9 +1,16 @@
 import type { Translation } from '../../catalog.ts'
 
 export default {
+  executionProjectNotSaved: "Le projet d’exécution relu ne correspond pas au choix",
+  executionProject: "Projet d’exécution",
+  inheritExecutionProject: "Hériter du projet principal",
+  invalidExecutionProject: "Aucun projet d’exécution valide",
+  saveExecutionProject: "Enregistrer le projet d’exécution",
   default: 'Par défaut',
   other: 'Autre',
   noProject: 'Aucun projet',
+  keepPlanProjects: 'Conserver les rattachements',
+  addDefaultProject: 'Ajouter / choisir le projet principal',
   noSeverity: 'Aucune gravité',
   globalProject: 'Global (tous projets)',
   field: {
@@ -13,6 +20,7 @@ export default {
     project: 'Projet',
     type: 'Type',
     severity: 'Gravité',
+    enforcedBy: 'Vérifiée par',
     importance: 'Importance',
     priority: 'Priorité',
     tags: 'Étiquettes',
@@ -36,6 +44,8 @@ export default {
     impact: 'Impact',
   },
   error: {
+    workspaceSlug: "Utilise 2 à 64 lettres minuscules (a–z), chiffres ou tirets, sans tiret au début ni à la fin.",
+    workspaceUnconfirmed: "Enregistrement non confirmé. Consulte la liste des espaces avant de réessayer.",
     name: 'Le nom est obligatoire',
     title: 'Le titre est obligatoire',
     description: 'La description est obligatoire',
@@ -193,6 +203,7 @@ export default {
     },
   },
   import: {
+    requirements: "Choisissez un export signé contenant au moins une note.",
     package: 'Paquet de compétence',
     drop: 'Touchez pour choisir un fichier .json, ou déposez-le ici',
     loaded: 'Paquet chargé — touchez pour le remplacer',

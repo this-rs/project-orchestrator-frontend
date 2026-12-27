@@ -1,9 +1,16 @@
 import type { Translation } from '../../catalog.ts'
 
 export default {
+  executionProjectNotSaved: "保存的执行项目与选择不一致",
+  executionProject: "执行项目",
+  inheritExecutionProject: "继承计划默认项目",
+  invalidExecutionProject: "没有有效的执行项目",
+  saveExecutionProject: "保存执行项目",
   default: "默认",
   other: "其他",
   noProject: "无项目",
+  keepPlanProjects: '保留现有项目关联',
+  addDefaultProject: '添加 / 选择默认项目',
   noSeverity: "无严重程度",
   globalProject: "全局（跨项目）",
   field: {
@@ -13,6 +20,7 @@ export default {
     project: "项目",
     type: "类型",
     severity: "严重程度",
+    enforcedBy: "验证方式",
     importance: "重要性",
     priority: "优先级",
     tags: "标签",
@@ -36,6 +44,8 @@ export default {
     impact: "影响",
   },
   error: {
+    workspaceSlug: "使用 2 至 64 个小写字母 (a–z)、数字或连字符。首尾不能有连字符。",
+    workspaceUnconfirmed: "无法确认是否已保存。请检查工作区列表后再重试。",
     name: "名称为必填项",
     title: "标题为必填项",
     description: "描述为必填项",
@@ -193,6 +203,7 @@ export default {
     },
   },
   import: {
+    requirements: "请选择至少包含一条笔记的已签名导出文件。",
     package: "技能包",
     drop: "点击选择 .json 文件，或将其拖放到此处",
     loaded: "技能包已载入 — 点击替换",

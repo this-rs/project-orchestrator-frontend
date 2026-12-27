@@ -161,6 +161,15 @@ describe('ProjectDetailPage', () => {
     expect(health.compareDocumentPosition(details) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy()
   })
 
+  it('offers no workspace-only tags when adding a project milestone', async () => {
+    renderPage()
+    const heading = await screen.findByRole('heading', { name: /Milestones/ })
+    fireEvent.click(within(heading.closest('section')!).getAllByRole('button', { name: 'Add' })[0])
+    const dialog = within(await screen.findByRole('dialog'))
+    expect(dialog.getByLabelText('Title')).toBeTruthy()
+    expect(dialog.queryByLabelText('Tags')).toBeNull()
+  })
+
   it('syncs the codebase from the header button', async () => {
     renderPage()
     await screen.findByRole('heading', { level: 1, name: 'Backend' })

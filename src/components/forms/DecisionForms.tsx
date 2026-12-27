@@ -21,6 +21,7 @@ export function useEditDecisionForm(onSubmit: (data: EditDecisionFormData) => Pr
   const [description, setDescription] = useState('')
   const [rationale, setRationale] = useState('')
   const [chosen, setChosen] = useState('')
+  const [hadChosen, setHadChosen] = useState(false)
   const [error, setError] = useState<string | undefined>()
 
   return {
@@ -28,6 +29,7 @@ export function useEditDecisionForm(onSubmit: (data: EditDecisionFormData) => Pr
       setDescription(initial.description)
       setRationale(initial.rationale)
       setChosen(initial.chosen_option ?? '')
+      setHadChosen(Boolean(initial.chosen_option))
       setError(undefined)
     },
     fields: (
@@ -64,7 +66,11 @@ export function useEditDecisionForm(onSubmit: (data: EditDecisionFormData) => Pr
         setError(t('forms.error.description'))
         return false
       }
-      await onSubmit({ description: description.trim(), rationale: rationale.trim(), chosen_option: chosen.trim() || undefined })
+      await onSubmit({
+        description: description.trim(),
+        rationale: rationale.trim(),
+        chosen_option: chosen.trim() || (hadChosen ? '' : undefined),
+      })
     },
   }
 }

@@ -1,9 +1,16 @@
 import type { Translation } from '../../catalog.ts'
 
 export default {
+  executionProjectNotSaved: "Збережений проєкт виконання не відповідає вибору",
+  executionProject: "Проєкт виконання",
+  inheritExecutionProject: "Успадкувати типовий проєкт плану",
+  invalidExecutionProject: "Немає дійсного проєкту виконання",
+  saveExecutionProject: "Зберегти проєкт виконання",
   default: 'Типовий',
   other: 'Інше',
   noProject: 'Без проєкту',
+  keepPlanProjects: 'Зберегти наявні зв’язки',
+  addDefaultProject: 'Додати / вибрати основний проєкт',
   noSeverity: 'Без серйозності',
   globalProject: 'Глобальний (між проєктами)',
   field: {
@@ -13,6 +20,7 @@ export default {
     project: 'Проєкт',
     type: 'Тип',
     severity: 'Серйозність',
+    enforcedBy: 'Перевіряється за допомогою',
     importance: 'Важливість',
     priority: 'Пріоритет',
     tags: 'Теги',
@@ -36,6 +44,8 @@ export default {
     impact: 'Вплив',
   },
   error: {
+    workspaceSlug: "Від 2 до 64 малих літер (a–z), цифр або дефісів. Без дефіса на початку й у кінці.",
+    workspaceUnconfirmed: "Збереження не підтверджено. Перед повтором перевірте список робочих просторів.",
     name: 'Потрібна назва',
     title: 'Потрібен заголовок',
     description: 'Потрібен опис',
@@ -193,6 +203,7 @@ export default {
     },
   },
   import: {
+    requirements: "Виберіть підписаний файл експорту хоча б з однією нотаткою.",
     package: 'Пакет навички',
     drop: 'Натисніть, щоб вибрати файл .json, або перетягніть його сюди',
     loaded: 'Пакет завантажено — натисніть, щоб замінити',

@@ -42,6 +42,7 @@ import {
   SectionAddButton,
   StepRow,
 } from '@/components/tasks/DetailRows'
+import { TaskProjectEditor } from '@/components/tasks/TaskProjectEditor'
 import type { Task, Step, Decision, Commit, TaskStatus, StepStatus, DecisionStatus, Project } from '@/types'
 
 // The API response structure
@@ -95,6 +96,7 @@ export function TaskDetailPage() {
   const [parentPlanId, setParentPlanId] = useState<string | null>(null)
   const [parentPlanTitle, setParentPlanTitle] = useState<string | null>(null)
   const [parentProject, setParentProject] = useState<Project | null>(null)
+  const [assignmentRevision, setAssignmentRevision] = useState(0)
   const [parentMilestone, setParentMilestone] = useState<{ id: string; title: string; type: 'workspace' | 'project' } | null>(null)
 
   const fetchData = useCallback(async () => {
@@ -144,46 +146,23 @@ export function TaskDetailPage() {
     const controller = new AbortController()
 
     async function resolveParents() {
-      // 1. Resolve plan — fast-path from Router state, fallback via task list
+      // The server is the authority for task-specific execution placement.
+      // Router state can still supply plan labels when the read is unavailable,
+      // but never supplies a guessed project.
       let planId = state?.planId ?? null
       let planTitle = state?.planTitle ?? null
-
-      if (!planId) {
-        try {
-          const allTasks = await tasksApi.list({ limit: 100, workspace_slug: wsSlug })
-          const match = (allTasks.items || []).find((t) => t.id === taskId)
-          if (match && 'plan_id' in match) {
-            planId = (match as { plan_id?: string }).plan_id ?? null
-            planTitle = (match as { plan_title?: string }).plan_title ?? null
-          }
-        } catch {
-          /* graceful degradation */
-        }
+      let project: Project | null = null
+      try {
+        const place = await tasksApi.getPlace(taskId!)
+        planId = place.plan_id
+        planTitle = place.plan_title
+        project = place.project as Project | null
+      } catch {
+        // A missing or invalid execution project must not become the plan default.
       }
-
       if (controller.signal.aborted) return
       setParentPlanId(planId)
       setParentPlanTitle(planTitle)
-
-      // 2. Resolve project — fast-path from state, fallback via plan detail
-      let project: Project | null = null
-
-      if (state?.projectSlug && state?.projectName) {
-        project = { slug: state.projectSlug, name: state.projectName } as Project
-      } else if (planId) {
-        try {
-          const planResponse = await plansApi.get(planId)
-          const planData = (planResponse as unknown as { plan?: { project_id?: string } }).plan || planResponse
-          if (planData.project_id) {
-            const allProjects = await projectsApi.list()
-            project = (allProjects.items || []).find((p) => p.id === planData.project_id) ?? null
-          }
-        } catch {
-          /* graceful degradation */
-        }
-      }
-
-      if (controller.signal.aborted) return
       setParentProject(project)
 
       // 3. Resolve milestone — find if this plan belongs to a milestone
@@ -237,7 +216,7 @@ export function TaskDetailPage() {
     resolveParents()
     return () => controller.abort()
     // eslint-disable-next-line react-hooks/exhaustive-deps -- runs once on mount + when taskId changes
-  }, [taskId, wsSlug])
+  }, [taskId, wsSlug, assignmentRevision, taskRefresh, planRefresh])
 
   const stepForm = CreateStepForm({
     onSubmit: async (data) => {
@@ -508,6 +487,7 @@ export function TaskDetailPage() {
                 }}
                 onEdit={() => {
                   setEditingStep(step)
+                  editStepForm.reset(step)
                   editStepDialog.open({ title: t('taskDetail.dialog.editStep') })
                 }}
                 onDelete={async () => {
@@ -641,6 +621,8 @@ export function TaskDetailPage() {
             { label: t('taskDetail.details.id'), value: <span className="font-mono text-xs text-gray-400 break-all">{task.id}</span> },
           ]}
         />
+        <TaskProjectEditor key={task.id} taskId={task.id} disabled={task.status === 'in_progress'}
+          revision={`${taskRefresh}:${planRefresh}`} onSaved={() => setAssignmentRevision(n => n + 1)} />
         <TaskModelAlias value={task.model_alias} onChange={handleModelAliasChange} />
       </Section>
 

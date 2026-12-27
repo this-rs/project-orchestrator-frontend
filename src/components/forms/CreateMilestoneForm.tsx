@@ -10,10 +10,12 @@ export interface CreateMilestoneFormData {
 }
 
 interface Props {
+  /** Tags belong to workspace milestones only. */
+  workspace?: boolean
   onSubmit: (data: CreateMilestoneFormData) => Promise<void>
 }
 
-export function CreateMilestoneForm({ onSubmit }: Props) {
+export function CreateMilestoneForm({ onSubmit, workspace = true }: Props) {
   const { t } = useT()
   const [title, setTitle] = useState('')
   const [description, setDescription] = useState('')
@@ -52,12 +54,14 @@ export function CreateMilestoneForm({ onSubmit }: Props) {
           value={targetDate}
           onChange={(e) => setTargetDate(e.target.value)}
         />
-        <Input
-          label={t('forms.field.tags')}
-          placeholder={t('forms.placeholder.tags')}
-          value={tags}
-          onChange={(e) => setTags(e.target.value)}
-        />
+        {workspace && (
+          <Input
+            label={t('forms.field.tags')}
+            placeholder={t('forms.placeholder.tags')}
+            value={tags}
+            onChange={(e) => setTags(e.target.value)}
+          />
+        )}
       </>
     ),
     submit: async () => {
@@ -66,10 +70,7 @@ export function CreateMilestoneForm({ onSubmit }: Props) {
         title: title.trim(),
         description: description.trim() || undefined,
         target_date: targetDate || undefined,
-        tags: tags
-          .split(',')
-          .map((t) => t.trim())
-          .filter(Boolean),
+        ...(workspace ? { tags: tags.split(',').map((t) => t.trim()).filter(Boolean) } : {}),
       })
       // Fresh form for the next milestone
       setTitle('')

@@ -1,9 +1,16 @@
 import type { Translation } from '../../catalog.ts'
 
 export default {
+  executionProjectNotSaved: "Сохранённый проект выполнения не совпадает с выбором",
+  executionProject: "Проект выполнения",
+  inheritExecutionProject: "Использовать проект плана по умолчанию",
+  invalidExecutionProject: "Нет допустимого проекта выполнения",
+  saveExecutionProject: "Сохранить проект выполнения",
   default: 'По умолчанию',
   other: 'Другое',
   noProject: 'Без проекта',
+  keepPlanProjects: 'Сохранить существующие связи',
+  addDefaultProject: 'Добавить / выбрать основной проект',
   noSeverity: 'Без серьёзности',
   globalProject: 'Глобально (для всех проектов)',
   field: {
@@ -13,6 +20,7 @@ export default {
     project: 'Проект',
     type: 'Тип',
     severity: 'Серьёзность',
+    enforcedBy: 'Проверяется с помощью',
     importance: 'Важность',
     priority: 'Приоритет',
     tags: 'Теги',
@@ -36,6 +44,8 @@ export default {
     impact: 'Влияние',
   },
   error: {
+    workspaceSlug: "От 2 до 64 строчных букв (a–z), цифр или дефисов. Дефис в начале и конце запрещён.",
+    workspaceUnconfirmed: "Сохранение не подтверждено. Перед повтором проверьте список рабочих пространств.",
     name: 'Укажите название',
     title: 'Укажите заголовок',
     description: 'Укажите описание',
@@ -193,6 +203,7 @@ export default {
     },
   },
   import: {
+    requirements: "Выберите подписанный файл экспорта хотя бы с одной заметкой.",
     package: 'Пакет навыка',
     drop: 'Нажмите, чтобы выбрать файл .json, или перетащите его сюда',
     loaded: 'Пакет загружен — нажмите, чтобы заменить',

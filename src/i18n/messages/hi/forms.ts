@@ -1,9 +1,16 @@
 import type { Translation } from '../../catalog.ts'
 
 export default {
+  executionProjectNotSaved: "सहेजी गई निष्पादन परियोजना चयन से मेल नहीं खाती",
+  executionProject: "निष्पादन परियोजना",
+  inheritExecutionProject: "योजना का डिफ़ॉल्ट लें",
+  invalidExecutionProject: "कोई मान्य निष्पादन परियोजना नहीं",
+  saveExecutionProject: "निष्पादन परियोजना सहेजें",
   default: "डिफ़ॉल्ट",
   other: "अन्य",
   noProject: "कोई प्रोजेक्ट नहीं",
+  keepPlanProjects: 'मौजूदा प्रोजेक्ट संबंध बनाए रखें',
+  addDefaultProject: 'प्रोजेक्ट जोड़ें / मुख्य प्रोजेक्ट चुनें',
   noSeverity: "कोई गंभीरता नहीं",
   globalProject: "वैश्विक (सभी प्रोजेक्ट)",
   field: {
@@ -13,6 +20,7 @@ export default {
     project: "प्रोजेक्ट",
     type: "प्रकार",
     severity: "गंभीरता",
+    enforcedBy: "सत्यापित करने वाला",
     importance: "महत्व",
     priority: "प्राथमिकता",
     tags: "टैग",
@@ -36,6 +44,8 @@ export default {
     impact: "प्रभाव",
   },
   error: {
+    workspaceSlug: "2 से 64 छोटे अक्षर (a–z), अंक या हाइफ़न डालें। शुरू या अंत में हाइफ़न न लगाएँ।",
+    workspaceUnconfirmed: "सहेजने की पुष्टि नहीं हुई। फिर से प्रयास करने से पहले कार्यस्थान सूची देखें।",
     name: "नाम ज़रूरी है",
     title: "शीर्षक ज़रूरी है",
     description: "विवरण ज़रूरी है",
@@ -193,6 +203,7 @@ export default {
     },
   },
   import: {
+    requirements: "कम से कम एक नोट वाली हस्ताक्षरित निर्यात फ़ाइल चुनें।",
     package: "कौशल पैकेज",
     drop: "कोई .json फ़ाइल चुनने के लिए टैप करें, या उसे यहाँ छोड़ें",
     loaded: "पैकेज लोड हो गया — बदलने के लिए टैप करें",

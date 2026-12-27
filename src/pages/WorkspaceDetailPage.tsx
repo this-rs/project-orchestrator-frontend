@@ -30,6 +30,7 @@ import {
 } from '@/components/ui'
 import { useT, type MessageKey } from '@/i18n'
 import { workspacesApi, projectsApi } from '@/services'
+import { editWorkspace } from '@/services/editWorkspace'
 import { useFormDialog, useIsMobile, useLinkDialog, useToast, useWorkspaceSlug } from '@/hooks'
 import { workspacePath } from '@/utils/paths'
 import { workspaceRefreshAtom, projectRefreshAtom, milestoneRefreshAtom, taskRefreshAtom } from '@/atoms'
@@ -190,12 +191,17 @@ export function WorkspaceDetailPage() {
       slug: workspace?.slug ?? '',
     },
     onSubmit: async (data) => {
-      if (!slug) return
-      const updated = await workspacesApi.update(slug, data)
+      if (!workspace || workspace.slug !== slug) return
+      const updated = await editWorkspace(workspacesApi, workspace, data)
+      if (updated === workspace) return
+      if (!updated) {
+        toast.warning(t('forms.error.workspaceUnconfirmed'))
+        return
+      }
       setWorkspace(updated)
       toast.success(t('projects.workspace.renamed'))
-      if (data.slug && data.slug !== slug) {
-        navigate(`/workspace/${data.slug}/overview`, { replace: true })
+      if (updated.slug !== slug) {
+        navigate(`/workspace/${updated.slug}/overview`, { replace: true })
       }
     },
   })

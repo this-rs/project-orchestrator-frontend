@@ -13,6 +13,9 @@ const list = vi.fn()
 const updateStatus = vi.fn()
 const remove = vi.fn()
 const listProjects = vi.fn()
+const update = vi.fn()
+const link = vi.fn()
+const unlink = vi.fn()
 
 vi.mock('@/services', () => ({
   plansApi: {
@@ -20,10 +23,12 @@ vi.mock('@/services', () => ({
     updateStatus: (...a: unknown[]) => updateStatus(...a),
     delete: (...a: unknown[]) => remove(...a),
     create: vi.fn(),
-    update: vi.fn(),
+    update: (...a: unknown[]) => update(...a),
+    linkToProject: (...a: unknown[]) => link(...a),
+    unlinkFromProject: (...a: unknown[]) => unlink(...a),
   },
   workspacesApi: { listProjects: (...a: unknown[]) => listProjects(...a) },
-  projectsApi: { list: vi.fn().mockResolvedValue({ items: [] }) },
+  projectsApi: { list: vi.fn().mockResolvedValue({ items: [] }), listAll: vi.fn().mockResolvedValue([]) },
   getEventBus: () => eventBusStub(),
 }))
 
@@ -99,6 +104,20 @@ describe('PlansPage (list)', () => {
     fireEvent.click(screen.getAllByRole('button', { name: 'Delete' }).at(-1)!)
     await waitFor(() => expect(remove).toHaveBeenCalledWith('p2'))
     await waitFor(() => expect(screen.queryByRole('link', { name: 'Billing' })).toBeNull())
+  })
+
+  it('keeps every project when the list editor only renames a plan', async () => {
+    renderPage()
+    fireEvent.click(await screen.findByRole('button', { name: 'Actions for Auth flow' }))
+    fireEvent.click(screen.getByRole('menuitem', { name: 'Edit' }))
+    const dialog = await screen.findByRole('dialog')
+    fireEvent.change(within(dialog).getByDisplayValue('Auth flow'), { target: { value: 'New title' } })
+    fireEvent.submit(dialog.querySelector('form')!)
+    const row = (await screen.findByRole('link', { name: 'New title' })).closest('li')!
+    expect(update).toHaveBeenCalledWith('p1', { title: 'New title', description: plans[0].description, priority: 8 })
+    expect(link).not.toHaveBeenCalled()
+    expect(unlink).not.toHaveBeenCalled()
+    expect(within(row).getByText('Alpha')).toBeTruthy()
   })
 
   it('supports bulk selection from the row checkbox and "Select all"', async () => {

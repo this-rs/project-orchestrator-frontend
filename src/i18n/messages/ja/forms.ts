@@ -1,9 +1,16 @@
 import type { Translation } from '../../catalog.ts'
 
 export default {
+  executionProjectNotSaved: "保存された実行プロジェクトが選択と一致しません",
+  executionProject: "実行プロジェクト",
+  inheritExecutionProject: "プランの既定値を継承",
+  invalidExecutionProject: "有効な実行プロジェクトがありません",
+  saveExecutionProject: "実行プロジェクトを保存",
   default: "デフォルト",
   other: "その他",
   noProject: "プロジェクトなし",
+  keepPlanProjects: '既存の関連付けを維持',
+  addDefaultProject: 'プロジェクトを追加 / 既定を選択',
   noSeverity: "重大度なし",
   globalProject: "グローバル（プロジェクト横断）",
   field: {
@@ -13,6 +20,7 @@ export default {
     project: "プロジェクト",
     type: "種類",
     severity: "重大度",
+    enforcedBy: "検証方法",
     importance: "重要度",
     priority: "優先度",
     tags: "タグ",
@@ -36,6 +44,8 @@ export default {
     impact: "影響",
   },
   error: {
+    workspaceSlug: "小文字の英字 (a–z)、数字、ハイフンを 2～64 文字で入力してください。先頭と末尾にはハイフンを使えません。",
+    workspaceUnconfirmed: "保存を確認できませんでした。再試行の前に一覧を確認してください。",
     name: "名前は必須です",
     title: "タイトルは必須です",
     description: "説明は必須です",
@@ -193,6 +203,7 @@ export default {
     },
   },
   import: {
+    requirements: "メモを1件以上含む署名済みのエクスポートを選択してください。",
     package: "スキルパッケージ",
     drop: "タップして .json ファイルを選ぶか、ここにドロップしてください",
     loaded: "パッケージを読み込みました — タップで差し替え",

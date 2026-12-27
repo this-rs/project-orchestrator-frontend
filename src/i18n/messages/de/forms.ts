@@ -1,9 +1,16 @@
 import type { Translation } from '../../catalog.ts'
 
 export default {
+  executionProjectNotSaved: "Das gespeicherte Ausführungsprojekt stimmt nicht mit der Auswahl überein",
+  executionProject: "Ausführungsprojekt",
+  inheritExecutionProject: "Planstandard übernehmen",
+  invalidExecutionProject: "Kein gültiges Ausführungsprojekt",
+  saveExecutionProject: "Ausführungsprojekt speichern",
   default: 'Standard',
   other: 'Sonstiges',
   noProject: 'Kein Projekt',
+  keepPlanProjects: 'Bestehende Verknüpfungen behalten',
+  addDefaultProject: 'Projekt hinzufügen / Hauptprojekt wählen',
   noSeverity: 'Kein Schweregrad',
   globalProject: 'Global (projektübergreifend)',
   field: {
@@ -13,6 +20,7 @@ export default {
     project: 'Projekt',
     type: 'Typ',
     severity: 'Schweregrad',
+    enforcedBy: 'Geprüft durch',
     importance: 'Wichtigkeit',
     priority: 'Priorität',
     tags: 'Tags',
@@ -36,6 +44,8 @@ export default {
     impact: 'Auswirkung',
   },
   error: {
+    workspaceSlug: "2–64 Kleinbuchstaben (a–z), Ziffern oder Bindestriche. Kein Bindestrich am Anfang oder Ende.",
+    workspaceUnconfirmed: "Speichern nicht bestätigt. Prüfe vor einem neuen Versuch die Liste der Arbeitsbereiche.",
     name: 'Name ist erforderlich',
     title: 'Titel ist erforderlich',
     description: 'Beschreibung ist erforderlich',
@@ -193,6 +203,7 @@ export default {
     },
   },
   import: {
+    requirements: "Wählen Sie einen signierten Export mit mindestens einer Notiz.",
     package: 'Fähigkeitspaket',
     drop: 'Tippen, um eine .json-Datei zu wählen, oder hier ablegen',
     loaded: 'Paket geladen — tippen zum Ersetzen',

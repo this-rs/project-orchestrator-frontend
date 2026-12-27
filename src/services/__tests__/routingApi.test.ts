@@ -92,6 +92,17 @@ describe('routingApi — decisions and report', () => {
 })
 
 describe('normalizeRoutingSettings', () => {
+  it.each([0, 0.37, 1])('preserves quota weight %s', (quota_weight) => {
+    expect(normalizeRoutingSettings({ ...WIRE_SETTINGS, quota_weight })).toStrictEqual({ ...WIRE_SETTINGS, quota_weight })
+  })
+
+  it('omits the weight on legacy responses and refuses corrupt values', () => {
+    expect(normalizeRoutingSettings(WIRE_SETTINGS)).not.toHaveProperty('quota_weight')
+    for (const quota_weight of [-1, 2, NaN, Infinity, '0.5', null]) {
+      expect(() => normalizeRoutingSettings({ ...WIRE_SETTINGS, quota_weight })).toThrow(/quota_weight/)
+    }
+  })
+
   it('keeps every field the backend sent', () => {
     expect(normalizeRoutingSettings(WIRE_SETTINGS)).toEqual(WIRE_SETTINGS)
   })

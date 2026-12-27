@@ -1,7 +1,14 @@
 export default {
+  executionProjectNotSaved: "The saved execution project did not match the choice",
+  executionProject: "Execution project",
+  inheritExecutionProject: "Inherit plan default",
+  invalidExecutionProject: "No valid execution project",
+  saveExecutionProject: "Save execution project",
   default: 'Default',
   other: 'Other',
   noProject: 'No project',
+  keepPlanProjects: 'Keep existing memberships',
+  addDefaultProject: 'Add / select default project',
   noSeverity: 'No severity',
   globalProject: 'Global (cross-project)',
   field: {
@@ -11,6 +18,7 @@ export default {
     project: 'Project',
     type: 'Type',
     severity: 'Severity',
+    enforcedBy: 'Enforced by',
     importance: 'Importance',
     priority: 'Priority',
     tags: 'Tags',
@@ -34,6 +42,8 @@ export default {
     impact: 'Impact',
   },
   error: {
+    workspaceSlug: "Use 2–64 lowercase letters (a–z), digits or hyphens. No leading or trailing hyphen.",
+    workspaceUnconfirmed: "Save could not be verified. Check the workspace list before trying again.",
     name: 'Name is required',
     title: 'Title is required',
     description: 'Description is required',
@@ -191,6 +201,7 @@ export default {
     },
   },
   import: {
+    requirements: "Choose a signed export containing at least one note.",
     package: 'Skill package',
     drop: 'Tap to choose a .json file, or drop it here',
     loaded: 'Package loaded — tap to replace',

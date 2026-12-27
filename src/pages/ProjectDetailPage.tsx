@@ -146,6 +146,7 @@ export function ProjectDetailPage() {
   }
 
   const milestoneForm = CreateMilestoneForm({
+    workspace: false,
     onSubmit: async (data) => {
       if (!project) return
       await projectsApi.createMilestone(project.id, data)

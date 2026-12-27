@@ -9,12 +9,13 @@ import { installMatchMedia } from './testUtils'
 
 const listProjects = vi.fn()
 const remove = vi.fn()
+const update = vi.fn()
 const create = vi.fn()
 const addProject = vi.fn()
 const toast = { success: vi.fn(), error: vi.fn() }
 
 vi.mock('@/services', () => ({
-  projectsApi: { delete: (...a: unknown[]) => remove(...a), create: (...a: unknown[]) => create(...a), update: vi.fn() },
+  projectsApi: { delete: (...a: unknown[]) => remove(...a), create: (...a: unknown[]) => create(...a), update: (...a: unknown[]) => update(...a) },
 }))
 vi.mock('@/services/workspaces', () => ({
   workspacesApi: { listProjects: (...a: unknown[]) => listProjects(...a), addProject: (...a: unknown[]) => addProject(...a) },
@@ -88,6 +89,24 @@ describe('ProjectsPage', () => {
     expect(within(row).getByText('/src/backend')).toBeTruthy()
     expect(within(row).getByText('synced 1h')).toBeTruthy()
     expect(within(screen.getByRole('link', { name: 'Frontend' }).closest('li')!).getByText('Never synced')).toBeTruthy()
+  })
+
+  it('renames without changing the route, and sends null to clear the description', async () => {
+    renderPage()
+    fireEvent.click(await screen.findByRole('button', { name: 'Actions for Backend' }))
+    fireEvent.click(screen.getByRole('menuitem', { name: 'Edit' }))
+    const dialog = within(await screen.findByRole('dialog'))
+    expect(dialog.queryByLabelText('Slug')).toBeNull()
+    await waitFor(() => expect(dialog.getByDisplayValue('Rust API')).toBeTruthy())
+    fireEvent.change(dialog.getByLabelText('Name'), { target: { value: 'Storage' } })
+    fireEvent.change(dialog.getByLabelText('Description'), { target: { value: '    ' } })
+    fireEvent.submit(dialog.getByLabelText('Name').closest('form')!)
+    const renamed = await screen.findByRole('link', { name: 'Storage' })
+    expect(renamed.getAttribute('href')).toBe('/workspace/ws/projects/backend')
+    expect(update.mock.calls).toEqual([['backend', {
+      name: 'Storage', description: null, profile: 'software', root_path: '/src/backend',
+    }]])
+    expect(screen.queryByText('Rust API')).toBeNull()
   })
 
   it('filters with the search field', async () => {

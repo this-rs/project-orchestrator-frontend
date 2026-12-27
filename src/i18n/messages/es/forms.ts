@@ -1,9 +1,16 @@
 import type { Translation } from '../../catalog.ts'
 
 export default {
+  executionProjectNotSaved: "El proyecto de ejecución guardado no coincide con la selección",
+  executionProject: "Proyecto de ejecución",
+  inheritExecutionProject: "Heredar proyecto del plan",
+  invalidExecutionProject: "Ningún proyecto de ejecución válido",
+  saveExecutionProject: "Guardar proyecto de ejecución",
   default: 'Predeterminado',
   other: 'Otro',
   noProject: 'Sin proyecto',
+  keepPlanProjects: 'Conservar las vinculaciones existentes',
+  addDefaultProject: 'Añadir / elegir proyecto principal',
   noSeverity: 'Sin gravedad',
   globalProject: 'Global (entre proyectos)',
   field: {
@@ -13,6 +20,7 @@ export default {
     project: 'Proyecto',
     type: 'Tipo',
     severity: 'Gravedad',
+    enforcedBy: 'Verificado por',
     importance: 'Importancia',
     priority: 'Prioridad',
     tags: 'Etiquetas',
@@ -36,6 +44,8 @@ export default {
     impact: 'Impacto',
   },
   error: {
+    workspaceSlug: "Usa de 2 a 64 minúsculas (a–z), dígitos o guiones, sin guiones al inicio ni al final.",
+    workspaceUnconfirmed: "No se pudo confirmar el guardado. Revisa la lista de espacios antes de volver a intentarlo.",
     name: 'El nombre es obligatorio',
     title: 'El título es obligatorio',
     description: 'La descripción es obligatoria',
@@ -193,6 +203,7 @@ export default {
     },
   },
   import: {
+    requirements: "Elige una exportación firmada con al menos una nota.",
     package: 'Paquete de habilidad',
     drop: 'Toca para elegir un archivo .json, o suéltalo aquí',
     loaded: 'Paquete cargado — toca para reemplazarlo',

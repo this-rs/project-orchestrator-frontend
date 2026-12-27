@@ -134,10 +134,11 @@ export function CompactStepList({ steps, loading }: { steps: Step[] | null; load
 
 interface ConstraintRowProps {
   constraint: Constraint
+  onEdit?: () => void
   onDelete: () => Promise<void>
 }
 
-export function ConstraintRow({ constraint, onDelete }: ConstraintRowProps) {
+export function ConstraintRow({ constraint, onEdit, onDelete }: ConstraintRowProps) {
   const { t } = useT()
   return (
     <EntityRow
@@ -145,7 +146,6 @@ export function ConstraintRow({ constraint, onDelete }: ConstraintRowProps) {
       leading={<ShieldCheck className="w-3.5 h-3.5 text-gray-500" aria-hidden="true" />}
       meta={[
         <span key="type" className="text-gray-400">{humanizeStatus(constraint.constraint_type)}</span>,
-        constraint.severity ? t('tasks.rows.severity', { severity: constraint.severity }) : null,
         constraint.enforced_by ? (
           <span key="by" className="truncate max-w-[12rem]" title={t('tasks.rows.enforcedBy', { name: constraint.enforced_by })}>
             {t('tasks.rows.by', { name: constraint.enforced_by })}
@@ -153,6 +153,7 @@ export function ConstraintRow({ constraint, onDelete }: ConstraintRowProps) {
         ) : null,
       ]}
       actions={[
+        { label: t('tasks.actions.edit'), icon: Pencil, onClick: () => onEdit?.(), hidden: !onEdit },
         {
           label: t('tasks.actions.delete'),
           icon: Trash2,
