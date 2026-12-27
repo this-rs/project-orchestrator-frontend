@@ -23,7 +23,7 @@ vi.mock('@/services', () => ({
     update: vi.fn(),
   },
   workspacesApi: { listProjects: (...a: unknown[]) => listProjects(...a) },
-  projectsApi: { list: vi.fn().mockResolvedValue({ items: [] }) },
+  projectsApi: { list: vi.fn().mockResolvedValue({ items: [] }), listAll: vi.fn().mockResolvedValue([]) },
   getEventBus: () => eventBusStub(),
 }))
 

@@ -51,7 +51,7 @@ describe('TaskProjectEditor', () => {
     render(<TaskProjectEditor taskId="task" revision="1" disabled={false} onSaved={saved} />)
     fireEvent.change(await screen.findByLabelText('Execution project'), { target: { value: 'b' } })
     fireEvent.click(screen.getByText('Save execution project'))
-    expect(await screen.findByRole('alert')).toHaveTextContent('The saved execution project did not match the choice')
+    expect((await screen.findByRole('alert')).textContent).toContain('The saved execution project did not match the choice')
     expect(saved).not.toHaveBeenCalled()
   })
 
@@ -61,14 +61,14 @@ describe('TaskProjectEditor', () => {
     render(<TaskProjectEditor taskId="task" revision="1" disabled={false} onSaved={saved} />)
     fireEvent.change(await screen.findByLabelText('Execution project'), { target: { value: 'b' } })
     fireEvent.click(screen.getByText('Save execution project'))
-    expect(await screen.findByRole('alert')).toHaveTextContent('outside plan')
+    expect((await screen.findByRole('alert')).textContent).toContain('outside plan')
     expect(saved).not.toHaveBeenCalled()
   })
 
   it('blocks changes to running tasks', async () => {
     render(<TaskProjectEditor taskId="task" revision="1" disabled onSaved={vi.fn()} />)
-    expect(await screen.findByLabelText('Execution project')).toBeDisabled()
-    expect(screen.getByText('Save execution project')).toBeDisabled()
+    expect((await screen.findByLabelText('Execution project') as HTMLSelectElement).disabled).toBe(true)
+    expect((screen.getByRole('button', { name: 'Save execution project' }) as HTMLButtonElement).disabled).toBe(true)
     expect(set).not.toHaveBeenCalled()
   })
 
@@ -76,14 +76,14 @@ describe('TaskProjectEditor', () => {
     read.mockResolvedValueOnce({ project_id: 'missing', effective_project_id: null, projects })
     render(<TaskProjectEditor taskId="task" revision="1" disabled={false} onSaved={vi.fn()} />)
     const input = await screen.findByLabelText('Execution project')
-    expect(input).toHaveValue('missing')
+    expect((input as HTMLSelectElement).value).toBe('missing')
     expect(screen.getAllByText('No valid execution project').length).toBeGreaterThan(0)
   })
 
   it('reports an unreadable execution project without offering a write', async () => {
     read.mockRejectedValueOnce(Error('unavailable'))
     render(<TaskProjectEditor taskId="task" revision="1" disabled={false} onSaved={vi.fn()} />)
-    expect(await screen.findByRole('alert')).toHaveTextContent('unavailable')
-    expect(screen.queryByText('Save execution project')).not.toBeInTheDocument()
+    expect((await screen.findByRole('alert')).textContent).toContain('unavailable')
+    expect(screen.queryByText('Save execution project')).toBeNull()
   })
 })

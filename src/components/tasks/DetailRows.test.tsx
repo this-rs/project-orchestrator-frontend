@@ -64,9 +64,9 @@ describe('CompactStepList', () => {
 })
 
 describe('ConstraintRow', () => {
-  it('shows type, severity, enforcer and a confirmed delete', async () => {
+  it('shows the server’s type and enforcer, and requires confirmed delete', async () => {
     const onDelete = vi.fn().mockResolvedValue(undefined)
-    const constraint: Constraint = { id: 'c1', constraint_type: 'performance', description: 'p95 < 200ms', severity: 'high', enforced_by: 'k6' }
+    const constraint: Constraint = { id: 'c1', constraint_type: 'performance', description: 'p95 < 200ms', enforced_by: 'k6' }
     render(
       <MemoryRouter>
         <ul>
@@ -75,7 +75,7 @@ describe('ConstraintRow', () => {
       </MemoryRouter>,
     )
     expect(screen.getByText('Performance')).toBeTruthy()
-    expect(screen.getByText('high severity')).toBeTruthy()
+    expect(screen.queryByText(/severity/)).toBeNull()
     expect(screen.getByText('by k6')).toBeTruthy()
     fireEvent.click(screen.getByRole('button', { name: 'Actions for p95 < 200ms' }))
     fireEvent.click(screen.getByRole('menuitem', { name: 'Delete' }))
