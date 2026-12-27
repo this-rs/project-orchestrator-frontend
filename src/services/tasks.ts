@@ -51,8 +51,9 @@ export const tasksApi = {
   get: async (taskId: string): Promise<TaskDetails> =>
     taskOf(await api.get<Parameters<typeof taskOf>[0]>(`/tasks/${taskId}`)),
 
-  update: (taskId: string, data: UpdateTaskRequest) =>
-    api.patch<Task>(`/tasks/${taskId}`, { ...data, model_alias: data.model_alias === null ? '' : data.model_alias }),
+  update: async (taskId: string, data: UpdateTaskRequest): Promise<void> => {
+    await api.patch<void>(`/tasks/${taskId}`, { ...data, model_alias: data.model_alias === null ? '' : data.model_alias })
+  },
 
   delete: (taskId: string) => api.delete(`/tasks/${taskId}`),
 
@@ -81,8 +82,9 @@ export const tasksApi = {
   addStep: (taskId: string, data: { description: string; verification?: string }) =>
     api.post<Step>(`/tasks/${taskId}/steps`, data),
 
-  updateStep: (stepId: string, data: string | { status?: string; description?: string; verification?: string }) =>
-    api.patch<Step>(`/steps/${stepId}`, typeof data === 'string' ? { status: data } : data),
+  updateStep: async (stepId: string, data: string | { status?: string; description?: string; verification?: string }): Promise<void> => {
+    await api.patch<void>(`/steps/${stepId}`, typeof data === 'string' ? { status: data } : data)
+  },
 
   deleteStep: (stepId: string) => api.delete(`/steps/${stepId}`),
 

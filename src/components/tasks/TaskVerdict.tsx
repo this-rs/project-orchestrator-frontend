@@ -1,10 +1,10 @@
 import { useState } from 'react'
 import { useT } from '@/i18n'
+import { tasksApi } from '@/services/tasks'
 import { feedbackApi } from '@/services/feedback'
 
 interface TaskVerdictProps {
   taskId: string
-  projectId?: string
   /** Called once the verdict is stored, so the caller can refresh what it shows. */
   onRecorded?: () => void
 }
@@ -17,7 +17,7 @@ interface TaskVerdictProps {
  * is a person saying so. Without this, `learning_stats` stays at zero and the routing
  * reward keeps learning from nothing.
  */
-export function TaskVerdict({ taskId, projectId, onRecorded }: TaskVerdictProps) {
+export function TaskVerdict({ taskId, onRecorded }: TaskVerdictProps) {
   const { t } = useT()
   const [sending, setSending] = useState<1 | -1 | null>(null)
   const [error, setError] = useState<string | null>(null)
@@ -32,6 +32,16 @@ export function TaskVerdict({ taskId, projectId, onRecorded }: TaskVerdictProps)
     setSending(score)
     setError(null)
     try {
+      // A completed task can have its own project. Resolve it at the time of the vote.
+      const target = await tasksApi.getExecutionProject(taskId)
+      const projectId = target.effective_project_id
+      const valid = projectId
+        ? (!target.project_id || target.project_id === projectId) && target.projects.some(p => p.id === projectId)
+        : target.project_id === null && target.projects.length === 0
+      if (!valid) {
+        setError(failureMessage)
+        return
+      }
       await feedbackApi.submit({
         target_type: 'task',
         target_id: taskId,

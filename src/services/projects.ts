@@ -78,8 +78,9 @@ export const projectsApi = {
       `/milestones/${milestoneId}`
     ),
 
-  updateMilestone: (milestoneId: string, data: Partial<{ title: string; description: string; status: string; target_date: string }>) =>
-    api.patch<Milestone>(`/milestones/${milestoneId}`, { ...data, target_date: calendarInstant(data.target_date) }),
+  updateMilestone: async (milestoneId: string, data: Partial<{ title: string; description: string; status: string; target_date: string }>): Promise<void> => {
+    await api.patch<void>(`/milestones/${milestoneId}`, { ...data, target_date: calendarInstant(data.target_date) })
+  },
 
   addTaskToMilestone: (milestoneId: string, taskId: string) =>
     api.post(`/milestones/${milestoneId}/tasks`, { task_id: taskId }),
@@ -105,8 +106,9 @@ export const projectsApi = {
       `/releases/${releaseId}`
     ),
 
-  updateRelease: (releaseId: string, data: Partial<{ title: string; description: string; status: string; target_date: string; released_at: string }>) =>
-    api.patch<Release>(`/releases/${releaseId}`, { ...data, target_date: calendarInstant(data.target_date), released_at: calendarInstant(data.released_at) }),
+  updateRelease: async (releaseId: string, data: Partial<{ title: string; description: string; status: string; target_date: string; released_at: string }>): Promise<void> => {
+    await api.patch<void>(`/releases/${releaseId}`, { ...data, target_date: calendarInstant(data.target_date), released_at: calendarInstant(data.released_at) })
+  },
 
   addTaskToRelease: (releaseId: string, taskId: string) =>
     api.post(`/releases/${releaseId}/tasks`, { task_id: taskId }),

@@ -1066,7 +1066,7 @@ function PlanTaskRow({
           */}
           {task.status === 'completed' && (
             <div className="pt-2">
-              <TaskVerdict taskId={task.id} projectId={projectId} />
+              <TaskVerdict taskId={task.id} />
             </div>
           )}
         </div>
