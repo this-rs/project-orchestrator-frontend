@@ -68,6 +68,10 @@ export function normalizeRoutingSettings(raw: unknown): RoutingSettingsResponse 
   if (!r) throw new Error('GET /api/chat/routing: unexpected response')
   const num = (v: unknown, fallback: number) => (typeof v === 'number' && Number.isFinite(v) ? v : fallback)
   const primary = obj(r.primary)
+  const quota = r.quota_weight
+  if (quota !== undefined && (typeof quota !== 'number' || !Number.isFinite(quota) || quota < 0 || quota > 1)) {
+    throw new Error('GET /api/chat/routing: invalid quota_weight')
+  }
   return {
     mode: toProviderRoutingMode(r.mode) ?? 'primary',
     stage: toLearningStage(r.stage) ?? 'shadow',
@@ -82,6 +86,7 @@ export function normalizeRoutingSettings(raw: unknown): RoutingSettingsResponse 
     exploration_epsilon: num(r.exploration_epsilon, 0),
     cost_weight: num(r.cost_weight, 0),
     latency_weight: num(r.latency_weight, 0),
+    ...(quota === undefined ? {} : { quota_weight: quota }),
     demote_after: num(r.demote_after, 0),
     scope: toRoutingScope(r.scope) ?? 'default',
   }

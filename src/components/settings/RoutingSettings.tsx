@@ -111,6 +111,8 @@ function RoutingEditor({ settings, saveLabel, doneText, onSave, testId }: Editor
         exploration_epsilon: parseBounded('exploration_epsilon', text.exploration_epsilon) ?? 0,
         cost_weight: parseBounded('cost_weight', text.cost_weight) ?? 0,
         latency_weight: parseBounded('latency_weight', text.latency_weight) ?? 0,
+        // PUT replaces the settings. Keep the saved quota weight even when it is zero.
+        ...(settings.quota_weight === undefined ? {} : { quota_weight: settings.quota_weight }),
         demote_after: settings.demote_after,
       })
       setDone(true)

@@ -59,6 +59,17 @@ beforeEach(() => {
 })
 
 describe('RoutingSettings', () => {
+  it.each([0, 0.46])('keeps global quota weight %s when changing mode', async (quota_weight) => {
+    get.mockResolvedValue({ ...base, quota_weight })
+    mount()
+    const g = await global()
+    fireEvent.click(g.getByRole('radio', { name: /Executors only/ }))
+    fireEvent.click(g.getByRole('button', { name: 'Save' }))
+    await waitFor(() => expect(put).toHaveBeenCalledTimes(1))
+    expect(put.mock.calls[0][0]).toMatchObject({ mode: 'executors_only', quota_weight })
+    expect(put.mock.calls[0][0]).not.toHaveProperty('scope')
+  })
+
   it('shows the three modes and sends the chosen mode in the PUT body', async () => {
     mount()
     const g = await global()
@@ -163,6 +174,7 @@ describe('RoutingSettings', () => {
   })
 
   it('project override: shows the scope, PUTs to the project, then DELETE goes back to global', async () => {
+    getProject.mockResolvedValue({ ...base, quota_weight: 0.78 })
     mount()
     await global()
     fireEvent.change(await screen.findByLabelText('Project', { selector: '#routing-project' }), { target: { value: 'acme' } })
@@ -174,7 +186,7 @@ describe('RoutingSettings', () => {
     fireEvent.click(p.getByRole('button', { name: 'Override for this project' }))
     await waitFor(() => expect(putProject).toHaveBeenCalledTimes(1))
     expect(putProject.mock.calls[0][0]).toBe('acme')
-    expect(putProject.mock.calls[0][1]).toMatchObject({ mode: 'full', stage: 'shadow' })
+    expect(putProject.mock.calls[0][1]).toMatchObject({ mode: 'full', stage: 'shadow', quota_weight: 0.78 })
     expect(await screen.findByText('Project override', { selector: '[data-testid="routing-scope"] *' })).toBeTruthy()
 
     getProject.mockResolvedValue({ ...base, scope: 'global' })

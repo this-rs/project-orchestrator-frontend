@@ -118,6 +118,8 @@ export interface RoutingSettings {
   cost_weight: number
   /** Weight of the normalised latency in the utility. */
   latency_weight: number
+  /** Servers predating quota-aware routing return no such field. */
+  quota_weight?: number
   /** Window (decisions) after which a losing learned arm demotes the stage back to shadow. */
   demote_after: number
 }
