@@ -264,12 +264,10 @@ export function PlansPage() {
       await plansApi.update(editingPlan.id, updateData)
       if (project_id && project_id !== editingPlan.project_id) {
         await plansApi.linkToProject(editingPlan.id, project_id)
-      } else if (!project_id && editingPlan.project_id) {
-        await plansApi.unlinkFromProject(editingPlan.id)
       }
       updateItem(
         (p) => p.id === editingPlan.id,
-        (p) => ({ ...p, ...updateData, project_id }),
+        (p) => ({ ...p, ...updateData, project_id: project_id ?? p.project_id }),
       )
       toast.success(t('plans.toast.updated'))
     },

@@ -150,6 +150,16 @@ describe('DecisionDetailPage', () => {
     expect(await screen.findByRole('heading', { level: 1, name: 'Use Neo4j everywhere' })).toBeTruthy()
   })
 
+  it('explicitly clears the previous choice when its field is emptied', async () => {
+    renderPage()
+    await screen.findByRole('heading', { level: 1 })
+    fireEvent.click(screen.getAllByRole('button', { name: /^Actions for/ })[0])
+    fireEvent.click(screen.getByRole('menuitem', { name: 'Edit' }))
+    fireEvent.change(screen.getByRole('textbox', { name: 'Chosen option' }), { target: { value: '  ' } })
+    fireEvent.click(screen.getByRole('button', { name: 'Save' }))
+    await waitFor(() => expect(api.update).toHaveBeenCalledWith('d1', expect.objectContaining({ chosen_option: '' })))
+  })
+
   it('adds an affected entity through a dialog', async () => {
     renderPage()
     await screen.findByRole('heading', { level: 1 })
