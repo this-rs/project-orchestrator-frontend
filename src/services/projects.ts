@@ -53,8 +53,11 @@ export const projectsApi = {
   update: (
     slug: string,
     data: { name?: string; description?: string | null; root_path?: string; profile?: ProjectProfile },
-  ) =>
-    api.patch<void>(`/projects/${slug}`, data),
+  ) => {
+    // The slug names the resource. It cannot be changed by this endpoint.
+    const { name, description, root_path, profile } = data
+    return api.patch<void>(`/projects/${slug}`, { name, description, root_path, profile })
+  },
 
   delete: (slug: string) => api.delete(`/projects/${slug}`),
 
@@ -70,8 +73,8 @@ export const projectsApi = {
   listMilestones: (projectId: string, params: { status?: string; limit?: number; offset?: number } = {}) =>
     api.get<PaginatedResponse<Milestone>>(`/projects/${projectId}/milestones${buildQuery(params)}`),
 
-  createMilestone: (projectId: string, data: CreateMilestoneRequest) =>
-    api.post<Milestone>(`/projects/${projectId}/milestones`, { ...data, target_date: calendarInstant(data.target_date) }),
+  createMilestone: (projectId: string, { title, description, target_date }: CreateMilestoneRequest) =>
+    api.post<Milestone>(`/projects/${projectId}/milestones`, { title, description, target_date: calendarInstant(target_date) }),
 
   getMilestone: (milestoneId: string) =>
     api.get<ProjectMilestoneDetail>(

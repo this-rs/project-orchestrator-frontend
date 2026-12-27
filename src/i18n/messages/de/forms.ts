@@ -44,6 +44,8 @@ export default {
     impact: 'Auswirkung',
   },
   error: {
+    workspaceSlug: "2–64 Kleinbuchstaben (a–z), Ziffern oder Bindestriche. Kein Bindestrich am Anfang oder Ende.",
+    workspaceUnconfirmed: "Speichern nicht bestätigt. Prüfe vor einem neuen Versuch die Liste der Arbeitsbereiche.",
     name: 'Name ist erforderlich',
     title: 'Titel ist erforderlich',
     description: 'Beschreibung ist erforderlich',
@@ -201,6 +203,7 @@ export default {
     },
   },
   import: {
+    requirements: "Wählen Sie einen signierten Export mit mindestens einer Notiz.",
     package: 'Fähigkeitspaket',
     drop: 'Tippen, um eine .json-Datei zu wählen, oder hier ablegen',
     loaded: 'Paket geladen — tippen zum Ersetzen',

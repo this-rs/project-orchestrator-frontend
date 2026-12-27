@@ -14,13 +14,15 @@ interface Props {
 export function isSkillPackage(data: unknown): data is SkillPackage {
   if (!data || typeof data !== 'object') return false
   const pkg = data as Record<string, unknown>
-  if (typeof pkg.schema_version !== 'number') return false
+  if (typeof pkg.schema_version !== 'number' || ![1, 2, 3].includes(pkg.schema_version)) return false
   if (!pkg.metadata || typeof pkg.metadata !== 'object') return false
   if (!pkg.skill || typeof pkg.skill !== 'object') return false
   const skill = pkg.skill as Record<string, unknown>
-  if (typeof skill.name !== 'string' || !skill.name) return false
+  if (typeof skill.name !== 'string' || !skill.name.trim()) return false
   if (!Array.isArray(pkg.notes)) return false
   if (!Array.isArray(pkg.decisions)) return false
+  if (pkg.protocols !== undefined && !Array.isArray(pkg.protocols)) return false
+  if (skill.tags !== undefined && (!Array.isArray(skill.tags) || skill.tags.some(tag => typeof tag !== 'string'))) return false
   return true
 }
 
@@ -70,6 +72,13 @@ export function ImportSkillForm({ projects, onSubmit }: Props) {
       const data: unknown = JSON.parse(await file.text())
       if (!isSkillPackage(data)) {
         setParseError(t('forms.import.notPackage'))
+        return
+      }
+      // Keep every field from the export. Authenticity is verified by the server.
+      const sig = data.signature
+      if (!data.notes.length || !sig || ![sig.source_did, sig.signature_hex, sig.content_hash, sig.signed_at]
+        .every(value => typeof value === 'string' && value.trim())) {
+        setParseError(t('forms.import.requirements'))
         return
       }
       setParsedPackage(data)

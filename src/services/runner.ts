@@ -152,6 +152,15 @@ export function planRunTarget(project?: { root_path?: string; slug: string } | n
  * `provider` is an instance id, `model` a model id or an alias.
  */
 export interface StartRunOptions {
+  /**
+   * Only for servers with the multi-project scope check. A legacy server
+   * ignores additional JSON fields. Never infer support from a 202.
+   * Each target must be an effective project, including inherited choices.
+   */
+  expectedMultiProjectScope?: {
+    primaryProjectId: string
+    tasks: ReadonlyArray<{ taskId: string; projectId: string }>
+  }
   provider?: string | null
   model?: string | null
   /** Token budget, for an instance with no price (a USD budget could never trigger). */
@@ -179,6 +188,21 @@ export const runnerApi = {
     if (options.provider) body.provider = options.provider
     if (options.model) body.model = options.model
     if (options.maxTokens !== undefined && options.maxTokens > 0) body.max_tokens = options.maxTokens
+    if (options.expectedMultiProjectScope !== undefined) {
+      const { primaryProjectId, tasks } = options.expectedMultiProjectScope
+      const seen = new Set<string>()
+      if (!primaryProjectId.trim() || !tasks.some(({ projectId }) => projectId !== primaryProjectId)) {
+        throw new Error('Expected more than one project')
+      }
+      body.expected_multi_project_scope = {
+        primary_project_id: primaryProjectId,
+        tasks: tasks.map(({ taskId, projectId }) => {
+          if (!projectId.trim() || !taskId.trim() || seen.has(taskId)) throw new Error('Invalid task target')
+          seen.add(taskId)
+          return { task_id: taskId, project_id: projectId }
+        }),
+      }
+    }
     return api.post<StartRunResponse>(`/plans/${planId}/run`, body)
   },
 

@@ -44,6 +44,8 @@ export default {
     impact: "Tác động",
   },
   error: {
+    workspaceSlug: "Dùng 2–64 chữ thường (a–z), chữ số hoặc dấu gạch nối. Không đặt dấu gạch nối ở đầu hay cuối.",
+    workspaceUnconfirmed: "Chưa xác nhận được thao tác lưu. Kiểm tra danh sách trước khi thử lại.",
     name: "Cần nhập tên",
     title: "Cần nhập tiêu đề",
     description: "Cần nhập mô tả",
@@ -201,6 +203,7 @@ export default {
     },
   },
   import: {
+    requirements: "Chọn tệp xuất có chữ ký và ít nhất một ghi chú.",
     package: "Gói kỹ năng",
     drop: "Nhấn để chọn tệp .json, hoặc thả tệp vào đây",
     loaded: "Đã tải gói — nhấn để thay thế",

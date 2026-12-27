@@ -487,6 +487,7 @@ export function TaskDetailPage() {
                 }}
                 onEdit={() => {
                   setEditingStep(step)
+                  editStepForm.reset(step)
                   editStepDialog.open({ title: t('taskDetail.dialog.editStep') })
                 }}
                 onDelete={async () => {

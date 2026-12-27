@@ -44,6 +44,8 @@ export default {
     impact: 'Impacto',
   },
   error: {
+    workspaceSlug: "Use 2 a 64 letras minúsculas (a–z), números ou hífens, sem hífen no início ou no fim.",
+    workspaceUnconfirmed: "Não foi possível confirmar a gravação. Verifique a lista de espaços antes de tentar novamente.",
     name: 'O nome é obrigatório',
     title: 'O título é obrigatório',
     description: 'A descrição é obrigatória',
@@ -201,6 +203,7 @@ export default {
     },
   },
   import: {
+    requirements: "Escolha uma exportação assinada com pelo menos uma nota.",
     package: 'Pacote de habilidade',
     drop: 'Toque para escolher um arquivo .json ou solte-o aqui',
     loaded: 'Pacote carregado: toque para substituir',

@@ -1,4 +1,4 @@
-import { useState, useEffect } from 'react'
+import { useState } from 'react'
 import { Input, Textarea } from '@/components/ui'
 import { useT } from '@/i18n'
 
@@ -19,11 +19,13 @@ export function EditStepForm({ initialValues, onSubmit, loading }: Props) {
   const [verification, setVerification] = useState(initialValues.verification ?? '')
   const [errors, setErrors] = useState<Record<string, string>>({})
 
-  useEffect(() => {
-    setDescription(initialValues.description)
-    setVerification(initialValues.verification ?? '')
+  // Called in the same event as opening the dialog, even if a cancelled draft
+  // is reopened for the same step or another step happens to have equal text.
+  const reset = (step: Props['initialValues']) => {
+    setDescription(step.description)
+    setVerification(step.verification ?? '')
     setErrors({})
-  }, [initialValues.description, initialValues.verification])
+  }
 
   const validate = () => {
     const errs: Record<string, string> = {}
@@ -33,6 +35,7 @@ export function EditStepForm({ initialValues, onSubmit, loading }: Props) {
   }
 
   return {
+    reset,
     fields: (
       <>
         <Textarea

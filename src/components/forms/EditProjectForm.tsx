@@ -7,8 +7,7 @@ import { ProjectProfileField } from './ProjectProfileField'
 
 export interface EditProjectFormData {
   name: string
-  slug: string
-  description: string
+  description: string | null
   profile: ProjectProfile
   /** The folder of a `software` project; `''` clears it when the project becomes `work`. */
   root_path: string
@@ -25,8 +24,6 @@ export function EditProjectForm({ initialValues, onSubmit, loading }: Props) {
   const initialProfile = profileOf(initialValues)
   const [profile, setProfile] = useState<ProjectProfile>(initialProfile)
   const [name, setName] = useState(initialValues.name)
-  const [slug, setSlug] = useState(initialValues.slug ?? '')
-  const [slugTouched, setSlugTouched] = useState(false)
   const [description, setDescription] = useState(initialValues.description ?? '')
   const [rootPath, setRootPath] = useState(initialValues.root_path ?? '')
   const [errors, setErrors] = useState<Record<string, string>>({})
@@ -34,8 +31,6 @@ export function EditProjectForm({ initialValues, onSubmit, loading }: Props) {
   useEffect(() => {
     setProfile(initialProfile)
     setName(initialValues.name)
-    setSlug(initialValues.slug ?? '')
-    setSlugTouched(false)
     setDescription(initialValues.description ?? '')
     setRootPath(initialValues.root_path ?? '')
     setErrors({})
@@ -43,17 +38,9 @@ export function EditProjectForm({ initialValues, onSubmit, loading }: Props) {
 
   const withCode = profile === 'software'
 
-  const handleNameChange = (value: string) => {
-    setName(value)
-    if (!slugTouched) {
-      setSlug(value.toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, ''))
-    }
-  }
-
   const validate = () => {
     const errs: Record<string, string> = {}
     if (!name.trim()) errs.name = t('forms.error.name')
-    if (!slug.trim()) errs.slug = t('forms.error.slug')
     if (withCode && !rootPath.trim()) errs.root_path = PROJECT_PROFILE_TEXT.folder.required
     setErrors(errs)
     return Object.keys(errs).length === 0
@@ -67,21 +54,10 @@ export function EditProjectForm({ initialValues, onSubmit, loading }: Props) {
           label={t('forms.field.name')}
           placeholder={t('forms.placeholder.projectName')}
           value={name}
-          onChange={(e) => handleNameChange(e.target.value)}
+          onChange={(e) => setName(e.target.value)}
           error={errors.name}
           disabled={loading}
           autoFocus
-        />
-        <Input
-          label={t('forms.field.slug')}
-          placeholder={t('forms.placeholder.projectSlug')}
-          value={slug}
-          onChange={(e) => {
-            setSlugTouched(true)
-            setSlug(e.target.value)
-          }}
-          error={errors.slug}
-          disabled={loading}
         />
         <Textarea
           label={t('forms.field.description')}
@@ -108,8 +84,7 @@ export function EditProjectForm({ initialValues, onSubmit, loading }: Props) {
       if (!validate()) return false
       await onSubmit({
         name: name.trim(),
-        slug: slug.trim(),
-        description: description.trim(),
+        description: description.trim() || null,
         profile,
         root_path: withCode ? rootPath.trim() : '',
       })

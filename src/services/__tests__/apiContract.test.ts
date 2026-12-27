@@ -63,6 +63,35 @@ describe('protocolApi dead calls', () => {
 })
 
 describe('runnerApi.startRun', () => {
+  it('sends the primary and every reviewed target without overriding execution options', async () => {
+    const tasks = ['this', 'harness', 'obrain', 'llama'].map((projectId, i) => ({ taskId: String(i), projectId }))
+    await runnerApi.startRun('p', '/repo', 'this', 4, {
+      maxTokens: 25,
+      expectedMultiProjectScope: { primaryProjectId: 'this', tasks },
+    })
+    expect(post).toHaveBeenCalledWith('/plans/p/run', {
+      cwd: '/repo', triggered_by: 'manual', project_slug: 'this', max_cost_usd: 4, max_tokens: 25,
+      expected_multi_project_scope: {
+        primary_project_id: 'this',
+        tasks: tasks.map(({ taskId, projectId }) => ({ task_id: taskId, project_id: projectId })),
+      },
+    })
+  })
+
+  it('never retries an invalid multi-project request as an unscoped run', async () => {
+    for (const tasks of [
+      [],
+      [{ taskId: '1', projectId: 'this' }],
+      [{ taskId: '1', projectId: '' }],
+      [{ taskId: '1', projectId: 'this' }, { taskId: '1', projectId: 'obrain' }],
+    ]) {
+      await expect(runnerApi.startRun('p', '.', 'this', 4, {
+        expectedMultiProjectScope: { primaryProjectId: 'this', tasks },
+      })).rejects.toThrow()
+    }
+    expect(post).not.toHaveBeenCalled()
+  })
+
   it('sends the exact body it always did when no provider or model is chosen', async () => {
     await runnerApi.startRun('plan-1', '/repo', 'proj', 12)
     expect(post).toHaveBeenCalledWith('/plans/plan-1/run', {

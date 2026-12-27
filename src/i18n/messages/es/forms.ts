@@ -44,6 +44,8 @@ export default {
     impact: 'Impacto',
   },
   error: {
+    workspaceSlug: "Usa de 2 a 64 minúsculas (a–z), dígitos o guiones, sin guiones al inicio ni al final.",
+    workspaceUnconfirmed: "No se pudo confirmar el guardado. Revisa la lista de espacios antes de volver a intentarlo.",
     name: 'El nombre es obligatorio',
     title: 'El título es obligatorio',
     description: 'La descripción es obligatoria',
@@ -201,6 +203,7 @@ export default {
     },
   },
   import: {
+    requirements: "Elige una exportación firmada con al menos una nota.",
     package: 'Paquete de habilidad',
     drop: 'Toca para elegir un archivo .json, o suéltalo aquí',
     loaded: 'Paquete cargado — toca para reemplazarlo',

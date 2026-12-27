@@ -850,7 +850,13 @@ export interface SkillPackage {
   skill: PortableSkill
   notes: PortableNote[]
   decisions: PortableDecision[]
-  protocols: PortableProtocol[]
+  protocols?: PortableProtocol[]
+  signature?: {
+    source_did: string
+    signature_hex: string
+    content_hash: string
+    signed_at: string
+  }
 }
 
 // --- Skill Import ---

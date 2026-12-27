@@ -18,29 +18,20 @@ export function EditWorkspaceForm({ initialValues, onSubmit, loading }: Props) {
   const { t } = useT()
   const [name, setName] = useState(initialValues.name)
   const [slug, setSlug] = useState(initialValues.slug)
-  const [slugTouched, setSlugTouched] = useState(false)
   const [description, setDescription] = useState(initialValues.description ?? '')
   const [errors, setErrors] = useState<Record<string, string>>({})
 
   useEffect(() => {
     setName(initialValues.name)
     setSlug(initialValues.slug)
-    setSlugTouched(false)
     setDescription(initialValues.description ?? '')
     setErrors({})
   }, [initialValues.name, initialValues.slug, initialValues.description])
 
-  const handleNameChange = (value: string) => {
-    setName(value)
-    if (!slugTouched) {
-      setSlug(value.toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, ''))
-    }
-  }
-
   const validate = () => {
     const errs: Record<string, string> = {}
     if (!name.trim()) errs.name = t('forms.error.name')
-    if (!slug.trim()) errs.slug = t('forms.error.slug')
+    if (!/^[a-z0-9][a-z0-9-]{0,62}[a-z0-9]$/.test(slug.trim())) errs.slug = t('forms.error.workspaceSlug')
     setErrors(errs)
     return Object.keys(errs).length === 0
   }
@@ -52,7 +43,7 @@ export function EditWorkspaceForm({ initialValues, onSubmit, loading }: Props) {
           label={t('forms.field.name')}
           placeholder={t('forms.placeholder.workspaceName')}
           value={name}
-          onChange={(e) => handleNameChange(e.target.value)}
+          onChange={(e) => setName(e.target.value)}
           error={errors.name}
           disabled={loading}
           autoFocus
@@ -61,10 +52,7 @@ export function EditWorkspaceForm({ initialValues, onSubmit, loading }: Props) {
           label={t('forms.field.slug')}
           placeholder={t('forms.placeholder.workspaceSlug')}
           value={slug}
-          onChange={(e) => {
-            setSlugTouched(true)
-            setSlug(e.target.value)
-          }}
+          onChange={(e) => setSlug(e.target.value)}
           error={errors.slug}
           disabled={loading}
         />
@@ -79,7 +67,7 @@ export function EditWorkspaceForm({ initialValues, onSubmit, loading }: Props) {
       </>
     ),
     submit: async () => {
-      if (!validate()) return
+      if (!validate()) return false
       await onSubmit({
         name: name.trim(),
         slug: slug.trim(),
